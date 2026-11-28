@@ -1,0 +1,22 @@
+'use strict';
+const assert = require('assert');
+const A = require('../services/alerts');
+const r = { id: 1, event_id: 'e1', selection: 'away', pick: '2', home: 'Siroki', away: 'Zrinjski', commence_time: '2030-01-01T17:30:00Z', play: { book: '888sport', odd: 1.9 }, min_odd: 1.85, edge_pct: 6 };
+const m = A.messageOf(r);
+assert.ok(m.title.startsWith('⭐') && m.title.includes('Siroki – Zrinjski'), m.title);
+assert.ok(m.message.includes('2 · vince Zrinjski su 888sport a 1,90 (minimo 1,85)') && m.message.includes('entro le 18:00'), m.message);
+assert.ok(A.messageOf({ ...r, planB: true }).title.startsWith('🅱️') && A.messageOf({ ...r, planB: true }).message.includes('💶 1 €'));
+(async () => {
+  // senza canale non manda niente
+  assert.deepStrictEqual(await A.push({ title: 'x', message: 'y' }, { env: {} }), { configured: false, sent: false });
+  // con canale: una sola notifica per partita
+  const sent = [], db = new Set();
+  const pool = { query: async (sql, p) => { if (/INSERT INTO alerts_sent/.test(sql)) { if (db.has(p[0])) return { rowCount: 0 }; db.add(p[0]); return { rowCount: 1 }; } return { rowCount: 0, rows: [] }; } };
+  const http = { post: async (url, body) => { sent.push(body); } };
+  const out = { best: [1], recent: [r, { ...r, id: 2, event_id: 'e2' }] };
+  const env = { NTFY_TOPIC: 'prova-segreta' };
+  assert.strictEqual(await A.fromItalia(pool, out, { env, http, nowMs: Date.parse('2030-01-01T10:00:00Z') }), 1);
+  assert.strictEqual(await A.fromItalia(pool, out, { env, http, nowMs: Date.parse('2030-01-01T10:00:00Z') }), 0, 'niente doppioni');
+  assert.strictEqual(sent[0].topic, 'prova-segreta'); assert.strictEqual(sent.length, 1);
+  console.log('alerts: tutti i controlli passati');
+})().catch(e => { console.error(e); process.exit(1); });

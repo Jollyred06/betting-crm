@@ -1,0 +1,65 @@
+'use strict';
+/**
+ * 🔔 AVVISI SUL TELEFONO con ntfy (28/11/2026, Christian: niente Telegram per ora).
+ * App gratuita ntfy (Android/iPhone), nessun account: ci si iscrive a un "canale" con un nome lungo e segreto, che va messo
+ * su Render in NTFY_TOPIC. Quando nella pagina Oggi compare una ⭐ o una 🅱️ nuova (partita non ancora iniziata), arriva
+ * UNA notifica per partita (ricordata nel database, quindi niente doppioni dopo un riavvio). Senza NTFY_TOPIC non fa nulla.
+ */
+const axios = require('axios');
+const T = x => Date.parse(x) || 0;
+const PICK_TXT = { home: 'vince la squadra di casa', draw: 'pareggio', away: 'vince la squadra ospite' };
+const hm = ms => new Date(ms).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
+const n2 = x => Number(x).toFixed(2).replace('.', ',');
+
+let ensured = false;
+async function ensure(pool) {
+  if (ensured) return;
+  await pool.query('CREATE TABLE IF NOT EXISTS alerts_sent (key TEXT PRIMARY KEY, sent_at TIMESTAMPTZ DEFAULT NOW())');
+  ensured = true;
+}
+
+/** Puro: il testo della notifica per una scheda di getItalia. */
+function messageOf(r) {
+  const who = r.pick === '1' ? r.home : r.pick === '2' ? r.away : null;
+  const pick = `${r.pick} · ${who ? 'vince ' + who : 'pareggio'}`;
+  const book = r.play ? r.play.book : r.book, odd = r.play ? r.play.odd : r.odd;
+  const stake = r.planB || Number(r.edge_pct) > 12 ? '1 €' : 'la puntata è sulla scheda';
+  return {
+    title: `${r.planB ? '🅱️ Piano B' : '⭐ Da giocare'}: ${r.home} – ${r.away}`,
+    message: `${pick} su ${book} a ${n2(odd)} (minimo ${n2(r.min_odd || odd)})\n💶 ${stake} · entro le ${hm(T(r.commence_time) - 30 * 60000)}`,
+  };
+}
+
+async function push({ title, message, click, tags = [], priority = 4 }, { env = process.env, http = axios } = {}) {
+  const topic = env.NTFY_TOPIC; if (!topic) return { configured: false, sent: false };
+  try {
+    await http.post(env.NTFY_URL || 'https://ntfy.sh/', { topic, title, message, tags, priority, click: click || env.APP_URL || 'https://betting-crm.onrender.com/' }, { timeout: 10000 });
+    return { configured: true, sent: true };
+  } catch (e) { console.warn('ntfy:', e.message); return { configured: true, sent: false, error: e.message }; }
+}
+
+/** Dopo ogni calcolo della pagina Oggi: una notifica per ogni ⭐/🅱️ nuova. Non blocca mai la pagina. */
+async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = Date.now() } = {}) {
+  if (!env.NTFY_TOPIC || !out || !Array.isArray(out.best) || !out.best.length) return 0;
+  await ensure(pool);
+  const ids = new Set(out.best); let n = 0;
+  for (const r of out.recent || []) {
+    if (!ids.has(r.id) || r.played || r.skipped || T(r.commence_time) <= nowMs) continue;
+    const key = `${r.event_id}|${r.selection}`;
+    const q = await pool.query('INSERT INTO alerts_sent (key) VALUES ($1) ON CONFLICT (key) DO NOTHING', [key]);
+    if (!q.rowCount) continue;
+    const res = await push(messageOf(r), { env, http });
+    if (res.sent) n++; else await pool.query('DELETE FROM alerts_sent WHERE key = $1', [key]).catch(() => null);   // riprova alla prossima
+  }
+  return n;
+}
+
+let lastTest = 0;
+/** Prova: una notifica di test (al massimo una ogni 2 minuti). */
+async function test({ env = process.env, http = axios } = {}) {
+  if (Date.now() - lastTest < 120000) return { configured: !!env.NTFY_TOPIC, sent: false, wait: true };
+  lastTest = Date.now();
+  return push({ title: '🔔 Prova avvisi Betting CRM', message: 'Funziona! Quando esce una ⭐ o una 🅱️ ti arriva un messaggio come questo.', priority: 3 }, { env, http });
+}
+
+module.exports = { messageOf, push, fromItalia, test };
