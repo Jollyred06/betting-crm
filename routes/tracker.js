@@ -121,6 +121,10 @@ router.get('/close-plan', async (req, res) => {
 router.get('/backtest', async (req, res) => {
   try { res.json(await require('../services/backtest').getBacktest(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+// 😴 prova dei giorni di riposo sullo storico (29/11, solo misura, gratis)
+router.get('/riposo-test', async (req, res) => {
+  try { res.json(await require('../services/riposo').getRiposoTest(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 // 🏃 prova della forma sullo storico (solo misura, gratis)
 router.get('/forma-test', async (req, res) => {
   try { res.json(await require('../services/forma').getFormaTest(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
