@@ -200,6 +200,7 @@
   .obank.compact { padding:14px 16px; } .obank.compact .orow1 { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; } .obank.compact .omoney { font-size:38px; line-height:1; }
   .obank.compact .odelta { font-size:17px; font-weight:700; } .obank.compact .ometa1 { margin-top:6px; font-size:14.5px; } .obank.compact .ostop { margin-top:8px; }
   .scalmini { font-size:15px; line-height:1.5; }
+  .pmore.fin { margin-top:8px; } .pmore.fin > summary { font-size:15px; opacity:1; color:var(--text, inherit); padding:8px 0 2px; } .pmore.fin > summary .muted { font-size:13px; font-weight:400; } .pmore.fin > summary .muted::before { content:'▸ '; } .pmore.fin[open] > summary .muted::before { content:'▾ '; }
   .prow2 { display:grid; grid-template-columns:24px 1fr auto; gap:8px; align-items:start; padding:8px 0; border-bottom:1px solid var(--line, #2a3a32); } .prow2 .pi { font-size:15px; line-height:1.4; }
   .prow2 .pm b { display:block; font-size:15px; } .prow2 .pm small { font-size:13px; } .prow2 .pr { font-size:15px; white-space:nowrap; }
   .pmore.mini { display:inline; margin:0 0 0 4px; } .pmore.mini > summary { display:inline; list-style:none; cursor:pointer; font-size:13px; opacity:.7; padding:0; } .pmore.mini[open] { display:block; margin:6px 0 0; }
@@ -1348,7 +1349,7 @@
       const todo = P && P.items ? P.items.filter(x => !['won', 'lost', 'void'].includes(x.result) && Date.parse(x.commence_time) < Date.now() - 150 * 60000) : [];
       // le giocate di oggi (anche finite) e quelle delle prossime partite, dalla prima che si gioca
       const romeDay = ms => new Date(ms).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }), today = romeDay(Date.now());
-      const mine = (P && P.items || []).filter(x => romeDay(Date.parse(x.commence_time)) === today || Date.parse(x.commence_time) > Date.now()).sort((a, b) => Date.parse(a.commence_time) - Date.parse(b.commence_time)).slice(0, 10);
+      const mine = (P && P.items || []).filter(x => romeDay(Date.parse(x.commence_time)) === today || Date.parse(x.commence_time) > Date.now()).sort((a, b) => Date.parse(a.commence_time) - Date.parse(b.commence_time)).slice(0, 30);
       // avvisi: solo quelli che chiedono di fare qualcosa (rossi e gialli), al massimo 3
       const alerts = [];
       if (ck && ck.level === 'allarme') alerts.push({ lv: 'bad', t: 'Le vinte sono troppo sotto le attese', s: `${ck.won} vinte su ${ck.n}, attese ${num(ck.expected, 1)}. Fermati e mandami il backup.` });
@@ -1376,8 +1377,18 @@
             : best.length ? best.map(oggiRow).join('')
             : `<div class="oempty">${room ? `Niente adesso · prossimo controllo ${(() => { const h = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false }) * 1, nx = SCAN_HOURS.find(x => x > h); return nx != null ? 'alle ' + nx : 'domattina alle ' + SCAN_HOURS[0]; })()}` : 'Hai già fatto le giocate di oggi.'}</div>`}
         </section>
-        ${mine.length ? `<section class="block"><h3>🎯 Le tue giocate <small class="muted tnum">${(() => { const dn = mine.filter(x => x.result === 'won' || x.result === 'lost'); return dn.length ? `· finite ${dn.filter(x => x.result === 'won').length} vinte su ${dn.length}, ${signedMoney(dn.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0))}` : '· in corso e prossime'; })()}</small></h3><div class="card3">${mine.map(x => { const t = Date.parse(x.commence_time), st = x.result === 'won' ? `<span class="chip won">vinta ${esc(x.score || '')}</span>` : x.result === 'lost' ? `<span class="chip lost">persa ${esc(x.score || '')}</span>` : x.result === 'void' ? '<span class="chip">annullata</span>' : Date.now() < t ? `<span class="muted">alle ${dt(x.commence_time, { hour: '2-digit', minute: '2-digit' })}</span>` : Date.now() < t + 115 * 60000 ? '<span class="chip live">● in corso</span>' : '<span class="muted">finita, risultato in arrivo</span>';
-            return `<div class="oplay"><div><b>${esc(x.home)} – ${esc(x.away)}</b><small>${esc({ home: '1', draw: 'X', away: '2' }[x.selection] || '')} su ${esc(x.book)} a ${num(x.odd, 2)} · ${money(x.stake)} · <a class="tlink" href="${liveUrl(x.home, x.away)}" rel="noopener" onclick="rememberSpot()">🔎 su Google</a></small></div><div class="ores">${st}${x.pnlEur !== null ? `<b class="${cls(x.pnlEur)}">${signedMoney(x.pnlEur)}</b>` : ''}</div></div>`; }).join('')}</div></section>` : ''}
+        ${mine.length ? (() => {
+          // 29/11 (Christian): in corso e da giocare sempre aperte; le finite in una riga col conto, si aprono con "vedi". Il giorno dopo restano solo in Giocate.
+          const isDone = x => x.result === 'won' || x.result === 'lost' || x.result === 'void', open2 = mine.filter(x => !isDone(x)), dn = mine.filter(isDone);
+          const w = dn.filter(x => x.result === 'won').length, pl = dn.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0), sel2 = { home: '1', draw: 'X', away: '2' };
+          const row = x => { const st = Date.parse(x.commence_time), started = st <= Date.now(), fin = isDone(x);
+            const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : started ? '⏳' : '🕒';
+            const right = fin ? `<b class="pr ${cls(x.pnlEur)}">${signedMoney(x.pnlEur || 0)}</b>` : `<small class="muted pr">${started ? 'in corso' : 'alle ' + new Date(st).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' })}</small>`;
+            return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel2[x.selection] || ''} su ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}${fin ? ` · <a class="tlink" href="${liveUrl(x.home, x.away)}" rel="noopener" onclick="rememberSpot()">🔎</a>` : ''}</small></div>${right}</div>`; };
+          return `<section class="block"><h3>🎯 Le tue giocate</h3><div class="card3">
+            ${open2.length ? open2.map(row).join('') : '<p class="muted" style="margin:4px 0">Niente in corso adesso.</p>'}
+            ${dn.length ? `<details class="pmore fin"><summary><b>✅ Finite oggi: ${w} ${w === 1 ? 'vinta' : 'vinte'} su ${dn.length} · <span class="${cls(pl)}">${signedMoney(pl)}</span></b> <span class="muted">vedi</span></summary>${dn.map(row).join('')}</details>` : ''}
+          </div></section>`; })() : ''}
         <section class="block scalata" id="scalataSlot">${SCALATA_HTML}</section>
         ${(() => { const sb = d.svagoBudget; if (!sb || !sb.on) return '';
           const sv = (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
