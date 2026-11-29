@@ -1231,6 +1231,10 @@ function verdictOf(r, { best = new Set(), budget = {}, bc = {}, nowMs = Date.now
   if (!r.liquid && bc.rule === 'consigliate' && !r.final6) return { play: 'no', text: 'Favorito in un campionato minore: vince meno del previsto' };
   if (!r.play) return { play: 'no', text: `Non c'è sui tuoi siti a una quota buona${mine ? ` (${mine}, serve almeno ${n2(r.min_odd)})` : ''}` };
   if (budget.playedToday >= budget.maxPerDay) return { play: 'no', text: 'Hai già fatto le giocate di oggi' };
+  // 29/11 (Christian: "perché non me ne fa giocare altre?"): il motivo vero, non una frase generica
+  if (budget.dayCap && Number(budget.dayCapLeft) < 1) return { play: 'no', text: `Tetto di oggi raggiunto: hai già in gioco ${n2(budget.stakedToday)} € su ${n2(budget.dayCap)} € (10% della cassa)` };
+  if (Number(r.edge_pct) < CANON.planB.minEdge) return { play: 'no', text: `Vantaggio troppo basso (${n2(r.edge_pct)}%): servono almeno il 5% per le ⭐ o il 3% per il piano B` };
+  if (Number(r.edge_pct) < OCEANI.minEdge) return { play: 'no', text: `Vantaggio ${n2(r.edge_pct)}%: da piano B, ma oggi il piano B è già pieno o c'è una ⭐ vicina` };
   return { play: 'no', text: 'C\'è già una giocata migliore su questa partita o oggi la lista è piena' };
 }
 
