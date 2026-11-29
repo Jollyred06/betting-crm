@@ -200,6 +200,8 @@
   .obank.compact { padding:14px 16px; } .obank.compact .orow1 { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; } .obank.compact .omoney { font-size:38px; line-height:1; }
   .obank.compact .odelta { font-size:17px; font-weight:700; } .obank.compact .ometa1 { margin-top:6px; font-size:14.5px; } .obank.compact .ostop { margin-top:8px; }
   .scalmini { font-size:15px; line-height:1.5; }
+  .tiles3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .tiles3 .tile { border:1px solid var(--line, #2a3a32); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .tiles3 .tile b { font-size:20px; } .tiles3 .tile span, .tiles3 .tile small { font-size:12.5px; }
   .orow.off { opacity:.75; } .why { margin-top:8px; } .why > summary { cursor:pointer; color:var(--muted); font-size:14px; list-style:none; } .why > summary::before { content:'▸ '; } .why[open] > summary::before { content:'▾ '; }
   .ot { width:50px; flex:none; text-align:center; } .ot b { display:block; font:800 22px/1 var(--display); color:var(--ink); } .ot span { font-size:12px; color:var(--muted); }
   .om { flex:1; min-width:0; } .oteams { font-weight:700; line-height:1.25; } .opick { margin-top:4px; font-size:15px; } .omin { font-size:13px; color:var(--muted); margin-top:3px; }
@@ -329,10 +331,9 @@
   <main id="pane-strategies" style="display:none;">
     <section class="block">
       <h3>Analisi</h3>
-      <p class="muted sub">Riepilogo: cosa giochi e come sta andando. Misure: i controlli sul sistema. Archivio: le idee vecchie.</p>
       <div id="italia"></div>
     </section>
-    <details class="fold"><summary><span>🧪 Sulla carta</span><small>il Bivio e le Più sicure: si misurano, non si giocano</small></summary>
+    <details class="fold" hidden><summary><span>🧪 Sulla carta</span><small>il Bivio e le Più sicure: si misurano, non si giocano</small></summary>
     <section class="block bivio" id="bivioBox" hidden></section>
     <section class="block bivio" id="concordiBox" hidden></section>
     <section class="block migliori" id="miglioriBox" hidden></section>
@@ -341,7 +342,7 @@
     <details class="fold" id="aidbFold" ontoggle="if (this.open) loadAidb()"><summary><span>🧬 Banca dati IA</span><small>come sono fatte le partite buone e ottime</small></summary>
     <section class="block" id="aidbBox"><p class="muted">Carico…</p></section>
     </details>
-    <details class="fold quiet"><summary><span>Idee scartate</span><small>quelle che non battevano il mercato</small></summary>
+    <details class="fold quiet" hidden><summary><span>Idee scartate</span><small>strategie del primo mese, in archivio</small></summary>
     <div hidden><details class="fold"><summary><span>Strategia A · in archivio dal 1° novembre</span><small>verdetto, numeri, tappe, bankroll di carta</small></summary>
     <section class="block"><div id="bankMini"></div></section>
     <section id="verdict" class="hero"><div class="sk l1"></div><div class="sk l2"></div><div class="sk l3"></div><div class="sk box"></div></section>
@@ -939,12 +940,62 @@
       const [i, b, L, BK, GL, TM, BR, AU, CA, OP, GU, DC, FT] = await Promise.all([getJson('/api/tracker/italia'), getJson('/api/tracker/italia?s=B').catch(() => null), getJson('/api/tracker/learning').catch(() => null), getJson('/api/tracker/books').catch(() => null), null, getJson('/api/tracker/team').catch(() => null), getJson('/api/tracker/brain').catch(() => null), getJson('/api/tracker/auto-played').catch(() => null), getJson('/api/tracker/calibration').catch(() => null), getJson('/api/tracker/opinion').catch(() => null), getJson('/api/tracker/guess').catch(() => null), null, null]);   // 22/11 sera: Gol e Doppia chance tolti   // 22/11: la forma (bocciata) non si chiede piu'
       const pane = (k, html) => `<div data-anv="${k}"${anView === k ? '' : ' hidden'}>${html}</div>`;
       const seg = `<div class="seg" role="tablist">${[['a', 'Riepilogo'], ['m', 'Misure'], ['r', 'Archivio']].map(([k, t]) => `<button class="tab${anView === k ? ' on' : ''}" data-an="${k}" onclick="anTab(this)">${t}</button>`).join('')}</div>`;
-      $('italia').innerHTML = seg
-        + pane('a', ruleCard(i) + teamCard(TM) + autoCard(AU))
-        + pane('m', guessCard(GU) + brainCard(BR) + storicoCard(CA) + parereCard(OP) + booksCard(BK) + paperCard(i))
-        + pane('r', heroTeam() + `<details class="fold quiet"><summary><span>Archivio strategie</span><small>F, F2, F3, F2+, sicure, I, B, modello che impara: si misurano, non si giocano</small></summary>`
-          + final6Card(i) + final4Card(i) + final5Card(i) + finalCard(i) + final2Card(i) + final3Card(i) + learnCard(L) + oddsCard(i) + (b && b.strategy === 'B' ? oddsCard(b) : '') + `</details>`);
+      // 29/11 (Christian): Analisi risponde a "il metodo funziona?". In alto 3 numeri e le regole di adesso; il resto chiuso sotto.
+      $('italia').innerHTML = `<div id="anNow"><div class="sk box"></div></div>` + rulesNowCard()
+        + `<details class="fold" ontoggle="if (this.open) loadWatch()"><summary><span>🔬 In osservazione</span><small>le idee che si misurano verso le 100 partite</small></summary><div id="anWatch"><p class="muted">Carico…</p></div></details>`
+        + `<details class="fold quiet"><summary><span>🔧 Misure del sistema</span><small>IA contro Pinnacle, siti, cervello, storico</small></summary>` + guessCard(GU) + brainCard(BR) + storicoCard(CA) + parereCard(OP) + booksCard(BK) + paperCard(i) + `</details>`
+        + `<details class="fold quiet"><summary><span>🗄️ Archivio</span><small>la vecchia pagella, giocate simulate, strategie scartate</small></summary>` + teamCard(TM) + autoCard(AU) + ruleCard(i) + heroTeam()
+          + final6Card(i) + final4Card(i) + final5Card(i) + finalCard(i) + final2Card(i) + final3Card(i) + learnCard(L) + oddsCard(i) + (b && b.strategy === 'B' ? oddsCard(b) : '') + `</details>`;
+      loadAnNow();
     } catch (e) { $('italia').innerHTML = '<div class="empty">Non riesco a caricare le strategie I e B: ' + esc(e.message) + '</div>'; }
+  }
+  // 📏 LE REGOLE DI ADESSO (29/11): una sola scheda, scritta a mano, da aggiornare a ogni cambio di regola
+  function rulesNowCard() {
+    const li = (e, t) => `<div class="prow"><span style="width:22px;text-align:center">${e}</span><div>${t}</div></div>`;
+    return `<section class="block"><h3>📏 Le regole di adesso</h3><div class="card3">
+      ${li('⭐', '<b>Canone</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata Kelly ¼ sulla cassa vera; sopra il 12% di vantaggio 1 € fisso.')}
+      ${li('🅱️', '<b>Piano B</b>: favorita, vantaggio 3–5%, quota fino a 3, se non c\'è una ⭐ entro 3 ore. Sempre 1 €, massimo 2 al giorno.')}
+      ${li('🎈', '<b>Svago</b>: per divertimento, 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
+      ${li('🪜', '<b>Scalata</b>: Paroli 1 → 2 → 4 € (sale dopo una vinta, torna a 1 dopo una persa), favorita, vantaggio dal 3%, quota 2–4.')}
+      ${li('🛡️', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate in euro interi su 888, ai 5 centesimi sugli altri.')}
+      ${li('⛔', '<b>Mai</b>: pareggi e sfavorite (solo sulla carta), partite già iniziate, quote sotto il minimo, mercato girato contro.')}
+    </div></section>`;
+  }
+  // 📊 COME STA ANDANDO (29/11): soldi veri, le tue giocate (vinte/attese e valore alla chiusura), il canone nell'archivio
+  async function loadAnNow() {
+    const box = $('anNow'); if (!box) return;
+    try {
+      const [BC, P, A] = await Promise.all([getJson('/api/tracker/casse-siti').catch(() => null), getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/aidb').catch(() => null)]);
+      const it = ((P && P.items) || []).filter(x => String(x.at || '') >= '2026-11-21'), dn = it.filter(x => x.result === 'won' || x.result === 'lost');
+      const won = dn.filter(x => x.result === 'won').length, exp = dn.reduce((a, x) => a + (x.odd ? (x.expectedEur != null && x.stake ? (Number(x.expectedEur) / Number(x.stake) + 1) : 1) / Number(x.odd) : 0), 0);
+      const cl = it.filter(x => x.clvPct != null), clv = cl.length ? cl.reduce((a, x) => a + Number(x.clvPct), 0) / cl.length : null;
+      const can = A && (A.profile || []).find(g => g.label.startsWith('⭐'));
+      const tile = (lab, val, sub, c = '') => `<div class="tile"><span class="muted">${lab}</span><b class="${c}">${val}</b><small class="muted">${sub}</small></div>`;
+      box.innerHTML = `<section class="block"><h3>📊 Come sta andando</h3><div class="tiles3">
+        ${tile('Soldi veri', BC && BC.realPnl != null ? signedMoney(BC.realPnl) : '–', BC ? `versati ${money(BC.deposited)}` : '', BC ? cls(BC.realPnl) : '')}
+        ${tile('Valore alla chiusura', clv == null ? '–' : (clv > 0 ? '+' : '') + num(clv, 1) + '%', `le tue ${cl.length} giocate · ${clv == null ? '' : clv > 1 ? 'il metodo funziona' : clv > 0 ? 'appena positivo' : 'da guardare'}`, clv == null ? '' : cls(clv))}
+        ${tile('Le tue giocate', `${won}/${dn.length}`, `vinte su chiuse · attese ${num(exp, 1)}`)}
+      </div>
+      ${can ? `<p class="muted tnum" style="font-size:14px;margin:8px 2px 0">⭐ Canone su tutto l'archivio: <b>${can.settled}</b> partite chiuse · vinte ${can.won} su ${num(can.expected, 0)} attese · resa <b class="${cls(can.roiPct)}">${can.roiPct > 0 ? '+' : ''}${num(can.roiPct, 0)}%</b> · valore ${can.avgClvPct > 0 ? '+' : ''}${num(can.avgClvPct, 1)}%</p>` : ''}
+      <p class="muted" style="font-size:13px;margin:6px 2px 0">Il numero che conta è il valore alla chiusura: se resta sopra zero, le perse sono sfortuna e il guadagno arriva con le partite.</p></section>`;
+    } catch (e) { box.innerHTML = ''; }
+  }
+  // 🔬 IN OSSERVAZIONE (29/11): le candidate verso le 100 partite (dalla banca dati) + le prove sulla carta
+  async function loadWatch() {
+    const box = $('anWatch'); if (!box) return;
+    try {
+      const A = await getJson('/api/tracker/aidb'), g = l => (A.profile || []).find(x => x.label === l);
+      const row = (name, x, note) => { if (!x) return ''; const n = x.settled, pc = Math.min(100, n), lv = n < 100 ? 'info' : x.roiPct > 0 && x.avgClvPct > 0 ? 'ok' : 'warn';
+        return `<div class="prow"><span class="sdot ${lv}"></span><div><b>${esc(name)}</b> <small class="muted">${esc(note)}</small><br><span class="muted tnum">${n}/100 partite · resa ${x.roiPct == null ? '–' : (x.roiPct > 0 ? '+' : '') + num(x.roiPct, 0) + '%'} · valore ${x.avgClvPct == null ? '–' : (x.avgClvPct > 0 ? '+' : '') + num(x.avgClvPct, 1) + '%'}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${pc}%"></i></div></div></div>`; };
+      box.innerHTML = `<section class="block"><div class="card3">
+        ${row('Vantaggio 8–12%', g('Vantaggio 8–12%'), 'candidata a più peso')}
+        ${row('Vantaggio sopra il 12%', g('Vantaggio 12%+'), 'ora a 1 € fisso')}
+        ${row('🅱️ Piano B', g('🅱️ Piano B'), 'si spegne se il valore va sotto zero')}
+        ${row('🤝 IA e Pinnacle d\'accordo', g('🤝 IA e Pinnacle d\'accordo'), 'schede complete dal 28/11')}
+        ${row('📈 Mercato a favore', g('📈 Mercato a favore'), 'possibile indice di accordo')}
+      </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide solo a 100 partite, nelle revisioni. Sotto: le prove sulla carta.</p></section>`;
+      ['bivioBox', 'concordiBox', 'miglioriBox', 'sicureBox'].forEach(id => { const el = $(id); if (el && !el.hidden) box.appendChild(el); });
+    } catch (e) { box.innerHTML = '<p class="muted">Non disponibile adesso: riprova tra poco.</p>'; }
   }
   async function loadStrategies() {
     loadItalia();
@@ -1023,12 +1074,12 @@
       else if (m.grade === 'yellow') lab = m.won < m.expected ? 'da vedere: vinte sotto le attese' : m.pnlEur < 0 ? 'da vedere: soldi persi' : 'da vedere: valore incerto';
       const nums = m.measured ? `${m.measured} con chiusura · valore ${pct(m.avgClvPct, 1)}${m.clvCi95 ? ` (da ${pct(m.clvCi95[0], 1)} a ${pct(m.clvCi95[1], 1)})` : ''} · ${m.won} vinte su ${m.settled}, attese ${num(m.expected, 1)} · ${signedMoney(m.pnlEur)}` : 'ancora nessun dato';
       const prop = m.proposal ? `<div class="tprop">💡 Proposta: <b>${m.kind === 'filter' ? (m.proposal === 'off' ? 'togliere questo filtro' : 'rimettere questo filtro') : (m.proposal === 'on' ? 'metterla in campo (le sue partite diventano ⭐)' : 'toglierla dalle ⭐')}</b>
-        <button class="playbtn" ${T.brakeUntil ? 'disabled' : ''} onclick="approveTeam('${m.key}', ${m.proposal === 'on'}, this)">${T.brakeUntil ? 'freno attivo' : 'Approvo'}</button></div>` : '';
+        <small class="muted"> (29/11: le regole si cambiano solo con le revisioni, non da qui)</small></div>` : '';
       return `<div class="prow">${heroImg(m.key === 'liquidi8' ? 'oceano' : m.key, 34)}<div><b>${esc(m.key === 'liquidi8' ? 'Aquaman junior' : heroName(m.key))}</b> <small class="muted">${esc(m.what)}</small>
         <span class="tstate">${m.kind === 'filter' ? (m.on ? '🛡️ filtro attivo' : 'filtro spento') : (m.on ? '⚽ in campo' : '🪑 in panchina')} · ${sdot(lv)} ${lab}</span><span class="muted tnum">${nums}</span>${prop}</div></div>`; };
     const props = T.members.filter(m => m.proposal).length;
     return `<div class="strat"><div class="sh"><div class="letter" style="font-size:26px">📋</div><div><b>La pagella della squadra</b><span>Il CRM giudica ogni supereroe su tutti i risultati: 🟢 da ${T.rules.minN} segnali con valore sicuramente positivo e vinte nella norma. Propone, tu approvi${T.brakeUntil ? ` · prossimo cambio dal ${new Date(T.brakeUntil).toLocaleDateString('it-IT')}` : ''}</span></div></div>
-      ${props ? `<div class="callout ok">💡 ${props === 1 ? 'C\'è una proposta' : 'Ci sono ' + props + ' proposte'} da approvare</div>` : '<p class="muted" style="margin:0 0 6px;font-size:14px;">Nessuna proposta: per ora la squadra resta così.</p>'}
+      <p class="muted" style="margin:0 0 6px;font-size:14px;">Archivio: i vecchi gruppi di partite e come vanno. Le regole di adesso sono in "📏 Le regole di adesso".</p>
       ${T.members.filter(m => m.on || m.proposal).map(row).join('')}
       ${T.members.filter(m => !m.on && !m.proposal).length ? `<details class="bench"><summary>In panchina (${T.members.filter(m => !m.on && !m.proposal).length}): si misurano, non giocano</summary>${T.members.filter(m => !m.on && !m.proposal).map(row).join('')}</details>` : ''}</div>`;
   }
