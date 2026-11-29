@@ -207,6 +207,8 @@
   .prow2 .pm b { margin:0 0 2px; } .dayh small { text-transform:none; font-weight:500; }
   .tiles3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .tiles3 .tile { border:1px solid var(--line, #2a3a32); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:2px; min-width:0; }
   .tiles3 .tile b { font-size:20px; } .tiles3 .tile span, .tiles3 .tile small { font-size:12.5px; }
+  .pact .playform:empty { display:none; } .why > .whymini { margin-top:0; }
+  .whymini { margin-top:0; font-size:14.5px; line-height:1.5; } .whymini > div { padding:2px 0; }
   .orow.off { opacity:.75; } .why { margin-top:8px; } .why > summary { cursor:pointer; color:var(--muted); font-size:14px; list-style:none; } .why > summary::before { content:'▸ '; } .why[open] > summary::before { content:'▾ '; }
   .ot { width:50px; flex:none; text-align:center; } .ot b { display:block; font:800 22px/1 var(--display); color:var(--ink); } .ot span { font-size:12px; color:var(--muted); }
   .om { flex:1; min-width:0; } .oteams { font-weight:700; line-height:1.25; } .opick { margin-top:4px; font-size:15px; } .omin { font-size:13px; color:var(--muted); margin-top:3px; }
@@ -1319,6 +1321,18 @@
     if (!r.svago || r.best) { const h = stakeLine0(r); if (/niente valore adesso/.test(h)) return 'adesso non ha più valore'; }
     return null;
   }
+  // 29/11 (Christian: "troppe informazioni"): il perché in 3-4 righe semplici, senza riquadri ne' etichette
+  function whyMini(r, full) {
+    const L = [], p = Number(r.win_prob), m = r.market;
+    if (p > 0 && p < 1) L.push(`📊 Vince circa <b>${num(p * 10, 0)} volte su 10</b> · vantaggio <b>${pct(r.edge_pct)}</b>${m && m.dir === 'contro' ? ' · <b class="neg">📉 mercato contro</b>' : m && m.dir === 'con' ? ' · <b class="pos">📈 mercato con noi</b>' : ''}`);
+    if (r.selection !== 'draw' && Number(r.draw_prob) >= 0.28) L.push(`⚠️ Pareggio ${num(r.draw_prob * 100, 0)}%: con un pari perdi`);
+    if (r.guess) { const ai = r.guess.ai ? r.guess.ai.pick : r.guess.pick, pin = r.guess.pick;
+      L.push(ai === pin && pin === r.pick ? `🤝 IA e Pinnacle d'accordo` : `🤖 IA dice <b>${esc(ai)}</b>, Pinnacle <b>${esc(pin)}</b>`); }
+    const k = /<small[^>]*>([\s\S]*?)<\/small>/.exec(full || ''), st = /Punta <b>([\d.,]+) €/.exec(full || '');
+    if (k && st) L.push(`💶 ${st[1]} €: ${String(k[1]).replace(/<[^>]+>/g, '').replace(/\s*\([^)]*\)\s*$/, '').trim()}`);
+    const iso = isoChip(r); if (iso) L.push('⚠️ Quota molto più alta degli altri siti: controlla che ci sia ancora');
+    return `<div class="whymini">${L.map(x => `<div>${x}</div>`).join('')}</div>`;
+  }
   function oggiRow(r) {
     const t = Date.parse(r.commence_time), hm = x => new Date(x).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
     const until = hm(t - 30 * 60000), from = hm(t - 3 * 3600000), sv = r.svago && !r.best, no = oggiNoGo(r);
@@ -1328,7 +1342,7 @@
     const book = r.play ? r.play.book : r.book;
     const head = `<div class="vline ${kind[0]}">${kind[1]}${no ? ` <span>· ${esc(no)}</span>` : ` <span>· <b>${esc(pickLong(r))}</b></span>`}</div>`;
     const play = no || r.played || r.skipped ? '' : `<div class="ostake">💶 <b>${stake || '1'} €</b> su <b>${esc(book)}</b> · quota minima <b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b>${secondBook(r)}<br><span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
-    const why = `<details class="why"><summary>perché</summary><div class="ohero">${heroImg(r.oceani ? 'oceani' : r.prova ? 'prova' : r.coppe ? 'coppe' : r.liquid ? 'oceano' : 'fascia', 20)}<span>${sv ? '🎈 Svago' : r.oceani ? 'Justice League' : r.prova ? '🧪 Prova (simulata)' : r.liquid ? 'Aquaman' : 'Capitan America'}</span>${voteChip(r)}</div>${full}${probLine(r)}${drawLine(r)}${guessLine(r)}${!r.svago ? starTags(r) : ''}<div class="ochips">${isoChip(r)}</div></details>`;
+    const why = `<details class="why"><summary>perché</summary>${whyMini(r, full)}</details>`;
     const acts = no && !r.played && !r.skipped ? '' : `${r.played || r.skipped ? '' : bookLink(r)}${playActions(r)}`;
     return `<article class="orow${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
       <div class="ot"><b>${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
