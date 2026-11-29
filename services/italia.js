@@ -1110,6 +1110,17 @@ function pickBest(items, { nowMs = Date.now(), playedToday = 0, maxPerDay = 5, s
     .sort((a, b) => ((tm.oceani && b.oceani ? 1 : 0) - (tm.oceani && a.oceani ? 1 : 0)) || ((b.score ? b.score.vote : -1) - (a.score ? a.score.vote : -1)) || (liq(b) - liq(a)) || (solidOf(b) - solidOf(a)) || (value(b) - value(a))).filter(r => { const k = r.event_id || r.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, room).map(r => r.id);   // 4 novembre: prima il 🧮 voto piu' alto
 }
 
+/** 29/11: dove giocare. Fino al 14/12 Snai se paga almeno la quota minima (bonus da consumare); altrimenti la quota più alta
+ *  e, se due siti pagano quasi uguale (meno dell'1% di differenza), quello con più soldi. Puro, testato. */
+const SNAI_BONUS_UNTIL = '2026-12-14T22:59:00Z';
+function choosePlay(alt, minOdd, { cash = {}, nowMs = Date.now() } = {}) {
+  const c = Object.entries(alt || {}).map(([book, odd]) => ({ book, odd: Number(odd) })).filter(x => x.odd > 1 && (!minOdd || x.odd >= minOdd)).sort((a, b) => b.odd - a.odd);
+  if (!c.length) return null;
+  if (nowMs < T(SNAI_BONUS_UNTIL)) { const sn = c.find(x => /^snai$/i.test(x.book)); if (sn) return { ...sn, bonus: true }; }
+  const near = c.filter(x => x.odd >= c[0].odd * 0.99).sort((a, b) => (cash[b.book] || 0) - (cash[a.book] || 0) || b.odd - a.odd);
+  return near[0];
+}
+
 /** 27/11: il canone delle ⭐ (favorita di Pinnacle alla prima lettura, non pareggio, quota fino a 3). Puro, testato. */
 const CANON = { maxOdd: 3, planB: { minEdge: 3, maxEdge: 5, minOdd: 1.6, perDay: 2 } };
 function isCanon(r) {
@@ -1532,7 +1543,11 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     } catch (e) { /* senza classificazione: tutto come prima */ }
     let budget = budgetOf(playedSum, budgetCfg(env));
     // 26/11/2026 (Christian): il budget in alto sono i soldi veri, come il termometro (versati -> sui siti), non 100 € + le giocate di prova
-    try { budget = realBudget(budget, await require('./bookcash').getBookCash(pool), env); } catch (e) { /* senza saldi: come prima */ }
+    let cashBC = null;
+    try { cashBC = await require('./bookcash').getBookCash(pool); budget = realBudget(budget, cashBC, env); } catch (e) { /* senza saldi: come prima */ }
+    // 29/11 (Christian): fino al 14/12 prima Snai (bonus da consumare), poi a parità di quota il sito con più soldi
+    if (isI) { const cash = {}; for (const b of (cashBC && cashBC.books) || []) if (b.saldo != null) cash[b.name] = Number(b.saldo);
+      for (const r of out.recent) { if (r.played || !r.alt || !r.min_odd) continue; const p = choosePlay(r.alt, Number(r.min_odd), { cash }); if (p) { r.play = { book: p.book, odd: p.odd }; if (p.bonus) r.snaiBonus = true; } } }
     const sc = svagoCfg(env), sb = svagoBudget((playedSum && playedSum.items) || [], sc);
     out.svagoBudget = sb;
     try { const remS = await pre.rem; const pl = remS !== null ? await planOf(pool, c, remS) : null; out.scanHours = pl && pl.hours ? pl.hours : c.scanHours; } catch (e) { out.scanHours = c.scanHours; }
@@ -1629,4 +1644,4 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   return out;
 }
 
-module.exports = { realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
+module.exports = { choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };

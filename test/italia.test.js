@@ -211,6 +211,12 @@ assert.ok(Math.abs(it.expectedEur([{ clv_pct: '3' }, { clv_pct: '-1' }, { clv_pc
   assert.deepStrictEqual(it.pickPlanB([mk(1), mk(2), mk(9, { edge_pct: 6 })], { best: [9], nowMs: now0 }), [], 'canone alla stessa ora: niente piano B');
   assert.deepStrictEqual(it.pickPlanB([mk(1, { commence_time: '2030-01-02T19:00:00Z' }), mk(9, { edge_pct: 6, commence_time: '2030-01-02T10:00:00Z', played: true })], { best: [], nowMs: now0 }), [1], 'canone la mattina, piano B la sera');
   assert.deepStrictEqual(it.pickPlanB([mk(1), mk(2), mk(7, { played: true })], { best: [], nowMs: now0 }), [1], 'una B già giocata: ne resta 1');
+  // 29/11: dove giocare (Snai fino al 14/12 se sopra la minima; poi a parità di quota il sito con più soldi)
+  const alt = { '888sport': 2.2, Eurobet: 2.19, Snai: 2.1 }, before = Date.parse('2026-12-01T10:00:00Z'), after = Date.parse('2026-12-20T10:00:00Z');
+  assert.deepStrictEqual([it.choosePlay(alt, 2.05, { nowMs: before }).book, it.choosePlay(alt, 2.15, { nowMs: before }).book], ['Snai', '888sport']);
+  assert.strictEqual(it.choosePlay(alt, 2.05, { nowMs: after, cash: { '888sport': 3, Eurobet: 18 } }).book, 'Eurobet', 'quasi uguale: dove ci sono più soldi');
+  assert.strictEqual(it.choosePlay({ '888sport': 2.3, Eurobet: 2.2 }, 2.0, { nowMs: after, cash: { Eurobet: 50 } }).book, '888sport', 'differenza oltre 1%: la quota più alta');
+  assert.strictEqual(it.choosePlay(alt, 2.5, { nowMs: after }), null);
   // 26/11: budget sui soldi veri (versato -> sui siti), stop 60 €
   const rb = it.realBudget({ start: 100, stop: 60, balance: 130.2, pnl: 30.2, stopped: false, stopWhy: null }, { deposited: 80, realPnl: 1.66 }, {});
   assert.deepStrictEqual([rb.real, rb.start, rb.balance, rb.pnl, rb.stop, rb.stopped], [true, 80, 81.66, 1.66, 60, false]);
