@@ -22,4 +22,8 @@ const { dayMs } = require('../services/riposo');
 assert.strictEqual(dayMs(new Date(2026, 10, 29)) - dayMs(new Date(2026, 10, 26)), 3 * 86400000);
 const t4 = riposoTest(rows2.map(r => ({ ...r, match_date: new Date(r.match_date + 'T00:00:00') })));
 assert.strictEqual(t4.verdict, 'aiuta'); assert.strictEqual(t4.riposata.tutte.n, t.riposata.tutte.n);
+// le partite senza quote contano per il riposo ma non si misurano
+const t5 = riposoTest(rows2.map(r => (/^Z/.test(r.away) ? { ...r, ph: null, pd: null, pa: null } : r)));
+assert.strictEqual(t5.riposata.tutte.n, t.riposata.tutte.n, 'la stanca resta stanca anche se la partita prima non ha quote');
+assert.ok(t.days['7'] > 0 && t.days['3'] > 0, JSON.stringify(t.days));
 console.log('riposo sullo storico: ok');

@@ -23,18 +23,22 @@ function outGroup(g) {
 
 /** Parte pura. rows: {match_date, league, home, away, hg, ag, ph, pd, pa}, in qualunque ordine. */
 function riposoTest(rows) {
-  const list = rows.filter(r => SELS.every((k, i) => Number([r.ph, r.pd, r.pa][i]) > 1) && r.hg != null && r.ag != null)
+  // tutte le partite (anche senza quote) servono a contare i giorni di riposo; si misurano solo quelle con le quote di Pinnacle
+  const hasOdds = r => SELS.every((k, i) => Number([r.ph, r.pd, r.pa][i]) > 1);
+  const list = rows.filter(r => r.hg != null && r.ag != null)
     .map(r => ({ ...r, t: dayMs(r.match_date) })).filter(r => Number.isFinite(r.t)).sort((a, b) => a.t - b.t);
   const mid = list.length ? list[Math.floor(list.length / 2)].t : 0;
   const last = new Map();
   const G = { tutte: newGroup(), casa: newGroup(), trasferta: newGroup(), prima: newGroup(), dopo: newGroup(), maggiori: newGroup(), minori: newGroup(), favorita: newGroup(), sfavorita: newGroup() };
   const both = { 'corta-corta': newGroup(), 'normale-normale': newGroup() };   // controllo: casa con lo stesso riposo
-  let matches = 0, measured = 0;
+  let matches = 0, measured = 0; const days = {};   // controllo di buon senso: quanti giorni di riposo (di solito 6-8 in campionato)
   for (const r of list) {
     matches++;
     const lk = r.league || '', hk = lk + '|' + r.home, ak = lk + '|' + r.away;
     const dh = last.has(hk) ? Math.round((r.t - last.get(hk)) / DAY) : null, da = last.has(ak) ? Math.round((r.t - last.get(ak)) / DAY) : null;
     last.set(hk, r.t); last.set(ak, r.t);
+    for (const d of [dh, da]) if (d != null) { const k = d >= 14 ? '14+' : String(d); days[k] = (days[k] || 0) + 1; }
+    if (!hasOdds(r)) continue;
     const ch = restClass(dh), ca = restClass(da); if (!ch || !ca) continue;
     measured++;
     const odds = { home: Number(r.ph), draw: Number(r.pd), away: Number(r.pa) }, p = noVigPower(odds);
@@ -49,10 +53,10 @@ function riposoTest(rows) {
   const t = res.tutte, a = res.prima, b = res.dopo;
   // giudizio: almeno 100 partite, sopra le attese nel complesso (z >= 2) e in tutti e due i periodi
   const verdict = t.n < 100 ? 'pochi' : t.z >= 2 && a.z > 0 && b.z > 0 ? 'aiuta' : t.z > 0 && a.z > 0 && b.z > 0 ? 'quasi' : 'no';
-  return { matches, measured, riposata: res, controllo: Object.fromEntries(Object.entries(both).map(([k, g]) => [k, outGroup(g)])), verdict };
+  return { matches, measured, days, riposata: res, controllo: Object.fromEntries(Object.entries(both).map(([k, g]) => [k, outGroup(g)])), verdict };
 }
 
-const RT_VERSION = 2;
+const RT_VERSION = 3;
 async function getRiposoTest(pool, { force = false } = {}) {
   const C = require('./calib'); await C.ensureCalib(pool);
   if (!force) { const sv = await C.loadState(pool, 'riposo_test').catch(() => null); if (sv && sv.version === RT_VERSION && !C.isRunning()) return sv; }
