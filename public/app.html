@@ -511,10 +511,14 @@
     if (y !== null && window.scrollTo) setTimeout(() => window.scrollTo(0, Number(y) || 0), 50);
   }
   let curPage = 'home';
+  const paneAt = {};
   function show(name) {
     setHash(name); curPage = name;
     PANES.forEach(n => { $('pane-' + n).style.display = n === name ? 'block' : 'none'; $('nav-' + n).className = n === name ? 'on' : ''; });
-    if (name === 'signals') loadSignals(); if (name === 'strategies') loadStrategies(); if (name === 'bankroll') loadBankroll(); if (name === 'more') moreRefresh();
+    // 29/11 (Christian: "va a scatti"): se la pagina è stata disegnata da meno di un minuto non la si ridisegna, si mostra e basta
+    const fresh = Date.now() - (paneAt[name] || 0) < 60000; if (!fresh) paneAt[name] = Date.now();
+    // prima si mostra la pagina (il tocco risponde subito), poi si caricano i dati
+    if (!fresh) (typeof setTimeout === 'function' ? f => setTimeout(f, 30) : f => f())(() => { if (name === 'signals') loadSignals(); if (name === 'strategies') loadStrategies(); if (name === 'bankroll') loadBankroll(); if (name === 'more') moreRefresh(); }, 30);
     if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
   }
   // Fluidita' (31 ottobre 2026): la stessa richiesta fatta da piu' pagine (Home, Segnali, Strategie) parte una volta sola
@@ -525,7 +529,7 @@
   if (typeof window !== 'undefined' && typeof window.fetch === 'function' && !window.__memoFetch) {
     const rawFetch = window.fetch.bind(window); window.__memoFetch = true;
     // le giocate e le non giocate si aggiornano sulla scheda subito (senza riscaricare): la copia resta, poi si rinfresca da sola
-    window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET' && !/\/api\/tracker\/(played|skipped|auth-check)/.test(String(u))) memo.clear(); return rawFetch(u, o); };
+    window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') { for (const k in paneAt) delete paneAt[k]; if (!/\/api\/tracker\/(played|skipped|auth-check)/.test(String(u))) memo.clear(); } return rawFetch(u, o); };
   }
   async function fetchJson(url) { const r = await fetch(url); const d = await r.json(); if (d && d.error && !Array.isArray(d)) throw new Error(d.error); return d; }
   // Super veloce (1° novembre 2026): l'ultima risposta di ogni pagina resta nel telefono. All'apertura si mostra SUBITO quella
@@ -946,12 +950,16 @@
       // 29/11 (Christian): Analisi risponde a "il metodo funziona?". In alto 3 numeri e le regole di adesso; il resto chiuso sotto.
       $('italia').innerHTML = `<div id="anNow"><div class="sk box"></div></div>` + rulesNowCard()
         + `<details class="fold" ontoggle="if (this.open) loadWatch()"><summary><span>🔬 In osservazione</span><small>le idee che si misurano verso le 100 partite</small></summary><div id="anWatch"><p class="muted">Carico…</p></div></details>`
-        + `<details class="fold quiet"><summary><span>🔧 Misure del sistema</span><small>IA contro Pinnacle, siti, cervello, storico</small></summary>` + guessCard(GU) + brainCard(BR) + storicoCard(CA) + parereCard(OP) + booksCard(BK) + paperCard(i) + `</details>`
-        + `<details class="fold quiet"><summary><span>🗄️ Archivio</span><small>la vecchia pagella, giocate simulate, strategie scartate</small></summary>` + teamCard(TM) + autoCard(AU) + ruleCard(i) + heroTeam()
-          + final6Card(i) + final4Card(i) + final5Card(i) + finalCard(i) + final2Card(i) + final3Card(i) + learnCard(L) + oddsCard(i) + (b && b.strategy === 'B' ? oddsCard(b) : '') + `</details>`;
+        + `<details class="fold quiet" ontoggle="lazyFill(this, 'mis')"><summary><span>🔧 Misure del sistema</span><small>IA contro Pinnacle, siti, cervello, storico</small></summary><div class="lazy"></div></details>`
+        + `<details class="fold quiet" ontoggle="lazyFill(this, 'arc')"><summary><span>🗄️ Archivio</span><small>la vecchia pagella, giocate simulate, strategie scartate</small></summary><div class="lazy"></div></details>`;
+      // 29/11: le parti chiuse si costruiscono solo quando le apri (la pagina si apre più fluida)
+      LAZY.mis = () => guessCard(GU) + brainCard(BR) + storicoCard(CA) + parereCard(OP) + booksCard(BK) + paperCard(i);
+      LAZY.arc = () => teamCard(TM) + autoCard(AU) + ruleCard(i) + heroTeam() + final6Card(i) + final4Card(i) + final5Card(i) + finalCard(i) + final2Card(i) + final3Card(i) + learnCard(L) + oddsCard(i) + (b && b.strategy === 'B' ? oddsCard(b) : '');
       loadAnNow();
     } catch (e) { $('italia').innerHTML = '<div class="empty">Non riesco a caricare le strategie I e B: ' + esc(e.message) + '</div>'; }
   }
+  const LAZY = {};
+  function lazyFill(d, k) { const box = d.querySelector('.lazy'); if (d.open && box && !box.dataset.done && LAZY[k]) { try { box.innerHTML = LAZY[k](); box.dataset.done = '1'; } catch (e) { box.innerHTML = '<p class="muted">Non disponibile adesso.</p>'; } } }
   // 📏 LE REGOLE DI ADESSO (29/11): una sola scheda, scritta a mano, da aggiornare a ogni cambio di regola
   function rulesNowCard() {
     const li = (e, t) => `<div class="prow"><span style="width:22px;text-align:center">${e}</span><div>${t}</div></div>`;
