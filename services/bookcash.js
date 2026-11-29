@@ -25,6 +25,10 @@ function balanceOf(set, bets, nowMs = Date.now()) {
   return { saldo: Math.round(saldo * 100) / 100, open: Math.round(open * 100) / 100, since: set.at, start: Number(set.saldo), bets: n, pnl: Math.round(pnl * 100) / 100 };
 }
 
+// 29/11 (Christian: saldo 888 scritto alle 21:14, CRM 2 € sotto): la giocata della scalata conta da quando l'hai segnata
+// (played_at), non da mezz'ora prima della partita: se scrivi il saldo dopo averla giocata, la puntata e' gia' dentro il saldo
+const scalPlacedAt = x => (x.played_at && Number.isFinite(T(x.played_at)) ? T(x.played_at) : T(x.commence_time) - 30 * 60000);
+
 async function loadSets(pool) { try { return (await require('./calib').loadState(pool, 'book_cash')) || { books: {}, log: [] }; } catch (e) { return { books: {}, log: [] }; } }
 
 async function betsOf(pool) {
@@ -34,9 +38,9 @@ async function betsOf(pool) {
     for (const x of P.items || []) out.push({ book: norm(x.book), stake: x.stake, odd: x.odd, result: x.result, placedAt: x.at, kickoff: x.commence_time, kind: 'giocata' });
   } catch (e) { /* facoltativo */ }
   try {
-    const S = require('./scalata'), rows = (await pool.query(`SELECT id, day, commence_time, book, odd, played_odd, result FROM scalata_picks ORDER BY commence_time, id`)).rows;
+    const S = require('./scalata'), rows = (await pool.query(`SELECT id, day, commence_time, book, odd, played_odd, played_at, result FROM scalata_picks ORDER BY commence_time, id`)).rows;
     const C = await S.getScalataCassa(pool), L = S.ladder(rows, { ...(C || {}), keepAll: true });
-    for (const x of L.steps || []) out.push({ book: norm(x.book), stake: x.stake, odd: Number(x.played_odd) > 1 ? x.played_odd : x.odd, result: x.open ? null : x.result, placedAt: T(x.commence_time) - 30 * 60000, kickoff: x.commence_time, kind: 'scalata' });
+    for (const x of L.steps || []) out.push({ book: norm(x.book), stake: x.stake, odd: Number(x.played_odd) > 1 ? x.played_odd : x.odd, result: x.open ? null : x.result, placedAt: scalPlacedAt(x), kickoff: x.commence_time, kind: 'scalata' });
   } catch (e) { /* facoltativo */ }
   return out;
 }
@@ -70,4 +74,4 @@ async function setBookCash(pool, book, saldo, versato = 0) {
   return { book: k, saldo: v, at, versato: dep };
 }
 
-module.exports = { norm, balanceOf, getBookCash, setBookCash, myBooks };
+module.exports = { norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
