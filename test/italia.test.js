@@ -217,6 +217,9 @@ assert.ok(Math.abs(it.expectedEur([{ clv_pct: '3' }, { clv_pct: '-1' }, { clv_pc
   assert.strictEqual(it.choosePlay(alt, 2.05, { nowMs: after, cash: { '888sport': 3, Eurobet: 18 } }).book, 'Eurobet', 'quasi uguale: dove ci sono più soldi');
   assert.strictEqual(it.choosePlay({ '888sport': 2.3, Eurobet: 2.2 }, 2.0, { nowMs: after, cash: { Eurobet: 50 } }).book, '888sport', 'differenza oltre 1%: la quota più alta');
   assert.strictEqual(it.choosePlay(alt, 2.5, { nowMs: after }), null);
+  // 29/11: il tetto conta solo le giocate ancora in gioco
+  { const nowT = Date.parse('2026-11-29T13:00:00Z'), its = [{ at: '2026-11-29T09:00:00Z', stake: 1, result: 'won', pnlEur: 1.2 }, { at: '2026-11-29T09:10:00Z', stake: 1.6, result: null, pnlEur: 0 }, { at: '2026-11-29T09:20:00Z', stake: 1, result: 'lost', pnlEur: -1 }];
+    assert.strictEqual(it.budgetOf({ items: its }, it.budgetCfg({}), nowT).stakedToday, 1.6); }
   // 26/11: budget sui soldi veri (versato -> sui siti), stop 60 €
   const rb = it.realBudget({ start: 100, stop: 60, balance: 130.2, pnl: 30.2, stopped: false, stopWhy: null }, { deposited: 80, realPnl: 1.66 }, {});
   assert.deepStrictEqual([rb.real, rb.start, rb.balance, rb.pnl, rb.stop, rb.stopped], [true, 80, 81.66, 1.66, 60, false]);

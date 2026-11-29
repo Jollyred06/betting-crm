@@ -1274,7 +1274,9 @@ function budgetOf(played, c, nowMs = Date.now()) {
   const open = items.filter(x => x.pnlEur === null && x.result !== 'void').reduce((a, x) => a + (x.stake || 0), 0);
   const today = ROME_DAY.format(new Date(nowMs));
   const playedToday = items.filter(x => !x.svago && ROME_DAY.format(new Date(x.at)) === today).length;
-  const stakedToday = Math.round(items.filter(x => ROME_DAY.format(new Date(x.at)) === today && x.result !== 'void').reduce((a, x) => a + (Number(x.stake) || 0), 0) * 100) / 100;
+  // 29/11 sera (Christian): il tetto conta solo i soldi ancora IN GIOCO (partite non finite); appena una finisce si liberano.
+  // Le perdite del giorno le ferma gia' il freno da 10 €.
+  const stakedToday = Math.round(items.filter(x => !['won', 'lost', 'void'].includes(x.result)).reduce((a, x) => a + (Number(x.stake) || 0), 0) * 100) / 100;
   const balance = c.start + pnl;
   // 5 novembre 2026: freni sulle perdite. Giorno: 3 perse oggi = basta per oggi. Settimana (da lunedi', ora italiana): -15 euro = pausa fino a lunedi'
   const lostToday = items.filter(x => !x.svago && ROME_DAY.format(new Date(x.at)) === today && x.result === 'lost').length;
