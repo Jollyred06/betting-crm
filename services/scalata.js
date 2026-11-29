@@ -76,6 +76,8 @@ function pickScalata(cands, stake = 0) {
     // 25/11 (Christian): solo l'esito favorito. Sui suoi siti, quota 2-4, dal 3%: favorite vinte 42%, utile +3,6%, +5,3% alla chiusura;
     // non favorite vinte 30%, utile -0,9% (pareggi -9,7%). Nella scalata ogni persa fa salire la puntata: meno perse di fila.
     if (!x.isFav) continue;
+    // 29/11 (Christian): mai il pareggio, come nel canone (archivio: pareggi favoriti -12% su 22, altre favorite +9% su 163)
+    if (x.selection === 'draw') continue;
     const y = { ...x, book, odd, edgePct }; out.push({ ...y, score: ladderScore(y) });
   }
   return out.sort((a, b) => b.score - a.score);

@@ -28,6 +28,9 @@ assert.strictEqual(S.ladder([], { cassa: 500 }).maxStake, 8);
 // 22/11: la quota giocata davvero (1,96 invece di 2,12) e' quella del saldo
 { const P = S.ladder([{ id: 1, commence_time: '2026-12-01T12:00:00Z', odd: 2.12, played_odd: '1.960', result: 'won' }]);
   assert.ok(Math.abs(P.pnl - 0.96) < 1e-9, 'vinta a 1,96 con 1 €: +0,96 ' + P.pnl); }
+{ const base = { event_id: 'd1', isFav: true, odd: 3, prob: 0.36, book: '888sport_it', quotes: { '888sport_it': 3 } };
+  assert.strictEqual(S.pickScalata([{ ...base, selection: 'draw' }]).length, 0, 'mai il pareggio');
+  assert.strictEqual(S.pickScalata([{ ...base, selection: 'home' }]).length, 1); }
 console.log('scalata Paroli 1-2-4: ok');
 // 21/11: sotto 1 euro solo 888sport, con la sua quota e il suo valore
 {
