@@ -1851,7 +1851,7 @@
   // i siti dove hai il conto (MY_BOOKS su Render) per primi, poi gli altri piu' comuni
   let myBookNames = ['888sport', 'Eurobet', 'Goldbet', 'Snai'];   // 24/11 (poi arriva quella vera da MY_BOOKS)
   const PLAY_BOOKS_BASE = ['888sport', 'Snai', 'Netwin', 'Eurobet', 'Goldbet', 'Fastbet', 'Sisal', 'Winamax', 'Lottomatica'];
-  const playBooks = () => [...new Set([...myBookNames, ...PLAY_BOOKS_BASE])];
+  const playBooks = () => (myBookNames.length ? [...myBookNames] : PLAY_BOOKS_BASE);   // 29/11 (Christian): solo i 4 siti dove hai il conto
   // il modulo si apre accanto al pulsante toccato (in Oggi o in Segnali): niente id doppi tra le pagine
   const formOf = el => el ? el.closest('.pact').querySelector('.playform') : null;
   function openPlay(id, el) {
@@ -1859,8 +1859,8 @@
     if (box.innerHTML && box.dataset.kind === 'play') { box.innerHTML = ''; box.dataset.kind = ''; return; }
     box.dataset.kind = 'play';
     // proposta: il bookmaker consigliato con la quota piu' alta sopra la minima, altrimenti quello del segnale
-    const ok = Object.entries(r.alt || {}).filter(([, v]) => !r.min_odd || v >= r.min_odd).sort((a, b) => b[1] - a[1])[0];
-    const PLAY_BOOKS = [...new Set([...playBooks(), r.book].filter(Boolean))], book = ok ? ok[0] : (PLAY_BOOKS.includes(r.book) ? r.book : PLAY_BOOKS[0]), odd = ok ? ok[1] : r.odd;
+    const ok = Object.entries(r.alt || {}).filter(([b, v]) => playBooks().includes(b) && (!r.min_odd || v >= r.min_odd)).sort((a, b) => b[1] - a[1])[0];
+    const PLAY_BOOKS = playBooks(), book = ok ? ok[0] : (PLAY_BOOKS.includes(r.book) ? r.book : PLAY_BOOKS[0]), odd = ok ? ok[1] : r.odd;
     box.innerHTML = `<div class="pf"><label>Sito<select class="f-book">${PLAY_BOOKS.map(b => `<option${b === book ? ' selected' : ''}>${b}</option>`).join('')}</select></label>
       <label>Quota presa<input class="f-odd" type="number" inputmode="decimal" step="0.01" value="${odd}"></label>
       <label>Puntata (€)<input class="f-stake" type="number" inputmode="decimal" step="0.1" value="1"></label>
