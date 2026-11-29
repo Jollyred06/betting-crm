@@ -200,6 +200,10 @@
   .obank.compact { padding:14px 16px; } .obank.compact .orow1 { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; } .obank.compact .omoney { font-size:38px; line-height:1; }
   .obank.compact .odelta { font-size:17px; font-weight:700; } .obank.compact .ometa1 { margin-top:6px; font-size:14.5px; } .obank.compact .ostop { margin-top:8px; }
   .scalmini { font-size:15px; line-height:1.5; }
+  .prow2 { display:grid; grid-template-columns:24px 1fr auto; gap:8px; align-items:start; padding:8px 0; border-bottom:1px solid var(--line, #2a3a32); } .prow2 .pi { font-size:15px; line-height:1.4; }
+  .prow2 .pm b { display:block; font-size:15px; } .prow2 .pm small { font-size:13px; } .prow2 .pr { font-size:15px; white-space:nowrap; }
+  .pmore.mini { display:inline; margin:0 0 0 4px; } .pmore.mini > summary { display:inline; list-style:none; cursor:pointer; font-size:13px; opacity:.7; padding:0; } .pmore.mini[open] { display:block; margin:6px 0 0; }
+  .prow2 .pm b { margin:0 0 2px; } .dayh small { text-transform:none; font-weight:500; }
   .tiles3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .tiles3 .tile { border:1px solid var(--line, #2a3a32); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:2px; min-width:0; }
   .tiles3 .tile b { font-size:20px; } .tiles3 .tile span, .tiles3 .tile small { font-size:12.5px; }
   .orow.off { opacity:.75; } .why { margin-top:8px; } .why > summary { cursor:pointer; color:var(--muted); font-size:14px; list-style:none; } .why > summary::before { content:'▸ '; } .why[open] > summary::before { content:'▾ '; }
@@ -364,10 +368,9 @@
 
   <!-- BANKROLL -->
   <main id="pane-bankroll" style="display:none;">
-    <section class="block contano"><h3>📈 Andamento</h3><div id="contano" class="list"><div class="sk box"></div></div></section>
+    <section class="block contano"><h3>💰 Soldi veri <small class="muted">· dal 21 novembre</small></h3><div id="contano" class="list"><div class="sk box"></div></div></section>
     <section class="block">
-      <h3>Le mie giocate</h3>
-      <p class="muted sub">Le partite che hai giocato davvero, con la quota presa. Il valore dice se le tue quote battono quelle di chiusura.</p>
+
       <div id="playedBox"><div class="sk box"></div></div>
     </section>
     <!-- 21/11: tolti dalla vista (Christian): allenamento, bankroll di carta della strategia A e la sua gestione. Dati in archivio. -->
@@ -1391,14 +1394,20 @@
       ${lab(last, 'var(--ink)', gap[0])}${lab(lastS, 'var(--ok)', gap[1])}</svg>
       <div class="cleg muted"><span><i style="background:var(--ink)"></i>tutte</span><span><i style="background:var(--ok)"></i>solo ⭐</span><span>vinte ${won} su ${done.length} (${Math.round(100 * won / done.length)}%)</span></div></div>`;
   }
+  // 29/11 (Christian): in Giocate contano i SOLDI VERI (dal 21/11): saldi dei siti, giocate vere, valore. Le prove di prima a parte.
+  const REAL_SINCE = '2026-11-21';
   async function loadContano() {
     try {
-      const [P, C] = await Promise.all([getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/credits').catch(() => null)]);
-      const row = (dot, title, text) => `<div class="prow"><span class="sdot ${dot}"></span><div><b>${title}</b> <span class="muted">${text}</span></div></div>`, out = [];
-      if (P && P.count) { const v = P.myValue; out.push(row(P.pnlEur >= 0 ? 'ok' : 'bad', `💶 Saldo ${signedMoney(P.pnlEur || 0)}`, `su ${P.count} giocate${v && v.measured ? ` · le tue quote battono la chiusura del ${pct(v.avgClvPct, 1)}${v.measured < 20 ? ' (ancora poche misure)' : ''}` : ''}`)); }
-      if (P && P.items) out.push(cassaChart(P.items));
-      const today = new Date().toISOString().slice(0, 10), next = DECISIONI.find(([d]) => d >= today); if (next) out.push(row('info', '📅 Prossima decisione', next[1]));
-      $('contano').innerHTML = out.join('');
+      const [P, BC] = await Promise.all([getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/casse-siti').catch(() => null)]);
+      const all = (P && P.items) || [], real = all.filter(x => String(x.at || '') >= REAL_SINCE), test = all.filter(x => String(x.at || '') < REAL_SINCE);
+      const dn = real.filter(x => x.result === 'won' || x.result === 'lost'), won = dn.filter(x => x.result === 'won').length;
+      const cl = real.filter(x => x.clvPct != null), clv = cl.length ? cl.reduce((a2, x) => a2 + Number(x.clvPct), 0) / cl.length : null;
+      const tpnl = test.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0);
+      $('contano').innerHTML = `<div class="ktiles"><div class="ktile ${BC && BC.realPnl != null ? (BC.realPnl >= 0 ? 'ok' : 'bad') : ''}"><small>Soldi veri</small><b>${BC && BC.realPnl != null ? signedMoney(BC.realPnl) : '—'}</b><span>versati ${BC ? money(BC.deposited) : '—'}</span></div>
+        <div class="ktile"><small>Giocate</small><b>${real.length}</b><span>${won} vinte su ${dn.length} chiuse</span></div>
+        <div class="ktile ${clv == null ? '' : clv > 0 ? 'ok' : 'bad'}"><small>Valore</small><b>${clv == null ? '—' : pct(clv, 1)}</b><span>tue quote vs chiusura</span></div></div>
+        ${real.length ? cassaChart(real) : ''}
+        ${test.length ? `<p class="muted tnum" style="font-size:13px;margin:6px 2px 0">Prima dei soldi veri: ${test.length} giocate di prova, ${signedMoney(tpnl)} (non contano).</p>` : ''}`;
     } catch (e) { $('contano').innerHTML = ''; }
   }
   // 20/11/2026: per indovinare il piu' possibile conta la fiducia: le partite delle prossime 24 ore con il pronostico IA sopra il 65%
@@ -1885,16 +1894,30 @@
       <div class="ktile"><small>Giocate</small><b>${d.count}</b><span>${money(d.staked)} puntati</span></div>
       <div class="ktile ${d.measured ? (d.avgClvPct > 0 ? 'ok' : 'bad') : ''}"><small>Valore</small><b>${d.measured ? pct(d.avgClvPct, 1) : '—'}</b><span>tue quote vs chiusura</span></div></div>`;
     const verdictTxt = !V ? '' : V.verdict === 'good' ? 'stai battendo il mercato' : V.verdict === 'bad' ? 'quote peggiori del mercato' : V.need ? `giudizio dopo 20 giocate (ne mancano ${V.need})` : 'ancora incerto';
+    // 29/11: lista compatta per giorno, con il totale del giorno; ultimi 7 giorni aperti, gli altri in "mostra tutte"
+    const byDay = []; for (const x of d.items) { const k = dayLabel(x.commence_time); let g = byDay.find(z => z.k === k); if (!g) byDay.push(g = { k, t: Date.parse(x.commence_time), xs: [] }); g.xs.push(x); }
+    const rowOf = x => {
+      const past = Date.parse(x.commence_time) < Date.now(), fin = x.result === 'won' || x.result === 'lost' || x.result === 'void';
+      const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : '⏳';
+      return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel[x.selection] || ''} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.clvPct != null ? ` · <span class="${cls(x.clvPct)}">${pct(x.clvPct, 1)}</span>` : ''}${x.score ? ' · ' + esc(x.score) : ''} <details class="pmore mini"><summary>✏️</summary>${past ? resEdit(x.signalId, x.home, x.away, fin) : ''}<button class="linkbtn" onclick="deletePlay(${x.id})">🗑️ Cancella giocata</button></details></small></div>
+        <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b></div>`; };
+    const dayHtml = g => { const dn2 = g.xs.filter(x => x.result === 'won' || x.result === 'lost'), w2 = dn2.filter(x => x.result === 'won').length, pl2 = dn2.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0);
+      return `<h4 class="dayh">${esc(g.k)} <small class="muted tnum">· ${g.xs.length} ${g.xs.length === 1 ? 'giocata' : 'giocate'}${dn2.length ? ` · ${w2} ${w2 === 1 ? 'vinta' : 'vinte'} su ${dn2.length}, <span class="${cls(pl2)}">${signedMoney(pl2)}</span>` : ''}</small></h4>${g.xs.map(rowOf).join('')}`; };
+    const recent = byDay.filter(g => Date.now() - g.t < 7 * 86400000), older = byDay.filter(g => Date.now() - g.t >= 7 * 86400000);
+    const list = recent.map(dayHtml).join('') + (older.length ? `<details class="fold quiet"><summary><span>Mostra tutte</span><small>${older.reduce((a2, g) => a2 + g.xs.length, 0)} giocate più vecchie</small></summary>${older.map(dayHtml).join('')}</details>` : '');
     let lastDay = '';
-    const list = d.items.slice(0, 20).map(x => {
+    const listOld = d.items.slice(0, 0).map(x => {
       const day = dayLabel(x.commence_time), head = day !== lastDay ? `<h4 class="dayh">${esc(day)}</h4>` : ''; lastDay = day;
       const past = Date.parse(x.commence_time) < Date.now(), fin = x.result === 'won' || x.result === 'lost' || x.result === 'void';
       return head + `<div class="move play"><span class="sdot ${stl(x)}"></span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small>${sel[x.selection] || ''} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.result === 'won' || x.result === 'lost' ? ' · ' + esc(x.score || '') : x.result === 'void' ? ' · annullata: non conta' : ''}${x.clvPct !== null ? ' · ' + pct(x.clvPct, 1) + ' vs chiusura' : ''}</small>
         <details class="pmore"><summary>⋯ modifica</summary>${past ? resEdit(x.signalId, x.home, x.away, fin) : ''}<button class="linkbtn" onclick="deletePlay(${x.id})">🗑️ Cancella giocata</button></details></div>
         <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : 'in attesa'}</b></div>`; }).join('');
     const L3 = d.lists, lrow = (dot, name, g, note) => `<div class="prow"><span class="sdot ${dot}"></span><div><b>${name}</b> <span class="muted tnum">${g.n} giocate${g.settled ? ` · saldo ${signedMoney(g.pnl)} (${pct(g.roiPct, 0)})` : ''}${note ? ' · ' + note : ''}</span></div></div>`;
+    // 29/11: "Dove hai giocato" sui soldi veri (dal 21/11), con i nomi di adesso
+    const realIt = d.items.filter(x => String(x.at || '') >= REAL_SINCE), grp = k => { const xs = realIt.filter(x => x.list === k), dn3 = xs.filter(x => x.result === 'won' || x.result === 'lost'), pnl3 = dn3.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0), st3 = dn3.reduce((a2, x) => a2 + Number(x.stake || 0), 0); return { n: xs.length, settled: dn3.length, pnl: pnl3, roiPct: st3 ? 100 * pnl3 / st3 : 0 }; };
+    const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato <small class="muted">· soldi veri</small></h4>${lrow('ok', '⭐ Canone e 🅱️ piano B', grp('stelle'), '')}${lrow('info', '🎈 Svago', grp('svago'), 'per divertimento')}${grp('fuori').n ? lrow('bad', '⚠️ Fuori lista', grp('fuori'), 'da evitare') : ''}<small class="muted" style="font-size:12.5px">La 🪜 scalata ha il suo conto nella pagina Oggi.</small></div>`;
     const listsBox = L3 ? `<div class="block" style="margin:10px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato</h4>${lrow('ok', '⭐ Le liste del CRM', L3.stelle, 'Justice League, Prova e Coppe')}${lrow('info', '🎈 Svago', L3.svago, 'per divertimento, in media −7%')}${lrow(L3.fuori.n ? 'bad' : 'ok', '⚠️ Fuori lista', L3.fuori, 'in media perdono circa il 9%: meglio lo Svago')}</div>` : '';
-    $('playedBox').innerHTML = tiles + listsBox
+    $('playedBox').innerHTML = listsBox2 + `<h3 style="margin-top:14px">Le giocate</h3>` + list
       + (vbox ? `<details class="fold quiet"><summary><span>🎯 Il tuo valore</span><small>${verdictTxt}</small></summary>${vbox}</details>` : '')
       + `<details class="fold quiet"><summary><span>Tutti i numeri</span><small>saldo atteso, scarti, non giocate</small></summary><dl class="facts">
         <div><dt>Giocate</dt><dd>${d.count} · ${money(d.staked)} puntati</dd></div>
@@ -1902,8 +1925,7 @@
         <div><dt>Valore delle tue quote vs chiusura</dt><dd class="${d.measured ? cls(d.avgClvPct) : ''}">${d.measured ? pct(d.avgClvPct) + `, positive ${num(d.positivePct, 0)}%` : 'da misurare'}</dd></div>
         <div><dt>Guadagno atteso (senza fortuna)</dt><dd class="${d.measured ? cls(d.expectedEur) : ''}">${d.measured ? signedMoney(d.expectedEur) : '—'}</dd></div>
         <div><dt>Quota presa rispetto al segnale</dt><dd>${d.avgSlipPct !== null ? pct(d.avgSlipPct) : '—'}${d.okMinPct !== null ? ` · sopra la minima ${num(d.okMinPct, 0)}%` : ''}</dd></div>
-        ${d.skipped && d.skipped.count ? `<div><dt>Non giocate</dt><dd>${d.skipped.count} · ${d.skipped.byReason.map(b => esc(b.label) + ' ' + b.n).join(', ')}${d.skipped.playablePct !== null ? ` · riuscite ${num(d.skipped.playablePct, 0)}%` : ''}</dd></div>` : ''}</dl></details>
-      <h3 style="margin-top:18px">Le giocate</h3>` + list;
+        ${d.skipped && d.skipped.count ? `<div><dt>Non giocate</dt><dd>${d.skipped.count} · ${d.skipped.byReason.map(b => esc(b.label) + ' ' + b.n).join(', ')}${d.skipped.playablePct !== null ? ` · riuscite ${num(d.skipped.playablePct, 0)}%` : ''}</dd></div>` : ''}</dl></details>`;
   }
   // 🔍 risultato scritto a mano diverso da quello ufficiale: si sceglie quale tenere (il CRM non cambia niente da solo)
   async function fixCheck(id, sc, btn) {
