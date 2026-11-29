@@ -195,7 +195,7 @@
   .orow.now { border-color:var(--ok); box-shadow:0 0 0 1.5px var(--ok) inset; }
   /* 28/11 scheda minimal */
   .vline { margin-top:6px; font-size:16px; font-weight:800; letter-spacing:.2px; } .vline span { font-weight:500; }
-  .vline.go { color:var(--ok); } .vline.b { color:var(--warn); } .vline.sv { color:#8fb3ff; } .vline.no { color:var(--bad, #e5675b); }
+  .vline.go { color:var(--ok); } .vline.b { color:var(--warn); } .vline.sv { color:#8fb3ff; } .vline.sc { color:#e0b45a; } .vline.no { color:var(--bad, #e5675b); }
   .ostake { margin-top:6px; font-size:15.5px; line-height:1.45; } .ostake b { font-size:17px; }
   .obank.compact { padding:14px 16px; } .obank.compact .orow1 { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; } .obank.compact .omoney { font-size:38px; line-height:1; }
   .obank.compact .odelta { font-size:17px; font-weight:700; } .obank.compact .ometa1 { margin-top:6px; font-size:14.5px; } .obank.compact .ostop { margin-top:8px; }
@@ -1305,9 +1305,9 @@
   // 29/11: scheda minimal per la pagina Segnali (partite non ancora iniziate dei tuoi siti che NON sono da giocare adesso)
   function sigMini(r) {
     const v = r.verdict || {}, t = Date.parse(r.commence_time), hm = x => new Date(x).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-    const kind = v.play === 'svago' && !r.svagoWarn ? ['sv', '🎈 SVAGO', '1 € se vuoi'] : v.play === 'wait' ? ['b', '🟡 ASPETTA', String(v.text || '').replace(/^Non ancora: /, '')] : ['no', '⛔ NON GIOCARE', r.svagoWarn || (/^Freno/.test(v.text || '') ? v.text : String(v.text || '').split(':')[0]) || (r.play ? '' : 'non è sui tuoi siti')];
+    const kind = v.play === 'scalata' ? ['sc', '🪜 SCALATA', v.text + (r.scalPlayed && window.__SCAL && window.__SCAL.stake ? ` · ${num(window.__SCAL.stake, 0)} €` : '')] : v.play === 'svago' && !r.svagoWarn ? ['sv', '🎈 SVAGO', '1 € se vuoi'] : v.play === 'wait' ? ['b', '🟡 ASPETTA', String(v.text || '').replace(/^Non ancora: /, '')] : ['no', '⛔ NON GIOCARE', r.svagoWarn || (/^Freno/.test(v.text || '') ? v.text : String(v.text || '').split(':')[0]) || (r.play ? '' : 'non è sui tuoi siti')];
     const tb = topBooks(r), books = tb.length ? tb.map(x => `<b>${esc(x.b)} ${num(x.v, 2)}</b>${x.ok ? '' : ' <span class="muted">(sotto il minimo)</span>'}`).join(' · ') : '<span class="muted">non è sui tuoi siti</span>';
-    const why = `<details class="why"><summary>perché</summary>${probLine(r)}${drawLine(r)}${guessLine(r)}<div class="ochips">${isoChip(r)}</div><small class="muted" style="display:block">${esc(r.league || '')} · vantaggio ${pct(r.edge_pct)}${r.alt && Object.keys(r.alt).length > 2 ? ' · tutti i tuoi siti: ' + Object.entries(r.alt).map(([b, x]) => `${esc(b)} ${num(x, 2)}`).join(' · ') : ''}</small>${liveLink(r.home, r.away)}${kind[0] !== 'no' ? `<div style="margin-top:6px"><small class="muted">Se la giochi lo stesso, segnala qui:</small>${playActions(r)}</div>` : ''}</details>`;
+    const why = `<details class="why"><summary>perché</summary>${probLine(r)}${drawLine(r)}${guessLine(r)}<div class="ochips">${isoChip(r)}</div><small class="muted" style="display:block">${esc(r.league || '')} · vantaggio ${pct(r.edge_pct)}${r.alt && Object.keys(r.alt).length > 2 ? ' · tutti i tuoi siti: ' + Object.entries(r.alt).map(([b, x]) => `${esc(b)} ${num(x, 2)}`).join(' · ') : ''}</small>${liveLink(r.home, r.away)}${kind[0] !== 'no' && kind[0] !== 'sc' ? `<div style="margin-top:6px"><small class="muted">Se la giochi lo stesso, segnala qui:</small>${playActions(r)}</div>` : ''}</details>`;
     return `<article class="orow${kind[0] === 'no' ? ' off' : ''}"><div class="ot"><b>${hm(t)}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
       <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div><div class="vline ${kind[0]}">${kind[1]}${kind[2] ? ` <span>· ${esc(kind[2])}</span>` : ''}</div>
       <div class="ostake"><b>${esc(pickLong(r))}</b><br>${books}${r.min_odd ? ` · minimo <b>${num(r.min_odd, 2)}</b>` : ''}</div>${why}</div>
@@ -1525,7 +1525,7 @@
         <div class="prow" style="margin:0 0 8px"><span class="sdot ${S.cassa ? 'ok' : 'info'}"></span><div><b>Cassa scalata:</b> <input id="scalIn" type="number" inputmode="decimal" min="10" step="10" value="${S.cassa || ''}" placeholder="es. 250" style="width:100px"> € <button class="chipbtn" onclick="saveScalCassa(this)">Salva</button>${S.cassa ? `<br><small class="muted tnum">adesso ${num(S.cassaNow, 2)} € · partenza ${num(S.base, 2)} €${S.withdrawn ? ` · ritirati ${num(S.withdrawn, 0)} €` : ''}</small>` : ''}</div></div>` + bookCashHtml();
       if (kb) kb.hidden = false;
       // Scalata
-      const n = S.next, lossNow = S.lostInCycle || 0;
+      const n = S.next, lossNow = S.lostInCycle || 0; try { window.__SCAL = { stake: ((S.steps || []).find(x => x.open) || {}).stake || S.nextStake }; } catch (e) { /* facoltativo */ }
       const stepsHtml = (S.steps || []).slice(0, 8).map(x => `<div class="prow"><span class="sdot ${x.open ? 'info' : x.pnl >= 0 ? 'ok' : 'bad'}"></span><div><b>${esc(x.home)} – ${esc(x.away)}</b> <span class="muted tnum">· ${esc(x.pick || '')} a ${num(Number(x.played_odd) > 1 ? x.played_odd : x.odd, 2)} · gradino ${x.step} · ${num(x.stake, x.stake % 1 ? 2 : 0)} €${x.open ? ' · in corso' : ` · ${x.result === 'won' ? '✅' : '❌'} ${x.result_score || ''} · ${signedMoney(x.pnl)}`}${x.cycleEnd === 'tetto' ? ' · 🔝 a 4 €, si resta' : ''}</span></div></div>`).join('');
       SCALATA_HTML = `<h3>🪜 Scalata <small class="muted">· gradino ${S.step} di ${S.stop}${S.cassa ? ` · cassa ${num(S.cassaNow, 0)} €` : ''}</small></h3>
         ${S.withdrawAlert ? `<div class="callout ok" style="margin:4px 0 8px"><b>🎉 La cassa della scalata è raddoppiata: ritira ${num(S.withdrawAlert, 0)} €${S.firstWithdraw ? ' (i tuoi soldi iniziali)' : ' (metà del guadagno)'}.</b> ${S.firstWithdraw ? 'Da qui in poi giochi solo con i soldi vinti.' : 'Il resto continua a lavorare.'} <button class="chipbtn" onclick="scalWithdraw(${S.withdrawAlert}, this)">Ho ritirato</button></div>` : ''}
@@ -1769,7 +1769,7 @@
               <div class="foot">${consChip(r)}${r.win_prob ? `<span>vince ${num(r.win_prob * 10, 1)} volte su 10</span>` : ''}<span>vantaggio ${pct(r.edge_pct)}</span>${r.result === 'void' ? '<span class="chip">annullata</span>' : ''}${r.clv_pct !== null ? `<span class="${cls(r.clv_pct)}">${pct(r.clv_pct)} vs chiusura</span>` : '<span>chiusura da misurare</span>'}</div>
             </details>`;
     // 21/11: i segnali da NON giocare (fuori dalle ⭐, non segnati) in poche righe: partita, quota, pronostico e motivo; il resto in "dettagli"
-    if (it && !r.best && !r.played && !r.skipped && (!r.verdict ? !r.play : r.verdict.play === 'no'))
+    if (it && !r.best && !r.played && !r.skipped && (!r.verdict ? !r.play : r.verdict.play === 'no' || r.verdict.play === 'scalata'))
       return `
         <article class="ticket tsmall">
           <div class="stub"><span>${dt(r.commence_time, { weekday: 'short' })}</span><b>${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</b></div>

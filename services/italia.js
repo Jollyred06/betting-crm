@@ -1564,8 +1564,8 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     if (team) bc.noAwayThin = bc.noAwayThin && team.muro !== false;
     out.team = team;
     // 22/11: una partita gia' scelta dalla scalata (non ancora finita) non va anche nelle ⭐: ogni partita in un solo metodo
-    let scalEv = new Set(); try { scalEv = new Set((await pool.query(`SELECT event_id FROM scalata_picks WHERE result IS NULL OR result NOT IN ('won', 'lost', 'skip')`)).rows.map(r => r.event_id)); } catch (e) { /* facoltativo */ }
-    for (const r of out.recent) if (scalEv.has(r.event_id)) r.inScalata = true;
+    let scalEv = new Set(), scalOdd = new Map(); try { const sr = (await pool.query(`SELECT event_id, played_odd, book FROM scalata_picks WHERE result IS NULL OR result NOT IN ('won', 'lost', 'skip')`)).rows; scalEv = new Set(sr.map(r => r.event_id)); for (const x of sr) if (Number(x.played_odd) > 1) scalOdd.set(x.event_id, { odd: Number(x.played_odd), book: x.book }); } catch (e) { /* facoltativo */ }
+    for (const r of out.recent) if (scalEv.has(r.event_id)) { r.inScalata = true; if (scalOdd.has(r.event_id)) r.scalPlayed = scalOdd.get(r.event_id); }
     // 27/11 (Christian): CANONE = favorita di Pinnacle, non pareggio, quota fino a 3 (archivio: +22% su 118, stabile nei due periodi).
     // Pareggi e non favorite fuori dai soldi (-12% su 100): restano nei segnali e nell'archivio, misurati sulla carta.
     out.best = pickBest(out.recent.filter(r => (!scalEv.has(r.event_id) || r.played) && isCanon(r)), { playedToday: budget.playedToday, maxPerDay: budget.maxPerDay, stopped: budget.stopped, rule: bc.rule, maxOdd: bc.maxOdd, noAwayThin: bc.noAwayThin, team });
@@ -1578,7 +1578,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     out.best = [...out.best, ...out.planB];
     const bestSet = new Set(out.best), nowV = Date.now();
     for (const r of out.recent) r.verdict = verdictOf(r, { best: bestSet, budget, bc, nowMs: nowV, toHour: c.toHour });
-    for (const r of out.recent) if (r.inScalata && !r.played) r.verdict = { play: 'no', text: '🪜 È già la partita della scalata: giocala lì, non anche con Kelly (ogni partita in un solo metodo).' };
+    for (const r of out.recent) if (r.inScalata && !r.played) r.verdict = { play: 'scalata', text: r.scalPlayed ? `già giocata a ${String(r.scalPlayed.odd.toFixed(2)).replace('.', ',')}` : 'segnala la quota dalla pagina Oggi, nella scheda della scalata' };   // 29/11 (Christian): non "NON GIOCARE" in rosso
     // 🎈 Svago: le prossime partite (al massimo 5 in lista), solo se giocabili sui tuoi siti e non gia' nelle ⭐
     const svagoOk = r => r.svago && !bestSet.has(r.id) && r.play && !r.played && !r.skipped && T(r.commence_time) > nowV && !(r.market && r.market.dir === 'contro') && !budget.stopped;
     // 22/11/2026 (Christian: "lo Svago sembra instabile"): una partita entrata nella lista ci RESTA finche' non la giochi, la scarti o
