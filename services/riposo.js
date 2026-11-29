@@ -8,8 +8,10 @@
  */
 const { noVigPower } = require('./sharpSignals');
 const SELS = ['home', 'draw', 'away'];
-const MAJOR = new Set(['E0', 'SP1', 'I1', 'D1', 'F1']);
+const MAJOR = new Set(['SA', 'PL', 'BL1', 'PD', 'FL1', 'E0', 'SP1', 'I1', 'D1', 'F1']);   // codici dello storico (SA, PL...) e di football-data.co.uk
 const DAY = 86400000;
+// 29/11: il database restituisce le date come oggetti Date ("Sun Nov 29 ..."): leggerle come testo le mandava tutte nel 2001
+const dayMs = v => { const t = v instanceof Date ? Date.UTC(v.getFullYear(), v.getMonth(), v.getDate()) : Date.parse(String(v).slice(0, 10)); return Number.isFinite(t) ? t : NaN; };
 const restClass = d => (d == null || d >= 14 ? null : d <= 3 ? 'corta' : d <= 5 ? 'media' : 'normale');
 
 function newGroup() { return { n: 0, won: 0, exp: 0, ret: 0 }; }
@@ -22,7 +24,7 @@ function outGroup(g) {
 /** Parte pura. rows: {match_date, league, home, away, hg, ag, ph, pd, pa}, in qualunque ordine. */
 function riposoTest(rows) {
   const list = rows.filter(r => SELS.every((k, i) => Number([r.ph, r.pd, r.pa][i]) > 1) && r.hg != null && r.ag != null)
-    .map(r => ({ ...r, t: Date.parse(String(r.match_date).slice(0, 10)) })).filter(r => Number.isFinite(r.t)).sort((a, b) => a.t - b.t);
+    .map(r => ({ ...r, t: dayMs(r.match_date) })).filter(r => Number.isFinite(r.t)).sort((a, b) => a.t - b.t);
   const mid = list.length ? list[Math.floor(list.length / 2)].t : 0;
   const last = new Map();
   const G = { tutte: newGroup(), casa: newGroup(), trasferta: newGroup(), prima: newGroup(), dopo: newGroup(), maggiori: newGroup(), minori: newGroup(), favorita: newGroup(), sfavorita: newGroup() };
@@ -50,7 +52,7 @@ function riposoTest(rows) {
   return { matches, measured, riposata: res, controllo: Object.fromEntries(Object.entries(both).map(([k, g]) => [k, outGroup(g)])), verdict };
 }
 
-const RT_VERSION = 1;
+const RT_VERSION = 2;
 async function getRiposoTest(pool, { force = false } = {}) {
   const C = require('./calib'); await C.ensureCalib(pool);
   if (!force) { const sv = await C.loadState(pool, 'riposo_test').catch(() => null); if (sv && sv.version === RT_VERSION && !C.isRunning()) return sv; }
@@ -60,4 +62,4 @@ async function getRiposoTest(pool, { force = false } = {}) {
   return val;
 }
 
-module.exports = { riposoTest, getRiposoTest, restClass };
+module.exports = { riposoTest, getRiposoTest, restClass, dayMs };

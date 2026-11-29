@@ -17,4 +17,9 @@ assert.strictEqual(t.verdict, 'aiuta'); assert.ok(t.riposata.tutte.roiPct > 0);
 // se la riposata perde sempre: "no"
 const rows3 = rows2.map(r => (r.home === 'R' ? { ...r, hg: 0, ag: 1 } : r));
 assert.strictEqual(riposoTest(rows3).verdict, 'no');
+// le date come oggetti Date (come le restituisce il database) devono dare gli stessi giorni
+const { dayMs } = require('../services/riposo');
+assert.strictEqual(dayMs(new Date(2026, 10, 29)) - dayMs(new Date(2026, 10, 26)), 3 * 86400000);
+const t4 = riposoTest(rows2.map(r => ({ ...r, match_date: new Date(r.match_date + 'T00:00:00') })));
+assert.strictEqual(t4.verdict, 'aiuta'); assert.strictEqual(t4.riposata.tutte.n, t.riposata.tutte.n);
 console.log('riposo sullo storico: ok');
