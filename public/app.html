@@ -970,7 +970,7 @@
     const li = (e, t) => `<div class="prow"><span style="width:22px;text-align:center">${e}</span><div>${t}</div></div>`;
     return `<section class="block"><h3>📏 Le regole di adesso</h3><div class="card3">
       ${li('⭐', '<b>Canone</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata Kelly ¼ sulla cassa vera; sopra il 12% di vantaggio 1 € fisso.')}
-      ${li('🅱️', '<b>Piano B</b>: favorita, vantaggio 3–5%, quota fino a 3, se non c\'è una ⭐ entro 3 ore. Sempre 1 €, massimo 2 al giorno.')}
+      ${li('🅱️', '<b>Piano B</b>: favorita, vantaggio 3–5%, quota 1,60–3. Sempre 1 €, fino a 4 al giorno (dal 29/11).')}
       ${li('🎈', '<b>Svago</b>: per divertimento, 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
       ${li('🪜', '<b>Scalata</b>: Paroli 1 → 2 → 4 € (sale dopo una vinta, torna a 1 dopo una persa), favorita ma mai il pareggio, vantaggio dal 3%, quota 2–4.')}
       ${li('🛡️', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate in euro interi su 888, ai 5 centesimi sugli altri.')}
@@ -1261,7 +1261,7 @@
       const draw = r.selection === 'draw' || r.pick === 'X';
       // 28/11 (Christian): vantaggio sopra il 12% = spesso quota sbagliata o notizia non vista (archivio: -31% su 30, ma valore alla chiusura +11,5%): 1 € fisso finché non si sa
       if (r.best && Number(r.edge_pct) > 12) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">vantaggio ${num(r.edge_pct, 1)}%: sopra il 12% spesso è una quota sbagliata, quindi 1 € fisso (Kelly direbbe ${num(s, 2)} €)</small></div>`;
-      if (r.planB) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">🅱️ piano B: sempre 1 € (massimo 2 al giorno, quando non c'è una ⭐ del canone vicina)</small></div>`;
+      if (r.planB) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">🅱️ piano B: sempre 1 € (fino a 4 al giorno)</small></div>`;
       if (r.best && (!isFav(r) || draw)) return `<div class="stakebox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${draw ? 'pareggio' : 'non favorita'}: puntata minima (Kelly direbbe ${num(s, 2)} €)</small></div>`;
       return `<div class="stakebox">💶 Punta <b>${num(st, st % 1 ? 2 : 0)} €</b><small class="muted tnum">¼ Kelly sulla cassa di ${num(KELLY, 0)} €, massimo 2%${Math.abs(st - s) > 0.004 ? ` (Kelly dice ${num(s, 2)} €, ${whole ? 'su 888 solo euro interi' : 'arrotondato ai 5 centesimi'})` : ''}${mn && s < mn ? ` · Kelly dice ${num(s, 2)} €, su ${esc(bk)} il minimo è ${num(mn, mn < 1 ? 2 : 0)} €` : ''}</small>${cashWarn(bk, st)}</div>`; }
     return `<small class="muted tnum" style="display:block;margin-top:2px">💶 Punta <b>${num(Math.max(1, Math.round(s)), 0)} €</b> · ${BANK && BANK >= 300 ? '¼ Kelly sulla cassa di ' + num(BANK, 0) + ' €, massimo 2%' : '2 € fissi finché la cassa è sotto i 300 €' + (BANK ? ' (ora ' + num(BANK, 0) + ' €)' : '')}</small>`;

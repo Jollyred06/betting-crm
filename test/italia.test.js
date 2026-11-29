@@ -207,10 +207,11 @@ assert.ok(Math.abs(it.expectedEur([{ clv_pct: '3' }, { clv_pct: '-1' }, { clv_pc
   const mk = (id, o) => ({ id, event_id: 'e' + id, commence_time: '2030-01-02T15:00:00Z', pick: '1', guess: { pick: '1' }, play: { odd: 2.2, book: 'Goldbet' }, odd: 2.2, edge_pct: 4, ...o });
   assert.ok(it.isCanon(mk(1)) && !it.isCanon(mk(2, { pick: 'X', guess: { pick: 'X' } })) && !it.isCanon(mk(3, { guess: { pick: '2' } })) && !it.isCanon(mk(4, { play: { odd: 3.2 } })));
   const now0 = Date.parse('2030-01-02T08:00:00Z');
-  assert.deepStrictEqual(it.pickPlanB([mk(1), mk(2), mk(3), mk(4, { edge_pct: 6 }), mk(5, { edge_pct: 2 })], { best: [], nowMs: now0 }), [1, 2], 'massimo 2, solo vantaggio 3-5%');
-  assert.deepStrictEqual(it.pickPlanB([mk(1), mk(2), mk(9, { edge_pct: 6 })], { best: [9], nowMs: now0 }), [], 'canone alla stessa ora: niente piano B');
-  assert.deepStrictEqual(it.pickPlanB([mk(1, { commence_time: '2030-01-02T19:00:00Z' }), mk(9, { edge_pct: 6, commence_time: '2030-01-02T10:00:00Z', played: true })], { best: [], nowMs: now0 }), [1], 'canone la mattina, piano B la sera');
-  assert.deepStrictEqual(it.pickPlanB([mk(1), mk(2), mk(7, { played: true })], { best: [], nowMs: now0 }), [1], 'una B già giocata: ne resta 1');
+  // 29/11 sera: fino a 4 al giorno e sempre attivo (anche con una ⭐ alla stessa ora)
+  assert.deepStrictEqual(it.pickPlanB([mk(1), mk(2), mk(3), mk(6), mk(8), mk(4, { edge_pct: 6 }), mk(5, { edge_pct: 2 })], { best: [], nowMs: now0 }), [1, 2, 3, 6], 'massimo 4, solo vantaggio 3-5%');
+  assert.deepStrictEqual(it.pickPlanB([mk(1), mk(2), mk(9, { edge_pct: 6 })], { best: [9], nowMs: now0 }), [1, 2], 'canone alla stessa ora: il piano B resta');
+  assert.deepStrictEqual(it.pickPlanB([mk(1), mk(2), mk(3), mk(6), mk(7, { played: true })], { best: [], nowMs: now0 }), [1, 2, 3], 'una B già giocata: ne restano 3');
+  assert.deepStrictEqual(it.pickPlanB([mk(1, { odd: 1.5, play: { book: 'X', odd: 1.5 } })], { best: [], nowMs: now0 }), [], 'quota sotto 1,60: no');
   // 29/11: dove giocare (Snai fino al 14/12 se sopra la minima; poi a parità di quota il sito con più soldi)
   const alt = { '888sport': 2.2, Eurobet: 2.19, Snai: 2.1 }, before = Date.parse('2026-12-01T10:00:00Z'), after = Date.parse('2026-12-20T10:00:00Z');
   assert.deepStrictEqual([it.choosePlay(alt, 2.05, { nowMs: before }).book, it.choosePlay(alt, 2.15, { nowMs: before }).book], ['Snai', '888sport']);
