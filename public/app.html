@@ -1285,6 +1285,23 @@
   const scanTxt = () => { const h = SCAN_HOURS.slice(); return h.length > 1 ? 'alle ' + h.slice(0, -1).join(', ') + ' e ' + h[h.length - 1] : h.length ? 'alle ' + h[0] : 'più volte al giorno'; };
   // 28/11 (Christian: "troppe informazioni"): scheda MINIMAL. Un solo verdetto (gioca / piano B / svago / non giocare), poi dove,
   // quanto, quota minima e orario; tutto il resto (probabilità, IA, Pinnacle, mercato, Loki, etichette) dentro "perché", chiuso.
+  // 29/11 (Christian): i primi due siti dove conviene giocare; gli altri nei dettagli
+  function topBooks(r) {
+    const minO = Number(r.min_odd) || 0;
+    return Object.entries(r.alt || {}).map(([b, v]) => ({ b, v: Number(v) })).sort((a, c) => (r.play && a.b === r.play.book ? -1 : r.play && c.b === r.play.book ? 1 : c.v - a.v)).slice(0, 2).map(x => ({ ...x, ok: !minO || x.v >= minO }));
+  }
+  const secondBook = r => { const t = topBooks(r)[1]; return t && t.ok ? `<br><span class="muted">oppure ${esc(t.b)} ${num(t.v, 2)}</span>` : ''; };
+  // 29/11: scheda minimal per la pagina Segnali (partite non ancora iniziate dei tuoi siti che NON sono da giocare adesso)
+  function sigMini(r) {
+    const v = r.verdict || {}, t = Date.parse(r.commence_time), hm = x => new Date(x).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    const kind = v.play === 'svago' && !r.svagoWarn ? ['sv', '🎈 SVAGO', '1 € se vuoi'] : v.play === 'wait' ? ['b', '🟡 ASPETTA', String(v.text || '').replace(/^Non ancora: /, '')] : ['no', '⛔ NON GIOCARE', r.svagoWarn || (/^Freno/.test(v.text || '') ? v.text : String(v.text || '').split(':')[0]) || (r.play ? '' : 'non è sui tuoi siti')];
+    const tb = topBooks(r), books = tb.length ? tb.map(x => `<b>${esc(x.b)} ${num(x.v, 2)}</b>${x.ok ? '' : ' <span class="muted">(sotto il minimo)</span>'}`).join(' · ') : '<span class="muted">non è sui tuoi siti</span>';
+    const why = `<details class="why"><summary>perché</summary>${probLine(r)}${drawLine(r)}${guessLine(r)}<div class="ochips">${isoChip(r)}</div><small class="muted" style="display:block">${esc(r.league || '')} · vantaggio ${pct(r.edge_pct)}${r.alt && Object.keys(r.alt).length > 2 ? ' · tutti i tuoi siti: ' + Object.entries(r.alt).map(([b, x]) => `${esc(b)} ${num(x, 2)}`).join(' · ') : ''}</small>${liveLink(r.home, r.away)}${kind[0] !== 'no' ? `<div style="margin-top:6px"><small class="muted">Se la giochi lo stesso, segnala qui:</small>${playActions(r)}</div>` : ''}</details>`;
+    return `<article class="orow${kind[0] === 'no' ? ' off' : ''}"><div class="ot"><b>${hm(t)}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
+      <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div><div class="vline ${kind[0]}">${kind[1]}${kind[2] ? ` <span>· ${esc(kind[2])}</span>` : ''}</div>
+      <div class="ostake"><b>${esc(pickLong(r))}</b><br>${books}${r.min_odd ? ` · minimo <b>${num(r.min_odd, 2)}</b>` : ''}</div>${why}</div>
+      <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></article>`;
+  }
   function oggiNoGo(r) {
     if (r.played || r.skipped) return null;
     if (r.svagoWarn) return r.svagoWarn;
@@ -1301,7 +1318,7 @@
     const m = /Punta <b>([\d.,]+) €/.exec(full), stake = m ? m[1] : null, warn = no || r.played || r.skipped ? '' : cashCheck(r, stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1);
     const book = r.play ? r.play.book : r.book;
     const head = `<div class="vline ${kind[0]}">${kind[1]}${no ? ` <span>· ${esc(no)}</span>` : ` <span>· <b>${esc(pickLong(r))}</b></span>`}</div>`;
-    const play = no || r.played || r.skipped ? '' : `<div class="ostake">💶 <b>${stake || '1'} €</b> su <b>${esc(book)}</b> · quota minima <b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b><br><span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
+    const play = no || r.played || r.skipped ? '' : `<div class="ostake">💶 <b>${stake || '1'} €</b> su <b>${esc(book)}</b> · quota minima <b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b>${secondBook(r)}<br><span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
     const why = `<details class="why"><summary>perché</summary><div class="ohero">${heroImg(r.oceani ? 'oceani' : r.prova ? 'prova' : r.coppe ? 'coppe' : r.liquid ? 'oceano' : 'fascia', 20)}<span>${sv ? '🎈 Svago' : r.oceani ? 'Justice League' : r.prova ? '🧪 Prova (simulata)' : r.liquid ? 'Aquaman' : 'Capitan America'}</span>${voteChip(r)}</div>${full}${probLine(r)}${drawLine(r)}${guessLine(r)}${!r.svago ? starTags(r) : ''}<div class="ochips">${isoChip(r)}</div></details>`;
     const acts = no && !r.played && !r.skipped ? '' : `${r.played || r.skipped ? '' : bookLink(r)}${playActions(r)}`;
     return `<article class="orow${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
@@ -1702,6 +1719,8 @@
     // Se il calcolo del giudizio dice "giocala" ma la partita non e' in lista, vince la lista: NON GIOCARE, con il motivo.
     if (r && !r.best && r.verdict && r.verdict.play === 'yes') r = { ...r, verdict: { ...r.verdict, play: 'no', text: Number(r.edge_pct) < 5 ? `vantaggio ${num(r.edge_pct, 1)}%, sotto il 5%` : 'fuori dalla lista ⭐ di oggi' } };
     const it = chip.includes('chip it'), live = Date.parse(r.commence_time) > Date.now();
+    // 29/11 (Christian: "se vado di fretta mi serve esito, squadra, sito, quota e minimo"): le partite ancora da giocare con la scheda minimal
+    if (it && live && !r.played && !r.skipped) return r.best ? oggiRow(r) : sigMini(r);
     const guessHtml = `
             ${r.guess ? (() => { const m = String(r.result_score || '').match(/(\d+)\s*-\s*(\d+)/), out = m ? (+m[1] > +m[2] ? '1' : +m[1] === +m[2] ? 'X' : '2') : null, mark = p => out ? (p === out ? ' ✅' : ' ❌') : '';
               return `<small class="guess">🤖 Pronostico IA: <b>${r.guess.ai ? r.guess.ai.pick : r.guess.pick}</b> (${num(100 * (r.guess.ai ? r.guess.ai.prob : r.guess.prob), 0)}%)${mark(r.guess.ai ? r.guess.ai.pick : r.guess.pick)} · Pinnacle: ${r.guess.pick}${mark(r.guess.pick)}${r.guess.ai ? agreeTag(r.guess.ai.pick, r.guess.pick, r.pick) : ''}</small>`; })() : ''}`;
