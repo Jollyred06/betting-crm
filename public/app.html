@@ -1002,13 +1002,14 @@
     try {
       const A = await getJson('/api/tracker/aidb'), g = l => (A.profile || []).find(x => x.label === l);
       const row = (name, x, note) => { if (!x) return ''; const n = x.settled, pc = Math.min(100, n), lv = n < 100 ? 'info' : x.roiPct > 0 && x.avgClvPct > 0 ? 'ok' : 'warn';
-        return `<div class="prow"><span class="sdot ${lv}"></span><div><b>${esc(name)}</b> <small class="muted">${esc(note)}</small><br><span class="muted tnum">${n}/100 partite · resa ${x.roiPct == null ? '–' : (x.roiPct > 0 ? '+' : '') + num(x.roiPct, 0) + '%'} · valore ${x.avgClvPct == null ? '–' : (x.avgClvPct > 0 ? '+' : '') + num(x.avgClvPct, 1) + '%'}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${pc}%"></i></div></div></div>`; };
+        return `<div class="prow"><span class="sdot ${lv}"></span><div><b>${esc(name)}</b> <small class="muted">${esc(note)}</small><br><span class="muted tnum">${n}/100 partite · resa ${x.roiPct == null ? '–' : (x.roiPct > 0 ? '+' : '') + num(x.roiPct, 0) + '%'} · valore ${x.avgClvPct == null ? '–' : (x.avgClvPct > 0 ? '+' : '') + num(x.avgClvPct, 1) + '%'}${/siti sopra/.test(name) && x.movePts != null ? ` · Pinnacle dopo ${x.movePts > 0 ? '+' : '−'}${num(Math.abs(x.movePts), 1)} punti` : ''}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${pc}%"></i></div></div></div>`; };
       box.innerHTML = `<section class="block"><div class="card3">
         ${row('Vantaggio 8–12%', g('Vantaggio 8–12%'), 'candidata a più peso')}
         ${row('Vantaggio sopra il 12%', g('Vantaggio 12%+'), 'ora a 1 € fisso')}
         ${row('🅱️ Piano B', g('🅱️ Piano B'), 'si spegne se il valore va sotto zero')}
         ${row('🤝 IA e Pinnacle d\'accordo', g('🤝 IA e Pinnacle d\'accordo'), 'schede complete dal 28/11')}
         ${row('📈 Mercato a favore', g('📈 Mercato a favore'), 'possibile indice di accordo')}
+        ${row('👥 5+ siti sopra Pinnacle', g('👥 5+ siti sopra Pinnacle'), 'Pinnacle poi si corregge? (dal 29/11)')}
       </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide solo a 100 partite, nelle revisioni. Sotto: le prove sulla carta.</p></section>`;
       ['bivioBox', 'concordiBox', 'miglioriBox', 'sicureBox'].forEach(id => { const el = $(id); if (el && !el.hidden) box.appendChild(el); });
     } catch (e) { box.innerHTML = '<p class="muted">Non disponibile adesso: riprova tra poco.</p>'; }

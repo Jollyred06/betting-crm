@@ -19,4 +19,11 @@ assert.deepStrictEqual([S.n, S.settled, S.measured, S.ottime], [4, 3, 3, 1]);
 assert.deepStrictEqual([all.n, all.won, Math.round(all.goodPct), Math.round(all.topPct)], [4, 1, 67, 33]);
 assert.deepStrictEqual([can.n, can.settled, can.won], [3, 2, 1]);
 assert.ok(S.identikit.length && S.identikit[0].top === 100);
+// 29/11: siti sopra Pinnacle (prezzo giusto senza margine) e movimento di Pinnacle dopo il segnale
+{ const pin = { h: 2.0, d: 3.4, a: 4.0 }, q = { a: [2.2, 3.3, 3.9], b: [2.1, 3.5, 4.5], c: [1.9, 3.2, 3.8], x: null };
+  assert.strictEqual(A.booksAbove(q, 'home', pin), 2); assert.strictEqual(A.booksAbove(JSON.stringify(q), 'home', pin), 2);
+  assert.strictEqual(A.booksAbove(q, 'away', pin), 1); assert.strictEqual(A.booksAbove(null, 'home', pin), null);
+  const S2 = A.summarize([{ ...s, books_above: 6, result: 'lost', clv_pct: 1, edge_pct: 7 }, { ...s, event_id: 'z', books_above: 1, result: 'won', clv_pct: 6, edge_pct: 5 }]);
+  const g5 = S2.profile.find(g => g.label.startsWith('👥')), g1 = S2.profile.find(g => g.label.startsWith('👤'));
+  assert.deepStrictEqual([g5.n, g5.movePts, g1.n, g1.movePts], [1, -6, 1, 1]); }
 console.log('aidb: tutti i controlli passati');

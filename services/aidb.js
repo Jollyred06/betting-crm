@@ -21,6 +21,8 @@ async function ensure(pool) {
     is_fav BOOLEAN, is_draw BOOLEAN, agree_ai BOOLEAN, agree_pin BOOLEAN, cup BOOLEAN, market_dir TEXT, my_books INTEGER,
     canon BOOLEAN, plan_b BOOLEAN, best BOOLEAN, svago BOOLEAN, result TEXT, result_score TEXT, settled_at TIMESTAMPTZ,
     UNIQUE (event_id, selection))`);
+  // 29/11 (Christian: "mettilo anche adesso"): quanti siti italiani pagano sopra il prezzo giusto di Pinnacle al momento del segnale
+  await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS books_above INTEGER');
   ensured = true;
   const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM ai_db');
   if (!rows[0].n) await backfill(pool).catch(e => console.warn('aidb backfill:', e.message));
@@ -71,11 +73,20 @@ async function record(pool, items, { best = [], cupOf = () => false, nowMs = Dat
   return n;
 }
 
+/** Puro: quanti siti (tra quelli letti nel segnale) pagano l'esito sopra il prezzo giusto di Pinnacle (senza margine). */
+function booksAbove(quotes, selection, pin) {
+  const i = { home: 0, draw: 1, away: 2 }[selection], q = typeof quotes === 'string' ? (() => { try { return JSON.parse(quotes); } catch (e) { return null; } })() : quotes;
+  const h = Number(pin.h), d = Number(pin.d), a = Number(pin.a);
+  if (i === undefined || !q || !(h > 1 && d > 1 && a > 1)) return null;
+  const p = require('./sharpSignals').noVigPower({ home: h, draw: d, away: a }), pp = [p.home, p.draw, p.away][i];
+  return Object.values(q).filter(v => Array.isArray(v) && Number(v[i]) * pp > 1).length;
+}
+
 const resultOf = (sel, score) => { const m = /^(\d+)-(\d+)$/.exec(String(score || '')); if (!m) return null; const o = +m[1] > +m[2] ? 'home' : +m[1] === +m[2] ? 'draw' : 'away'; return o === sel ? 'won' : 'lost'; };
 
 /** Puro: profilo delle partite buone (valore alla chiusura > 0) e ottime (buone e vinte), per caratteristica. */
 function summarize(rows) {
-  const all = rows.map(r => ({ ...r, odd: Number(r.odd), edge: Number(r.edge_pct), p: Number(r.win_prob) || null, clv: r.clv_pct == null ? null : Number(r.clv_pct), h: Number(r.hours_before) }));
+  const all = rows.map(r => ({ ...r, odd: Number(r.odd), edge: Number(r.edge_pct), p: Number(r.win_prob) || null, clv: r.clv_pct == null ? null : Number(r.clv_pct), h: Number(r.hours_before), ba: r.books_above == null ? null : Number(r.books_above) }));
   const done = all.filter(r => r.result === 'won' || r.result === 'lost');
   const grp = (label, f) => {
     const a = all.filter(f), d = done.filter(f), c = a.filter(r => r.clv !== null), w = d.filter(r => r.result === 'won').length;
@@ -83,7 +94,9 @@ function summarize(rows) {
     const pnl = d.reduce((s, r) => s + (r.result === 'won' ? r.odd - 1 : -1), 0);
     return { label, n: a.length, settled: d.length, won: w, expected: d.reduce((s, r) => s + (r.p || 0), 0), roiPct: d.length ? 100 * pnl / d.length : null,
       measured: c.length, avgClvPct: c.length ? c.reduce((s, r) => s + r.clv, 0) / c.length : null, goodPct: c.length ? 100 * good.length / c.length : null,
-      topPct: d.length ? 100 * top.length / d.length : null };
+      topPct: d.length ? 100 * top.length / d.length : null,
+      // 29/11: come si muove Pinnacle dopo il segnale (valore alla chiusura meno vantaggio al segnale, in punti): sotto zero = il vantaggio si restringe
+      movePts: c.length ? c.reduce((s, r) => s + (r.clv - r.edge), 0) / c.length : null };
   };
   const groups = [
     ['Tutte', () => true],
@@ -97,6 +110,7 @@ function summarize(rows) {
     ['📈 Mercato a favore', r => r.market_dir === 'con'], ['📉 Mercato contro', r => r.market_dir === 'contro'],
     ['Meno di 6 ore prima', r => r.h < 6], ['6–24 ore prima', r => r.h >= 6 && r.h < 24], ['Più di 24 ore prima', r => r.h >= 24],
     ['🏆 Coppe', r => r.cup], ['Campionati', r => !r.cup],
+    ['👥 5+ siti sopra Pinnacle', r => r.ba !== null && r.ba >= 5], ['👤 1–2 siti sopra Pinnacle', r => r.ba !== null && r.ba >= 1 && r.ba <= 2],
   ];
   const profile = groups.map(([l, f]) => grp(l, f)).filter(g => g.n > 0);
   // identikit: come sono fatte le ottime rispetto a tutte (solo partite chiuse e misurate)
@@ -119,9 +133,15 @@ async function getAidb(pool) {
   for (const r of open) await pool.query('UPDATE ai_db SET result = $2, result_score = $3, settled_at = NOW() WHERE id = $1', [r.id, resultOf(r.selection, r.result_score), r.result_score]);
   await pool.query(`UPDATE ai_db a SET result = s.result, result_score = s.result_score, settled_at = NOW() FROM italia_signals s
     WHERE a.result IS NULL AND s.id = a.signal_id AND s.result IN ('won','lost','void')`).catch(() => null);
+  // 29/11: "siti sopra Pinnacle" per le schede che non l'hanno ancora (dalla prima lettura del segnale con le quote), una volta sola
+  try {
+    const miss = (await pool.query(`SELECT a.id, a.selection, s.quotes, s.pin_h, s.pin_d, s.pin_a FROM ai_db a JOIN LATERAL (SELECT quotes, pin_h, pin_d, pin_a FROM italia_signals s
+      WHERE s.event_id = a.event_id AND s.selection = a.selection AND s.quotes IS NOT NULL AND s.pin_h IS NOT NULL ORDER BY s.created_at LIMIT 1) s ON true WHERE a.books_above IS NULL LIMIT 3000`)).rows;
+    for (const m of miss) { const n = booksAbove(m.quotes, m.selection, { h: m.pin_h, d: m.pin_d, a: m.pin_a }); if (n !== null) await pool.query('UPDATE ai_db SET books_above = $2 WHERE id = $1', [m.id, n]); }
+  } catch (e) { console.warn('aidb siti sopra:', e.message); }
   const rows = (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct
     FROM ai_db a ORDER BY a.commence_time DESC LIMIT 20000`)).rows;
   return summarize(rows);
 }
 
-module.exports = { ensure, backfill, snapshot, record, summarize, getAidb, resultOf };
+module.exports = { ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove };
