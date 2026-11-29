@@ -169,7 +169,7 @@ router.get('/casse-siti', async (req, res) => {
 });
 router.post('/casse-siti', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
-  try { const b = req.body || {}; const v = await require('../services/bookcash').setBookCash(pool, b.book, b.saldo); require('../services/cache').clear(); res.json({ success: true, ...v }); }
+  try { const b = req.body || {}; const v = await require('../services/bookcash').setBookCash(pool, b.book, b.saldo, b.versato); require('../services/cache').clear(); res.json({ success: true, ...v }); }
   catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
 // 📶 traffico verso Supabase dall'ultimo avvio (22/11): chi legge quanti dati

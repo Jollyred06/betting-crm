@@ -1363,9 +1363,9 @@
   }
   function bookCashHtml() {
     if (!BOOKCASH) return '';
-    const rows = BOOKCASH.books.map(b => `<div class="prow" style="margin:0 0 6px"><span class="sdot ${b.saldo === null ? 'info' : b.saldo >= 5 ? 'ok' : 'warn'}"></span><div><b>${esc(b.name)}:</b> <input id="bc_${b.key}" type="number" inputmode="decimal" min="0" step="1" value="" placeholder="${b.saldo === null ? 'saldo' : num(b.saldo, 2)}" style="width:90px"> € <button class="chipbtn" onclick="saveBookCash('${b.key}', this)">Salva</button><br><small class="muted tnum">${b.saldo === null ? 'scrivi quanto c\'è adesso sul sito' : `adesso <b>${num(b.saldo, 2)} €</b>${b.open ? ` · in gioco ${num(b.open, 2)} €` : ''}${b.bets ? ` · ${b.bets} giocate, ${signedMoney(b.pnl)}` : ''} · scritto il ${new Date(b.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`}</small></div></div>`).join('');
+    const rows = BOOKCASH.books.map(b => `<div class="prow" style="margin:0 0 6px"><span class="sdot ${b.saldo === null ? 'info' : b.saldo >= 5 ? 'ok' : 'warn'}"></span><div><b>${esc(b.name)}:</b> <input id="bc_${b.key}" type="number" inputmode="decimal" min="0" step="1" value="" placeholder="${b.saldo === null ? 'saldo' : num(b.saldo, 2)}" style="width:90px"> € <button class="chipbtn" onclick="saveBookCash('${b.key}', this)">Salva</button><br><small class="muted">hai versato, ricevuto un bonus o prelevato? <input id="bv_${b.key}" type="number" inputmode="decimal" step="0.01" value="" placeholder="+50 o -20" style="width:90px"> €</small><br><small class="muted tnum">${b.saldo === null ? 'scrivi quanto c\'è adesso sul sito' : `adesso <b>${num(b.saldo, 2)} €</b>${b.open ? ` · in gioco ${num(b.open, 2)} €` : ''}${b.bets ? ` · ${b.bets} giocate, ${signedMoney(b.pnl)}` : ''}${b.deposit != null ? ` · versato ${num(b.deposit, 2)} €` : ''} · scritto il ${new Date(b.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`}</small></div></div>`).join('');
     return `<h3 style="margin-top:14px">🏦 Saldo per sito</h3>
-      <p class="muted" style="font-size:14px;margin:4px 0 8px;">Scrivi il saldo che vedi su ogni sito: da lì il CRM lo aggiorna da solo con le giocate (⭐, svago e scalata) e ti avvisa se una puntata non ci sta. Se non torna, riscrivilo quando vuoi. Kelly e scalata non cambiano.</p>
+      <p class="muted" style="font-size:14px;margin:4px 0 8px;">Scrivi il saldo che vedi su ogni sito: da lì il CRM lo aggiorna da solo con le giocate (⭐, svago e scalata) e ti avvisa se una puntata non ci sta. Se non torna, riscrivilo quando vuoi. <b>Se hai versato soldi, preso un bonus o prelevato</b>, scrivilo nella casella sotto (+ versato, − prelevato): così il termometro non lo conta come vincita.</p>
       ${rows}${BOOKCASH.total !== null ? `<small class="muted tnum">Totale sui siti: <b>${num(BOOKCASH.total, 2)} €</b></small>` : ''}`;
   }
   // 22/11: "l'ho giocata a 1,96": la quota vera della giocata della scalata (il saldo si calcola con questa)
@@ -1386,7 +1386,7 @@
   async function saveBookCash(k, btn) {
     const v = Number(String($('bc_' + k).value).replace(',', '.')); if (!(v >= 0) || $('bc_' + k).value === '') { alert('Scrivi il saldo in euro, per esempio 100'); return; }
     if (!(await ensureKey())) return; btn.disabled = true;
-    try { const r = await postRetry('/api/tracker/casse-siti', { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ book: k, saldo: v }) });
+    try { const r = await postRetry('/api/tracker/casse-siti', { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ book: k, saldo: v, versato: Number(String(($('bv_' + k) || {}).value || '0').replace(',', '.')) || 0 }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) { alert('Non salvato: ' + (j.error || r.status)); return; } btn.textContent = '✅'; memo.clear(); loadScalata(); refreshViews(); }
     finally { btn.disabled = false; }
   }

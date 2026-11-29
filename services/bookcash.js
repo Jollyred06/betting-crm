@@ -48,21 +48,26 @@ async function getBookCash(pool, { nowMs = Date.now() } = {}) {
     return { key: k, name: NAMES[k] || k, ...(set ? balanceOf(set, mine, nowMs) : { saldo: null, open: mine.filter(b => !b.result).reduce((a, b) => a + Number(b.stake || 0), 0) }) };
   });
   // 25/11: il versato di ogni sito = il primo saldo scritto (dall'archivio); guadagno vero = saldo + in gioco - versato
-  for (const b of books) { const first = (st.log || []).find(l => l.book === b.key); b.deposit = first ? Number(first.saldo) : (st.books[b.key] ? Number(st.books[b.key].saldo) : null); }
+  // 29/11: + i versamenti (e i bonus) scritti dopo, - i prelievi: cosi' una ricarica non sembra una vincita
+  for (const b of books) { const first = (st.log || []).find(l => l.book === b.key); b.deposit = first ? Number(first.saldo) : (st.books[b.key] ? Number(st.books[b.key].saldo) : null);
+    const extra = (st.deposits || []).filter(d => d.book === b.key).reduce((a, d) => a + Number(d.amount || 0), 0); if (b.deposit !== null) b.deposit = Math.round((b.deposit + extra) * 100) / 100; b.extraDeposits = Math.round(extra * 100) / 100; }
   const known = books.filter(b => b.saldo !== null), r2 = x => Math.round(x * 100) / 100;
   const deposited = known.reduce((a, b) => a + (b.deposit || 0), 0), now = known.reduce((a, b) => a + b.saldo + (b.open || 0), 0);
   return { books, total: known.length ? r2(known.reduce((a, b) => a + b.saldo, 0)) : null, deposited: known.length ? r2(deposited) : null, realPnl: known.length ? r2(now - deposited) : null };
 }
 
-async function setBookCash(pool, book, saldo) {
+async function setBookCash(pool, book, saldo, versato = 0) {
   const k = norm(book), v = Number(String(saldo).replace(',', '.'));
   if (!myBooks().includes(k)) { const e = new Error('Sito non tra i tuoi (MY_BOOKS)'); e.status = 400; throw e; }
   if (!(v >= 0) || v > 100000) { const e = new Error('Scrivi il saldo in euro, per esempio 100'); e.status = 400; throw e; }
   const C = require('./calib'); await C.ensureCalib(pool);
   const st = await loadSets(pool), at = new Date().toISOString();
-  st.books[k] = { saldo: v, at }; st.log = [...(st.log || []), { book: k, saldo: v, at }].slice(-500);   // archivio: ogni saldo scritto
+  const dep = Number(String(versato || 0).replace(',', '.')) || 0;
+  if (Math.abs(dep) > 100000) { const e = new Error('Versamento non valido'); e.status = 400; throw e; }
+  st.books[k] = { saldo: v, at }; st.log = [...(st.log || []), { book: k, saldo: v, at, ...(dep ? { versato: dep } : {}) }].slice(-500);   // archivio: ogni saldo scritto
+  if (dep && (st.log || []).filter(l => l.book === k).length > 1) st.deposits = [...(st.deposits || []), { book: k, amount: dep, at }];   // il primo saldo e' gia' il versato iniziale
   await C.saveState(pool, 'book_cash', st);
-  return { book: k, saldo: v, at };
+  return { book: k, saldo: v, at, versato: dep };
 }
 
 module.exports = { norm, balanceOf, getBookCash, setBookCash, myBooks };
