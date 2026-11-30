@@ -19,4 +19,8 @@ const D = O.buildDiary({
 assert.deepStrictEqual([D.mine.meritata, D.mine.evitare, D.mine.sfortuna, D.skipped.fortuna], [1, 1, 0, 1]);
 assert.strictEqual(D.entries[0].home, 'Atletico Mineiro'); assert.strictEqual(D.entries[0].emoji, '⚠️'); assert.strictEqual(D.entries[0].kind, 'scalata');
 assert.strictEqual(D.entries.find(e => e.home === 'A').pnl, 1);
+// le date come oggetti Date (come le restituisce il database): una giocata di prova del 10/11 NON conta tra i soldi veri
+{ const D2 = O.buildDiary({ played: [{ result: 'lost', clv: 4, odd: 2, stake: 1, created_at: new Date('2026-11-10T10:00:00Z'), commence_time: new Date('2026-11-10T15:00:00Z'), home: 'C', away: 'D', selection: 'home' },
+    { result: 'won', clv: 4, odd: 2, stake: 1, created_at: new Date('2026-11-25T10:00:00Z'), commence_time: new Date('2026-11-25T15:00:00Z'), home: 'A', away: 'B', selection: 'home' }] });
+  assert.deepStrictEqual([D2.mine.sfortuna, D2.mine.meritata], [0, 1]); assert.strictEqual(D2.entries[0].home, 'A'); }
 console.log('osservatorio (diario): ok');

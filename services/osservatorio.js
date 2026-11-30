@@ -28,6 +28,8 @@ function verdictOf(r) {
   return { code: 'evitare', emoji: '⚠️', label: 'persa da evitare', why: why.join(' · ') };
 }
 
+// il database restituisce le date come oggetti Date: confrontate come testo ("Sun Nov 29…") sembravano tutte dopo il 21/11
+const isoOf = v => { const t = v instanceof Date ? v.getTime() : Date.parse(String(v || '')); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
 const pDrawOf = r => { const h = Number(r.pin_h), d = Number(r.pin_d), a = Number(r.pin_a); if (!(h > 1 && d > 1 && a > 1)) return null; const s = 1 / h + 1 / d + 1 / a; return 1 / d / s; };
 
 /** Puro: dal materiale grezzo al diario e ai conteggi. */
@@ -36,7 +38,7 @@ function buildDiary({ played = [], scalata = [], unplayed = [] }) {
   const add = (kind, r, extra) => { const v = verdictOf(r); if (v) entries.push({ kind, ...extra, ...v, result: r.result, clv: r.clv == null ? null : Number(r.clv) }); };
   for (const r of played) add('giocata', { ...r, pDraw: pDrawOf(r), isDraw: r.selection === 'draw' },
     { at: r.commence_time, home: r.home, away: r.away, selection: r.selection, odd: Number(r.odd), stake: Number(r.stake), book: r.book, tag: r.tag,
-      pnl: r.result === 'won' ? Number(r.stake) * (Number(r.odd) - 1) : r.result === 'lost' ? -Number(r.stake) : null, real: String(r.created_at || '') >= REAL_SINCE });
+      pnl: r.result === 'won' ? Number(r.stake) * (Number(r.odd) - 1) : r.result === 'lost' ? -Number(r.stake) : null, real: isoOf(r.created_at) >= REAL_SINCE });
   for (const r of scalata) add('scalata', { ...r, isFav: true, isDraw: false },
     { at: r.commence_time, home: r.home, away: r.away, selection: r.selection, odd: Number(r.played_odd || r.odd), book: r.book, tag: '🪜', real: true });
   for (const r of unplayed) add('non giocata', { ...r, isDraw: r.selection === 'draw' },
@@ -73,4 +75,4 @@ async function getOsservatorio(pool) {
   return { ...buildDiary({ played, scalata, unplayed }), updatedAt: new Date().toISOString() };
 }
 
-module.exports = { verdictOf, buildDiary, getOsservatorio, REAL_SINCE };
+module.exports = { verdictOf, buildDiary, getOsservatorio, REAL_SINCE, isoOf };
