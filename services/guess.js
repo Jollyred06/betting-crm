@@ -94,7 +94,7 @@ function learn(events, cal, adjust, ownRows = []) {
     while (j < src.length && src[j].t < e.t - 3 * 3600000) ownAdd(own, src[j++].r);   // solo partite gia' finite
     const w = ctxWeights(loss, ctxLoss, e.ctx), x = { f: e.f, l: e.l, cal, adjust, elo: e.elo || null, own, grp: e.grp || null }, p = mix(x, w);
     const sel = SELS.reduce((a, b) => (p[b] > p[a] ? b : a), 'home');
-    out.push({ id: e.id, sel, pick: PICK[sel], prob: p[sel] });
+    out.push({ id: e.id, sel, pick: PICK[sel], prob: p[sel], p });
     if (e.ctx && !ctxLoss[e.ctx]) { ctxLoss[e.ctx] = zero(); ctxN[e.ctx] = 0; }
     for (const k of KEYS) { const l = -Math.log(Math.max(1e-6, EXPERTS[k].of(x)[e.out])); loss[k] += l; if (e.ctx) ctxLoss[e.ctx][k] += l; }
     if (e.ctx) ctxN[e.ctx]++;
@@ -102,6 +102,26 @@ function learn(events, cal, adjust, ownRows = []) {
   const byContext = Object.fromEntries(Object.keys(ctxLoss).map(c => [c, { n: ctxN[c], weights: ctxWeights(loss, ctxLoss, c) }]));
   while (j < src.length) ownAdd(own, src[j++].r);
   return { own, weights: weightsOf(loss), ctxLoss, byContext, preds: new Map(out.map(o => [o.id, o])), learnedOn: events.length, withElo: events.filter(e => e.elo).length };
+}
+const margOf = (h, d, a) => { h = Number(h); d = Number(d); a = Number(a); return h > 1 && d > 1 && a > 1 ? (1 / h + 1 / d + 1 / a - 1) * 100 : null; };
+/** 🔬 IA contro Pinnacle per MARGINE di Pinnacle (30/11, Christian: "riusciamo a far battere l'IA a Pinnacle?").
+ *  Dove Pinnacle ha margine alto (serie minori, pochi professionisti) le sue quote sono meno precise: li' l'IA potrebbe vincere.
+ *  Misura con l'errore logaritmico (piu' basso = meglio; guarda tutta la probabilita', non solo chi indovina) e con le indovinate,
+ *  per fascia di margine e nei due periodi (prima e dopo la meta' delle partite). Parte pura, solo misura. */
+function marginStudy(evs, preds) {
+  const bands = [[0, 3, 'sotto 3%'], [3, 5, '3–5%'], [5, 7, '5–7%'], [7, 99, '7% e oltre']];
+  const ev = evs.filter(e => e.marg != null && preds.get(e.id) && preds.get(e.id).p).sort((a, b) => a.t - b.t), mid = ev.length ? ev[Math.floor(ev.length / 2)].t : 0;
+  const mk = () => ({ n: 0, aiLoss: 0, pinLoss: 0, aiHit: 0, pinHit: 0 });
+  const add = (g, e, a) => { const pin = e.l, ps = SELS.reduce((x, y) => (pin[y] > pin[x] ? y : x), 'home');
+    g.n++; g.aiLoss += -Math.log(Math.max(1e-6, a.p[e.out])); g.pinLoss += -Math.log(Math.max(1e-6, pin[e.out])); g.aiHit += a.sel === e.out ? 1 : 0; g.pinHit += ps === e.out ? 1 : 0; };
+  const fin = g => ({ n: g.n, aiLoss: g.n ? g.aiLoss / g.n : null, pinLoss: g.n ? g.pinLoss / g.n : null, edge: g.n ? 100 * (g.pinLoss - g.aiLoss) / g.n : null, aiHit: g.aiHit, pinHit: g.pinHit });
+  return bands.map(([lo, hi, label]) => {
+    const all = mk(), a1 = mk(), a2 = mk();
+    for (const e of ev) if (e.marg >= lo && e.marg < hi) { const a = preds.get(e.id); add(all, e, a); add(e.t < mid ? a1 : a2, e, a); }
+    const A = fin(all), P1 = fin(a1), P2 = fin(a2);
+    // l'IA "vince" solo se fa meno errore di Pinnacle nel complesso E in tutti e due i periodi, con almeno 100 partite
+    return { label, ...A, prima: P1, dopo: P2, aiBetter: A.n >= 100 && A.edge > 0 && P1.edge > 0 && P2.edge > 0 };
+  });
 }
 const outcomeOf = score => { const m = String(score || '').match(/^(\d+)\s*-\s*(\d+)$/); if (!m) return null; const a = +m[1], b = +m[2]; return a > b ? 'home' : a === b ? 'draw' : 'away'; };
 
@@ -127,14 +147,14 @@ function guessStats(rows, { liveSince = LIVE_SINCE, cal = null, adjust = null, e
   const recent = [], evs = [];
   for (const [ev, r] of first) {
     const f = probsOf(r.pin_h, r.pin_d, r.pin_a), lr = last.get(ev), l = (lr && probsOf(lr.pin_h, lr.pin_d, lr.pin_a)) || f, out = outcomeOf(score.get(ev));
-    if (f && out) evs.push({ id: ev, t: Date.parse(r.commence_time), f, l, out, ctx: contextOf(r), grp: ownGroup(r), elo: eloOf ? eloOf(r.home, r.away) : null });
+    if (f && out) evs.push({ id: ev, t: Date.parse(r.commence_time), f, l, out, ctx: contextOf(r), grp: ownGroup(r), elo: eloOf ? eloOf(r.home, r.away) : null, marg: lr ? margOf(lr.pin_h, lr.pin_d, lr.pin_a) : margOf(r.pin_h, r.pin_d, r.pin_a) });
   }
   const known = new Set(evs.map(e => e.id));
   const noise = require('./italia').isNoise;
   for (const r of extraRows) {
     if (known.has(r.event_id) || noise(r)) continue;   // 21/11: giovanili, femminili, riserve, amichevoli: fuori
     const l = probsOf(r.pin_h, r.pin_d, r.pin_a), f = probsOf(r.f_h, r.f_d, r.f_a) || l, out = outcomeOf(r.result_score);
-    if (l && out) { known.add(r.event_id); evs.push({ id: r.event_id, t: Date.parse(r.commence_time), f, l, out, ctx: contextOf(r), grp: ownGroup(r), elo: eloOf ? eloOf(r.home, r.away) : null, extra: true }); }
+    if (l && out) { known.add(r.event_id); evs.push({ id: r.event_id, t: Date.parse(r.commence_time), f, l, out, ctx: contextOf(r), grp: ownGroup(r), elo: eloOf ? eloOf(r.home, r.away) : null, extra: true, marg: margOf(r.pin_h, r.pin_d, r.pin_a) }); }
   }
   const model = learn(evs, cal, adjust, ownRows);
   lastPreds = model.preds;   // 24/11: il pronostico IA di ogni partita gia' giocata, per l'archivio
@@ -156,7 +176,7 @@ function guessStats(rows, { liveSince = LIVE_SINCE, cal = null, adjust = null, e
   }
   const fin = t => ({ ...t, pct: t.n ? 100 * t.hit / t.n : null, expPct: t.n ? 100 * t.expected / t.n : null });
   recent.sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
-  return { liveSince, all: fin(all), live: fin(live), ai: { all: fin(aiAll), live: fin(aiLive), differ, differAi, differPin, weights: model.weights, own: model.own, ownN: model.own.n, byContext: model.byContext, ctxLoss: model.ctxLoss, contexts: CONTEXTS, learnedOn: model.learnedOn, withCal: !!cal, extra: evs.filter(e => e.extra).length, weekly: weeklyOf(evs, model.preds), seen: fin(seenAi), sure: fin(sureAi), sureMin: SURE, withElo: model.withElo, names: Object.fromEntries(KEYS.map(k => [k, EXPERTS[k].name])) }, byPick: { '1': fin(by['1']), X: fin(by.X), '2': fin(by['2']) }, seen: fin(seenPin), recent: recent.slice(0, 10) };
+  return { liveSince, all: fin(all), live: fin(live), ai: { all: fin(aiAll), live: fin(aiLive), differ, differAi, differPin, weights: model.weights, own: model.own, ownN: model.own.n, byContext: model.byContext, ctxLoss: model.ctxLoss, contexts: CONTEXTS, learnedOn: model.learnedOn, withCal: !!cal, extra: evs.filter(e => e.extra).length, weekly: weeklyOf(evs, model.preds), byMargin: marginStudy(evs, model.preds), seen: fin(seenAi), sure: fin(sureAi), sureMin: SURE, withElo: model.withElo, names: Object.fromEntries(KEYS.map(k => [k, EXPERTS[k].name])) }, byPick: { '1': fin(by['1']), X: fin(by.X), '2': fin(by['2']) }, seen: fin(seenPin), recent: recent.slice(0, 10) };
 }
 
 let cacheG = null, lastPreds = new Map();
@@ -191,4 +211,4 @@ async function getGuess(pool) {
   return guessStats(rows, { cal, adjust: C.adjust, eloOf, ownRows, extraRows: ownRows });
 }
 
-module.exports = { aiPickOf, hasPreds, peekGuess, weeklyOf, weekOf, ownBuild, ownShift, ownGroup, contextOf, CONTEXTS, getGuessCached, learn, weightsOf, EXPERTS, aiGuess, LIVE_SINCE, guessOf, outcomeOf, guessStats, getGuess };
+module.exports = { marginStudy, margOf, aiPickOf, hasPreds, peekGuess, weeklyOf, weekOf, ownBuild, ownShift, ownGroup, contextOf, CONTEXTS, getGuessCached, learn, weightsOf, EXPERTS, aiGuess, LIVE_SINCE, guessOf, outcomeOf, guessStats, getGuess };
