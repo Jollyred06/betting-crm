@@ -26,4 +26,9 @@ assert.ok(S.identikit.length && S.identikit[0].top === 100);
   const S2 = A.summarize([{ ...s, books_above: 6, result: 'lost', clv_pct: 1, edge_pct: 7 }, { ...s, event_id: 'z', books_above: 1, result: 'won', clv_pct: 6, edge_pct: 5 }]);
   const g5 = S2.profile.find(g => g.label.startsWith('👥')), g1 = S2.profile.find(g => g.label.startsWith('👤'));
   assert.deepStrictEqual([g5.n, g5.movePts, g1.n, g1.movePts], [1, -6, 1, 1]); }
+// 30/11: piano B contato dalla regola anche sulle schede vecchie (favorita, no X, vantaggio 3-5%, quota 1,60-3)
+{ const S3 = A.summarize([{ ...s, event_id: 'b1', is_fav: true, is_draw: false, edge_pct: 4, odd: 2.1, plan_b: false, result: 'won' },
+    { ...s, event_id: 'b2', is_fav: true, is_draw: false, edge_pct: 6, odd: 2.1, plan_b: false, result: 'won' },
+    { ...s, event_id: 'b3', is_fav: true, is_draw: false, edge_pct: 4, odd: 3.4, plan_b: false, result: 'won' }]);
+  assert.strictEqual(S3.profile.find(g => g.label === '🅱️ Piano B').n, 1); }
 console.log('aidb: tutti i controlli passati');

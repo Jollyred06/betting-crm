@@ -101,7 +101,8 @@ function summarize(rows) {
   const groups = [
     ['Tutte', () => true],
     ['⭐ Canone (favorita, no X, vantaggio 5%+, quota ≤3)', r => r.canon],
-    ['🅱️ Piano B', r => r.plan_b], ['🎈 Svago', r => r.svago],
+    // 30/11 (Christian): il piano B si misura su TUTTI i segnali che rispondono alla regola (non solo quelli mostrati dal 28/11)
+    ['🅱️ Piano B', r => r.plan_b || (r.is_fav === true && !r.is_draw && r.edge >= 3 && r.edge < 5 && r.odd >= 1.6 && r.odd <= 3)], ['🎈 Svago', r => r.svago],
     ['Favorita di Pinnacle', r => r.is_fav === true], ['Non favorita', r => r.is_fav === false && !r.is_draw], ['Pareggio', r => r.is_draw],
     ['🤝 IA e Pinnacle d\'accordo', r => r.agree_ai === true && r.agree_pin === true], ['Solo IA d\'accordo', r => r.agree_ai === true && r.agree_pin === false],
     ['Solo Pinnacle d\'accordo', r => r.agree_ai === false && r.agree_pin === true], ['Nessuno d\'accordo', r => r.agree_ai === false && r.agree_pin === false],
