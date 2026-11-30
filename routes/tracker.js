@@ -34,7 +34,13 @@ router.get('/advice', async (req, res) => {
 });
 // Le mie giocate vere: lettura libera, scrittura e cancellazione con la chiave
 router.get('/played', async (req, res) => {
-  try { res.json(await require('../services/played').getPlayed(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
+  try {
+    const out = await require('../services/played').getPlayed(pool);
+    // 30/11 (Christian): anche le giocate della scalata, in un elenco a parte (le casse dei siti le contano gia' da scalata_picks)
+    try { const S = require('../services/scalata'), sr = (await pool.query(`SELECT id, day, commence_time, home, away, selection, book, odd, played_odd, played_at, result FROM scalata_picks ORDER BY commence_time, id`)).rows;
+      out.scalata = require('../services/italia').scalataItems(S.ladder(sr, { ...((await S.getScalataCassa(pool)) || {}), keepAll: true }).steps).reverse(); } catch (e) { out.scalata = []; }
+    res.json(out);
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 router.post('/played/:signalId', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
