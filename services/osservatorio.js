@@ -33,7 +33,7 @@ const isoOf = v => { const t = v instanceof Date ? v.getTime() : Date.parse(Stri
 const pDrawOf = r => { const h = Number(r.pin_h), d = Number(r.pin_d), a = Number(r.pin_a); if (!(h > 1 && d > 1 && a > 1)) return null; const s = 1 / h + 1 / d + 1 / a; return 1 / d / s; };
 
 /** Puro: dal materiale grezzo al diario e ai conteggi. */
-function buildDiary({ played = [], scalata = [], unplayed = [] }) {
+function buildDiary({ played = [], scalata = [], unplayed = [], all = [] }) {
   const entries = [];
   const add = (kind, r, extra) => { const v = verdictOf(r); if (v) entries.push({ kind, ...extra, ...v, result: r.result, clv: r.clv == null ? null : Number(r.clv) }); };
   for (const r of played) add('giocata', { ...r, pDraw: pDrawOf(r), isDraw: r.selection === 'draw' },
@@ -46,7 +46,12 @@ function buildDiary({ played = [], scalata = [], unplayed = [] }) {
   entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const count = xs => { const c = { meritata: 0, fortuna: 0, sfortuna: 0, evitare: 0, won: 0, lost: 0 }; for (const e of xs) c[e.code]++; return c; };
   const mine = entries.filter(e => e.kind !== 'non giocata' && e.real), skipped = entries.filter(e => e.kind === 'non giocata');
-  return { mine: count(mine), skipped: count(skipped), since: REAL_SINCE, entries: entries.slice(0, 60) };
+  // 30/11 (Christian): anche TUTTI i segnali del CRM (banca dati IA), contati a parte: servono alle lezioni, non toccano i tuoi numeri
+  const allE = [];
+  for (const r of all) { const v = verdictOf({ ...r, isDraw: r.selection === 'draw' }); if (v) allE.push({ kind: 'segnale', at: r.commence_time, home: r.home, away: r.away, selection: r.selection, odd: Number(r.odd), tag: r.tag, ...v }); }
+  allE.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const allSince = all.reduce((m, r) => { const t = isoOf(r.commence_time); return t && (!m || t < m) ? t : m; }, '');
+  return { mine: count(mine), skipped: count(skipped), since: REAL_SINCE, entries: entries.slice(0, 60), all: count(allE), allN: allE.length, allSince, allEntries: allE.slice(0, 25) };
 }
 
 async function getOsservatorio(pool) {
@@ -72,7 +77,14 @@ async function getOsservatorio(pool) {
       .map(r => ({ ...r, clv: r.cf ? (Number(r.odd) * Number(r.cf) - 1) * 100 : null, isFav: !!r.is_fav, marketDir: r.market_dir,
         tag: r.svago ? '🎈' : r.plan_b ? '🅱️' : r.canon ? '⭐' : '' }));
   } catch (e) { /* facoltativo */ }
-  return { ...buildDiary({ played, scalata, unplayed }), updatedAt: new Date().toISOString() };
+  let all = [];
+  try {
+    all = (await pool.query(`SELECT a.event_id, a.selection, a.home, a.away, a.commence_time, a.odd, a.edge_pct AS edge, a.is_fav, a.market_dir, a.canon, a.plan_b, a.svago, a.result,
+        ${CLOSE.replace(/X\./g, 'a.')} AS cf FROM ai_db a WHERE a.result IN ('won', 'lost')`)).rows
+      .map(r => ({ ...r, clv: r.cf ? (Number(r.odd) * Number(r.cf) - 1) * 100 : null, isFav: !!r.is_fav, marketDir: r.market_dir,
+        tag: r.svago ? '🎈' : r.plan_b ? '🅱️' : r.canon ? '⭐' : r.selection === 'draw' ? 'X' : !r.is_fav ? 'non fav.' : '' }));
+  } catch (e) { /* facoltativo */ }
+  return { ...buildDiary({ played, scalata, unplayed, all }), updatedAt: new Date().toISOString() };
 }
 
 module.exports = { verdictOf, buildDiary, getOsservatorio, REAL_SINCE, isoOf };

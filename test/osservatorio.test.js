@@ -23,4 +23,9 @@ assert.strictEqual(D.entries.find(e => e.home === 'A').pnl, 1);
 { const D2 = O.buildDiary({ played: [{ result: 'lost', clv: 4, odd: 2, stake: 1, created_at: new Date('2026-11-10T10:00:00Z'), commence_time: new Date('2026-11-10T15:00:00Z'), home: 'C', away: 'D', selection: 'home' },
     { result: 'won', clv: 4, odd: 2, stake: 1, created_at: new Date('2026-11-25T10:00:00Z'), commence_time: new Date('2026-11-25T15:00:00Z'), home: 'A', away: 'B', selection: 'home' }] });
   assert.deepStrictEqual([D2.mine.sfortuna, D2.mine.meritata], [0, 1]); assert.strictEqual(D2.entries[0].home, 'A'); }
+// tutti i segnali: contati a parte, non cambiano i tuoi numeri
+{ const D3 = O.buildDiary({ played: [{ result: 'won', clv: 4, odd: 2, stake: 1, created_at: '2026-11-25T10:00:00Z', commence_time: '2026-11-25T15:00:00Z', home: 'A', away: 'B', selection: 'home' }],
+    all: [{ result: 'lost', clv: -3, odd: 3.4, commence_time: '2026-11-20T15:00:00Z', home: 'G', away: 'H', selection: 'draw', tag: 'X' }, { result: 'won', clv: 2, odd: 2, commence_time: '2026-11-26T15:00:00Z', home: 'A', away: 'B', selection: 'home', isFav: true }] });
+  assert.deepStrictEqual([D3.mine.meritata, D3.mine.evitare, D3.all.meritata, D3.all.evitare, D3.allN], [1, 0, 1, 1, 2]);
+  assert.strictEqual(D3.allSince, '2026-11-20T15:00:00.000Z'); assert.ok(/era un pareggio/.test(D3.allEntries[1].why)); }
 console.log('osservatorio (diario): ok');
