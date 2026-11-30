@@ -1507,9 +1507,13 @@
     if (Number(n.played_odd) > 1) return `<div class="muted tnum" style="margin-top:6px">✍️ Giocata a <b>${num(n.played_odd, 2)}</b> · <a class="tlink" href="#" onclick="this.parentNode.nextElementSibling.style.display='flex';return false">cambia</a></div>${scalOddForm(n, true)}`;
     return scalOddForm(n, false);
   }
-  const scalOddForm = (n, hide) => `<div class="tnum" style="margin-top:8px;display:${hide ? 'none' : 'flex'};gap:8px;align-items:center;flex-wrap:wrap">✍️ Ho giocato a quota <input id="sq_${n.id}" type="number" inputmode="decimal" step="0.01" min="1.01" value="${num(n.played_odd || n.odd, 2).replace(',', '.')}" style="width:80px"> <button class="chipbtn" onclick="saveScalOdd(${n.id}, this)">Salva</button></div>`;
+  // 30/11: quota minima della scalata = almeno 2 e vantaggio dal 3% (come le regole della scalata)
+  const scalMin = n => { const p = Number(n.prob); return Math.max(2, p > 0 ? Math.ceil(1.03 / p * 100) / 100 : 0); };
+  const scalOddForm = (n, hide) => `<div class="tnum" style="margin-top:8px;display:${hide ? 'none' : 'flex'};gap:8px;align-items:center;flex-wrap:wrap">✍️ Ho giocato a quota <input id="sq_${n.id}" data-min="${scalMin(n)}" type="number" inputmode="decimal" step="0.01" min="1.01" value="${num(n.played_odd || n.odd, 2).replace(',', '.')}" style="width:80px"> <button class="chipbtn" onclick="saveScalOdd(${n.id}, this)">Salva</button></div>`;
   async function saveScalOdd(id, btn) {
     const v = Number(String($('sq_' + id).value).replace(',', '.')); if (!(v > 1)) { alert('Scrivi la quota a cui hai giocato, per esempio 1,96'); return; }
+    const mn = Number($('sq_' + id).dataset.min) || 0;
+    if (mn && v < mn && !confirm(`La quota ${num(v, 2)} è sotto la minima della scalata ${num(mn, 2)}: la giocata non avrebbe valore. Salvo lo stesso?`)) return;
     if (!(await ensureKey())) return; btn.disabled = true; btn.textContent = 'Salvo…';
     try { const r = await postRetry('/api/tracker/scalata/' + id + '/played', { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ odd: v }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) { alert('Non salvato: ' + (j.error || r.status)); btn.disabled = false; btn.textContent = 'Salva'; return; }
