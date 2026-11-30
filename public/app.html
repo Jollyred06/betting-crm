@@ -954,6 +954,7 @@
       const seg = `<div class="seg" role="tablist">${[['a', 'Riepilogo'], ['m', 'Misure'], ['r', 'Archivio']].map(([k, t]) => `<button class="tab${anView === k ? ' on' : ''}" data-an="${k}" onclick="anTab(this)">${t}</button>`).join('')}</div>`;
       // 29/11 (Christian): Analisi risponde a "il metodo funziona?". In alto 3 numeri e le regole di adesso; il resto chiuso sotto.
       $('italia').innerHTML = `<div id="anNow"><div class="sk box"></div></div>` + rulesNowCard()
+        + `<details class="fold" ontoggle="if (this.open) loadOss()"><summary><span>🔭 Osservatorio</span><small>il diario delle partite: sfortuna o scelta da evitare?</small></summary><div id="anOss"><p class="muted">Carico…</p></div></details>`
         + `<details class="fold" ontoggle="if (this.open) loadWatch()"><summary><span>🔬 In osservazione</span><small>le idee che si misurano verso le 100 partite</small></summary><div id="anWatch"><p class="muted">Carico…</p></div></details>`
         + `<details class="fold quiet" ontoggle="lazyFill(this, 'mis')"><summary><span>🔧 Misure del sistema</span><small>IA contro Pinnacle, siti, cervello, storico</small></summary><div class="lazy"></div></details>`
         + `<details class="fold quiet" ontoggle="lazyFill(this, 'arc')"><summary><span>🗄️ Archivio</span><small>la vecchia pagella, giocate simulate, strategie scartate</small></summary><div class="lazy"></div></details>`;
@@ -997,6 +998,23 @@
     } catch (e) { box.innerHTML = ''; }
   }
   // 🔬 IN OSSERVAZIONE (29/11): le candidate verso le 100 partite (dalla banca dati) + le prove sulla carta
+  // 30/11 (Christian): 🔭 Osservatorio, parte 1 = il diario. Ogni partita chiusa: vinta meritata, con fortuna, persa per sfortuna o da evitare (e perché).
+  async function loadOss() {
+    const box = $('anOss'); if (!box) return;
+    try {
+      const O = await getJson('/api/tracker/osservatorio'), m = O.mine || {}, k = O.skipped || {}, lost = (m.sfortuna || 0) + (m.evitare || 0);
+      const sel = { home: '1', draw: 'X', away: '2' };
+      const row = e => `<div class="prow2"><span class="pi">${e.emoji}</span><div class="pm"><b>${esc(e.home)} – ${esc(e.away)}</b><small class="muted tnum">${e.tag ? e.tag + ' ' : ''}${e.kind === 'non giocata' ? 'non giocata · ' : ''}${sel[e.selection] || ''} a ${num(e.odd, 2)} · <b>${esc(e.label)}</b></small><small class="muted" style="display:block">${esc(e.why || '')}</small></div>${e.pnl != null ? `<b class="pr ${cls(e.pnl)}">${signedMoney(e.pnl)}</b>` : ''}</div>`;
+      const mine = (O.entries || []).filter(e => e.kind !== 'non giocata'), skip = (O.entries || []).filter(e => e.kind === 'non giocata');
+      box.innerHTML = `<div class="card3">
+        <p style="margin:0 0 6px;font-size:15px">Le tue giocate dal ${new Date(O.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })}: <b>✅ ${m.meritata || 0}</b> meritate · <b>🍀 ${m.fortuna || 0}</b> con fortuna · <b>🎲 ${m.sfortuna || 0}</b> perse per sfortuna · <b>⚠️ ${m.evitare || 0}</b> da evitare</p>
+        <p class="muted" style="margin:0 0 8px">${lost ? `Delle ${lost} perse, <b>${m.sfortuna || 0}</b> erano scelte giuste (valore alla chiusura positivo) e <b>${m.evitare || 0}</b> scelte da evitare.` : 'Nessuna persa da giudicare per ora.'} Il verdetto guarda il valore alla chiusura, non solo il risultato.</p>
+        ${mine.slice(0, 15).map(row).join('') || '<p class="muted">Ancora nessuna partita chiusa.</p>'}
+        ${skip.length ? `<details class="pmore"><summary>⭐ e 🅱️ non giocate: ✅ ${k.meritata || 0} · 🍀 ${k.fortuna || 0} · 🎲 ${k.sfortuna || 0} · ⚠️ ${k.evitare || 0} <span class="muted">vedi</span></summary>${skip.slice(0, 15).map(row).join('')}</details>` : ''}
+      </div>`;
+    } catch (e) { box.innerHTML = `<p class="muted">Osservatorio non disponibile: ${esc(e.message)}</p>`; }
+  }
+
   async function loadWatch() {
     const box = $('anWatch'); if (!box) return;
     try {

@@ -181,6 +181,10 @@ router.get('/db-traffic', (req, res) => { res.setHeader('Cache-Control', 'no-sto
 router.get('/avvisi-prova', async (req, res) => {
   try { res.json(await require('../services/alerts').test()); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+// 🔭 Osservatorio, parte 1: il diario delle partite (30/11, solo lettura)
+router.get('/osservatorio', async (req, res) => {
+  try { res.json(await require('../services/osservatorio').getOsservatorio(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 router.get('/aidb', async (req, res) => {
   try { res.json(await require('../services/aidb').getAidb(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
