@@ -1269,8 +1269,8 @@ function svagoBudget(items, c, nowMs = Date.now()) {
 /** Budget dalle giocate vere: partenza + saldo delle chiuse; "in gioco" = puntate ancora senza risultato. */
 // 25/11 (Christian): freno del giorno = 10 € persi oggi (tutte le giocate, anche lo svago), al posto di "3 perse"
 const STOPS = { dayLossEur: 10, weekLossEur: 15 };
-// 30/11 (Christian): le giocate della scalata contano nel freno del giorno, nella settimana e nel tetto (soldi in gioco),
-// ma non nel numero di ⭐ del giorno. Parte pura: i gradini della scalata (ladder keepAll) come righe di giocata.
+// 30/11 (Christian): la scalata e' a parte: NON conta nel freno dei 10 €, nella settimana, nel tetto ne' nel numero di ⭐
+// (se arrivasse nel budget, budgetOf la salta comunque). Parte pura: i gradini (ladder keepAll) come righe di giocata, per /played.
 function scalataItems(steps) {
   return (steps || []).map(x => {
     const placed = x.played_at && Number.isFinite(T(x.played_at)) ? new Date(x.played_at).toISOString() : new Date(T(x.commence_time) - 30 * 60000).toISOString();
@@ -1280,7 +1280,7 @@ function scalataItems(steps) {
   });
 }
 function budgetOf(played, c, nowMs = Date.now()) {
-  const items = (played && played.items) || [];
+  const items = ((played && played.items) || []).filter(x => !x.scalata);
   const pnl = items.reduce((a, x) => a + (x.pnlEur || 0), 0);
   const open = items.filter(x => x.pnlEur === null && x.result !== 'void').reduce((a, x) => a + (x.stake || 0), 0);
   const today = ROME_DAY.format(new Date(nowMs));
@@ -1558,10 +1558,8 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
       const sg = ids.length ? new Map((await pool.query(`SELECT id, strategy, selection, odd, edge_pct, league, pin_h, pin_d, pin_a FROM italia_signals WHERE id = ANY($1::int[])`, [ids])).rows.map(r => [Number(r.id), r])) : new Map();
       for (const x of its) { const r = sg.get(Number(x.signalId)); x.svago = !!(r && T(x.at) >= T(SVAGO.since) && isSvago({ ...r, play: { odd: Number(x.odd) } })); }
     } catch (e) { /* senza classificazione: tutto come prima */ }
-    let scalIts = [];
-    try { const S = require('./scalata'), sr = (await pool.query(`SELECT id, day, commence_time, home, away, selection, book, odd, played_odd, played_at, result FROM scalata_picks ORDER BY commence_time, id`)).rows;
-      scalIts = scalataItems(S.ladder(sr, { ...((await S.getScalataCassa(pool)) || {}), keepAll: true }).steps); } catch (e) { /* senza scalata: come prima */ }
-    let budget = budgetOf({ items: [...((playedSum && playedSum.items) || []), ...scalIts] }, budgetCfg(env));
+    // 30/11 (Christian): la scalata resta FUORI dal freno dei 10 €, dalla settimana e dal tetto (ha gia' il suo limite di 4 €)
+    let budget = budgetOf(playedSum, budgetCfg(env));
     // 26/11/2026 (Christian): il budget in alto sono i soldi veri, come il termometro (versati -> sui siti), non 100 € + le giocate di prova
     let cashBC = null;
     try { cashBC = await require('./bookcash').getBookCash(pool); budget = realBudget(budget, cashBC, env); } catch (e) { /* senza saldi: come prima */ }

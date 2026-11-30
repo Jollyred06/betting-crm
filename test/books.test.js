@@ -305,12 +305,12 @@ console.log('books.test.js: tutti i controlli passati');
   const wk = I.budgetOf({ items: [L('2026-11-03T10:00:00Z', 'lost', -8), L('2026-11-04T10:00:00Z', 'lost', -8)] }, c, now);
   assert.strictEqual(wk.weekStop, true);
   assert.strictEqual(I.budgetOf({ items: [L('2026-10-30T10:00:00Z', 'lost', -8), L('2026-10-31T10:00:00Z', 'lost', -8)] }, c, now).weekStop, false);   // settimana scorsa
-  // 30/11: la scalata conta nel freno del giorno e nei soldi in gioco, non nel numero di ⭐ di oggi
+  // 30/11 (Christian): la scalata e' a parte: non conta nel freno dei 10 €, nel tetto ne' nel numero di ⭐
   { const sc = I.scalataItems([{ commence_time: '2026-11-05T15:00:00Z', played_at: '2026-11-05T14:00:00Z', stake: 4, odd: 2.5, result: 'lost', pnl: -4 },
       { commence_time: '2026-11-05T20:00:00Z', stake: 1, odd: 2.2, open: true }]);
     assert.strictEqual(sc[0].at, '2026-11-05T14:00:00.000Z'); assert.strictEqual(sc[1].pnlEur, null); assert.strictEqual(sc[1].at, '2026-11-05T19:30:00.000Z');
     const bs = I.budgetOf({ items: [L('2026-11-05T10:00:00Z', 'lost', -3), L('2026-11-05T11:00:00Z', 'lost', -3), ...sc] }, c, now);
-    assert.strictEqual(bs.dayStop, true); assert.strictEqual(bs.playedToday, 2); assert.strictEqual(bs.lostToday, 2); assert.strictEqual(bs.stakedToday, 1); }
+    assert.strictEqual(bs.dayStop, false); assert.strictEqual(bs.dayPnl, -6); assert.strictEqual(bs.playedToday, 2); assert.strictEqual(bs.lostToday, 2); assert.strictEqual(bs.stakedToday, 0); }
   const items = [{ id: 1, event_id: 'a', oceani: true, play: { book: 'Snai', odd: 2.4 }, odd: 2.4, league: 'Serie B', commence_time: '2099-01-01T00:00:00Z', score: { vote: 30 } },
     { id: 2, event_id: 'b', final4: true, final6: true, play: { book: 'Snai', odd: 2.1 }, odd: 2.1, win_prob: 0.5, league: 'Serie C', commence_time: '2099-01-01T00:00:00Z', score: { vote: 80 } }];
   assert.deepStrictEqual(I.pickBest(items, { rule: 'consigliate', team: { oceani: true, fascia: false, oceano: false } }), [1]);
