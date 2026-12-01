@@ -147,14 +147,14 @@ function guessStats(rows, { liveSince = LIVE_SINCE, cal = null, adjust = null, e
   const recent = [], evs = [];
   for (const [ev, r] of first) {
     const f = probsOf(r.pin_h, r.pin_d, r.pin_a), lr = last.get(ev), l = (lr && probsOf(lr.pin_h, lr.pin_d, lr.pin_a)) || f, out = outcomeOf(score.get(ev));
-    if (f && out) evs.push({ id: ev, t: Date.parse(r.commence_time), f, l, out, ctx: contextOf(r), grp: ownGroup(r), elo: eloOf ? eloOf(r.home, r.away) : null, marg: lr ? margOf(lr.pin_h, lr.pin_d, lr.pin_a) : margOf(r.pin_h, r.pin_d, r.pin_a) });
+    if (f && out) evs.push({ id: ev, t: Date.parse(r.commence_time), f, l, out, ctx: contextOf(r), grp: ownGroup(r), elo: eloOf ? eloOf(r.home, r.away, new Date(r.commence_time).getTime()) : null, marg: lr ? margOf(lr.pin_h, lr.pin_d, lr.pin_a) : margOf(r.pin_h, r.pin_d, r.pin_a) });
   }
   const known = new Set(evs.map(e => e.id));
   const noise = require('./italia').isNoise;
   for (const r of extraRows) {
     if (known.has(r.event_id) || noise(r)) continue;   // 21/11: giovanili, femminili, riserve, amichevoli: fuori
     const l = probsOf(r.pin_h, r.pin_d, r.pin_a), f = probsOf(r.f_h, r.f_d, r.f_a) || l, out = outcomeOf(r.result_score);
-    if (l && out) { known.add(r.event_id); evs.push({ id: r.event_id, t: Date.parse(r.commence_time), f, l, out, ctx: contextOf(r), grp: ownGroup(r), elo: eloOf ? eloOf(r.home, r.away) : null, extra: true, marg: margOf(r.pin_h, r.pin_d, r.pin_a) }); }
+    if (l && out) { known.add(r.event_id); evs.push({ id: r.event_id, t: Date.parse(r.commence_time), f, l, out, ctx: contextOf(r), grp: ownGroup(r), elo: eloOf ? eloOf(r.home, r.away, new Date(r.commence_time).getTime()) : null, extra: true, marg: margOf(r.pin_h, r.pin_d, r.pin_a) }); }
   }
   const model = learn(evs, cal, adjust, ownRows);
   lastPreds = model.preds;   // 24/11: il pronostico IA di ogni partita gia' giocata, per l'archivio
@@ -208,6 +208,10 @@ async function getGuess(pool) {
     const fp = await SS.firstPinOf(pool, w.map(g => g.event_id));
     ownRows = w.map(g => { const f = fp.get(g.event_id) || {}; return { event_id: g.event_id, league: g.league, home: g.home, away: g.away, commence_time: g.commence_time, pin_h: g.pin_h, pin_d: g.pin_d, pin_a: g.pin_a, result_score: g.result_score, f_h: f.pin_h ?? null, f_d: f.pin_d ?? null, f_a: f.pin_a ?? null }; });
   } catch (e) { /* facoltativo */ }
+  // 1/12 (revisione): un solo risultato vero per partita. Se nei segnali il risultato e' stato scritto o corretto a mano (es. 0-3 a
+  // tavolino, o il feed sbagliava), vale quello anche per le partite viste; se e' "rinviata", la partita non insegna niente.
+  const fixed = new Map(); for (const r of rows) if (r.result_score && r.event_id) fixed.set(r.event_id, r.result_score);
+  ownRows = ownRows.map(g => (fixed.has(g.event_id) ? { ...g, result_score: fixed.get(g.event_id) } : g)).filter(g => /^[0-9]+-[0-9]+$/.test(g.result_score || ''));
   return guessStats(rows, { cal, adjust: C.adjust, eloOf, ownRows, extraRows: ownRows });
 }
 

@@ -38,3 +38,24 @@ console.log('forza delle squadre (Elo): ok');
   assert.ok(p2 && Math.abs(p2.home - pr.home) < 1e-9, 'stesso risultato dopo il salvataggio');
   console.log('modello salvato e ricaricato: ok');
 }
+// 1/12: date come oggetti Date (come le da' il database): l'ordine deve essere quello del tempo, non del giorno della settimana
+{
+  const asDate = rows.map(r => ({ ...r, match_date: new Date(r.match_date + 'T00:00:00') }));
+  const mD = E.buildElo(asDate);
+  for (const t of teams) assert.ok(Math.abs(mD.ratings.get('XX|' + t) - m.ratings.get('XX|' + t)) < 1e-9, 'stessi punteggi con le date come oggetti: ' + t);
+  console.log('Elo con le date del database: ok');
+}
+// 1/12: forza PRIMA della partita (niente risultato gia' dentro): Forte batte Debole 9-0 il 10/9/2026
+{
+  const base = []; let dd = Date.UTC(2026, 6, 2);
+  for (let i = 0; i < 24; i++) base.push({ league: 'YY', match_date: new Date(dd += 86400000).toISOString().slice(0, 10), home: i % 2 ? 'Forte' : 'Debole', away: i % 2 ? 'Debole' : 'Forte', hg: 1, ag: 1 });
+  base.push({ league: 'YY', match_date: '2026-09-10', home: 'Forte', away: 'Debole', hg: 9, ag: 0 });
+  const mm = E.buildElo(base);
+  const before = E.ratingAt(mm, 'YY|Forte', Date.UTC(2026, 8, 10, 18)), after = E.ratingAt(mm, 'YY|Forte', Date.UTC(2026, 8, 11, 18)), now = E.ratingAt(mm, 'YY|Forte');
+  assert.ok(before[0] < after[0], 'il giorno della partita si usa il punteggio di prima: ' + before[0] + ' / ' + after[0]);
+  assert.strictEqual(after[0], Math.round(now[0] * 10) / 10); assert.strictEqual(before[1], 24);
+  const sv = { version: E.ELO_VERSION, ratings: [...mm.ratings], games: [...mm.games], table: [...mm.table], prior: mm.prior, matches: mm.matches, teams: [{ league: 'YY', team: 'Forte' }, { league: 'YY', team: 'Debole' }], hist: [...mm.hist], base: [...mm.base] };
+  const back = E.fromSaved(JSON.parse(JSON.stringify(sv)));
+  assert.deepStrictEqual(E.ratingAt(back.model, 'YY|Forte', Date.UTC(2026, 8, 10, 18)), before, 'uguale dopo il salvataggio');
+  console.log('Elo senza il risultato dentro: ok');
+}
