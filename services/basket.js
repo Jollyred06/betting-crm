@@ -63,16 +63,20 @@ async function ensure(pool) {
   ensured = true;
 }
 
-/** Lettura del basket (al massimo 2 al giorno nei feriali, dalle 17, a 3 ore di distanza). */
+/** Lettura del basket nei feriali, alle 17 e alle 23 (1/12, Christian): alle 17 le partite europee della sera e le prime
+ *  quote NBA, alle 23 il prezzo di Pinnacle poco prima delle partite NBA (valore alla chiusura piu' vero). */
+const SLOTS = [17, 23];
 async function maybeScan(pool, c, { nowMs = Date.now(), http, env = process.env } = {}) {
   if (!env.ODSS_BASKET_KEY) return { basket: 'chiave basket non impostata' };
   const p = romeParts(nowMs), h = Number(p.hour);
   if (['Sat', 'Sun'].includes(p.weekday)) return { basket: 'weekend: niente basket' };
-  if (h < 17) return { basket: 'prima delle 17' };
+  const slot = [...SLOTS].reverse().find(x => h >= x);
+  if (slot === undefined) return { basket: 'prima delle 17' };
   await ensure(pool);
-  const r = (await pool.query(`SELECT COUNT(*)::int AS n, MAX(at) AS last FROM italia_requests WHERE kind = 'basket' AND at >= NOW() - INTERVAL '20 hours'`)).rows[0];
-  if (r.n >= 2) return { basket: 'già 2 letture oggi' };
-  if (r.last && nowMs - T(r.last) < 3 * 3600000) return { basket: 'troppo presto' };
+  // gia' letto in questa fascia? (dall'ora della fascia, ora italiana, cioe' nelle ultime (h - slot) ore e qualche minuto)
+  const sinceMs = nowMs - ((h - slot) * 60 + new Date(nowMs).getUTCMinutes() + 1) * 60000;
+  const r = (await pool.query(`SELECT MAX(at) AS last FROM italia_requests WHERE kind = 'basket'`)).rows[0];
+  if (r.last && T(r.last) >= sinceMs) return { basket: `lettura delle ${slot} già fatta` };
   const I = require('./italia');
   const rec = await I.fetchOdds(pool, { ...c, key: env.ODSS_BASKET_KEY }, { sport: 'basket', market: 'moneyline', bookmakers: ['pinnacle', ...MY].join(','),
     commence_from: new Date(nowMs + 30 * 60000).toISOString(), commence_to: new Date(nowMs + 30 * 3600000).toISOString(), limit: 5000 }, 'basket', http);
@@ -132,4 +136,4 @@ async function getBasket(pool) {
   return { ...summarize(rows), rule: RULE, on: !!process.env.ODSS_BASKET_KEY };
 }
 
-module.exports = { fair2, analyze, fairNow, resultOf, sameTeam, summarize, maybeScan, settle, getBasket, RULE };
+module.exports = { SLOTS, fair2, analyze, fairNow, resultOf, sameTeam, summarize, maybeScan, settle, getBasket, RULE };

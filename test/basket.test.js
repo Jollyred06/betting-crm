@@ -28,5 +28,17 @@ assert.ok(Math.abs(R.all.pnl - (0.95 - 1)) < 1e-9); assert.ok(Math.abs(R.all.clv
   assert.ok(/chiave/.test((await B.maybeScan(pool, {}, { env: {} })).basket));
   assert.ok(/weekend/.test((await B.maybeScan(pool, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: Date.UTC(2026, 11, 5, 19) })).basket));
   assert.ok(/17/.test((await B.maybeScan(pool, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: Date.UTC(2026, 11, 2, 10) })).basket));
+  // fasce delle 17 e delle 23 (mercoledi' 2/12, ora italiana = UTC+1)
+  let last = null; const pool2 = { query: async q => (/MAX\(at\)/.test(q) ? { rows: [{ last }] } : { rows: [] }) };
+  const I = require('../services/italia'); const orig = I.fetchOdds; I.fetchOdds = async () => { last = new Date(clock).toISOString(); return []; };
+  let clock = Date.UTC(2026, 11, 2, 16, 5);   // 17:05
+  assert.ok(/letto/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
+  clock = Date.UTC(2026, 11, 2, 18, 30);       // 19:30: la fascia delle 17 e' gia' fatta
+  assert.ok(/17 già fatta/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
+  clock = Date.UTC(2026, 11, 2, 22, 2);        // 23:02: tocca alla lettura delle 23
+  assert.ok(/letto/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
+  clock = Date.UTC(2026, 11, 2, 22, 40);       // 23:40: gia' fatta
+  assert.ok(/23 già fatta/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
+  I.fetchOdds = orig;
   console.log('basket sulla carta: ok');
 })().catch(e => { console.error(e); process.exit(1); });
