@@ -134,6 +134,12 @@ async function getAidb(pool) {
   for (const r of open) await pool.query('UPDATE ai_db SET result = $2, result_score = $3, settled_at = NOW() WHERE id = $1', [r.id, resultOf(r.selection, r.result_score), r.result_score]);
   await pool.query(`UPDATE ai_db a SET result = s.result, result_score = s.result_score, settled_at = NOW() FROM italia_signals s
     WHERE a.result IS NULL AND s.id = a.signal_id AND s.result IN ('won','lost','void')`).catch(() => null);
+  // 1/12 (Christian: Odense-Nordsjaelland corretto da 0-1 a 2-1 nei segnali, ma qui restava 0-1): se un risultato viene CORRETTO
+  // nei segnali, la banca dati IA (e quindi Osservatorio e In osservazione) si allinea. Vale l'ultimo risultato scritto per quella partita.
+  await pool.query(`UPDATE ai_db a SET result = s.result, result_score = s.result_score, settled_at = NOW()
+    FROM (SELECT DISTINCT ON (event_id, selection) event_id, selection, result, result_score FROM italia_signals
+          WHERE result IN ('won','lost','void') AND result_score IS NOT NULL ORDER BY event_id, selection, updated_at DESC NULLS LAST, settled_at DESC NULLS LAST, id DESC) s
+    WHERE s.event_id = a.event_id AND s.selection = a.selection AND a.result IS NOT NULL AND s.result_score IS DISTINCT FROM a.result_score`).catch(e => console.warn('aidb correzioni:', e.message));
   // 29/11: "siti sopra Pinnacle" per le schede che non l'hanno ancora (dalla prima lettura del segnale con le quote), una volta sola
   try {
     const miss = (await pool.query(`SELECT a.id, a.selection, s.quotes, s.pin_h, s.pin_d, s.pin_a FROM ai_db a JOIN LATERAL (SELECT quotes, pin_h, pin_d, pin_a FROM italia_signals s
