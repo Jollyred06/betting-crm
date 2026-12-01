@@ -210,6 +210,11 @@
   .tiles3 .tile b { font-size:20px; } .tiles3 .tile span, .tiles3 .tile small { font-size:12.5px; }
   .pact .playform:empty { display:none; } .why > .whymini { margin-top:0; }
   .whymini { margin-top:0; font-size:14.5px; line-height:1.5; } .whymini > div { padding:2px 0; }
+  .vbadge { display:inline-block; margin-top:8px; padding:5px 11px; border-radius:9px; font-size:15px; font-weight:800; letter-spacing:.2px; border:1.5px solid currentColor; }
+  .vbadge.no { color:var(--bad, #e5675b); background:rgba(229,103,91,.14); } .vbadge.sv { color:#8fb3ff; background:rgba(143,179,255,.14); }
+  .vbadge.b { color:var(--warn); background:rgba(224,180,90,.14); } .vbadge.sc { color:#e0b45a; background:rgba(224,180,90,.14); }
+  .vwhy { margin-top:5px; font-size:15.5px; font-weight:600; color:var(--ink); line-height:1.35; }
+  .sigrow.no { border-left:4px solid var(--bad, #e5675b); } .sigrow.sv { border-left:4px solid #8fb3ff; } .sigrow.b, .sigrow.sc { border-left:4px solid #e0b45a; }
   .orow.off { opacity:.75; } .why { margin-top:8px; } .why > summary { cursor:pointer; color:var(--muted); font-size:14px; list-style:none; } .why > summary::before { content:'▸ '; } .why[open] > summary::before { content:'▾ '; }
   .ot { width:50px; flex:none; text-align:center; } .ot b { display:block; font:800 22px/1 var(--display); color:var(--ink); } .ot span { font-size:12px; color:var(--muted); }
   .om { flex:1; min-width:0; } .oteams { font-weight:700; line-height:1.25; } .opick { margin-top:4px; font-size:15px; } .omin { font-size:13px; color:var(--muted); margin-top:3px; }
@@ -1352,11 +1357,16 @@
   function sigMini(r) {
     const v = r.verdict || {}, t = Date.parse(r.commence_time), hm = x => new Date(x).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
     const kind = v.play === 'scalata' ? ['sc', '🪜 SCALATA', v.text + (r.scalPlayed && window.__SCAL && window.__SCAL.stake ? ` · ${num(window.__SCAL.stake, 0)} €` : '')] : v.play === 'svago' && !r.svagoWarn ? ['sv', '🎈 SVAGO', '1 € se vuoi'] : v.play === 'wait' ? ['b', '🟡 ASPETTA', String(v.text || '').replace(/^Non ancora: /, '')] : ['no', '⛔ NON GIOCARE', r.svagoWarn || (/^Freno/.test(v.text || '') ? v.text : String(v.text || '').split(':')[0]) || (r.play ? '' : 'non è sui tuoi siti')];
-    const tb = topBooks(r), books = tb.length ? tb.map(x => `<b>${esc(x.b)} ${num(x.v, 2)}</b>${x.ok ? '' : ' <span class="muted">(sotto il minimo)</span>'}`).join(' · ') : '<span class="muted">non è sui tuoi siti</span>';
-    const why = `<details class="why"><summary>perché</summary>${probLine(r)}${drawLine(r)}${guessLine(r)}<div class="ochips">${isoChip(r)}</div><small class="muted" style="display:block">${esc(r.league || '')} · vantaggio ${pct(r.edge_pct)}${r.alt && Object.keys(r.alt).length > 2 ? ' · tutti i tuoi siti: ' + Object.entries(r.alt).map(([b, x]) => `${esc(b)} ${num(x, 2)}`).join(' · ') : ''}</small>${liveLink(r.home, r.away)}${kind[0] !== 'no' && kind[0] !== 'sc' ? `<div style="margin-top:6px"><small class="muted">Se la giochi lo stesso, segnala qui:</small>${playActions(r)}</div>` : ''}</details>`;
-    return `<article class="orow${kind[0] === 'no' ? ' off' : ''}"><div class="ot"><b>${hm(t)}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
-      <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div><div class="vline ${kind[0]}">${kind[1]}${kind[2] ? ` <span>· ${esc(kind[2])}</span>` : ''}</div>
-      <div class="ostake"><b>${esc(pickLong(r))}</b><br>${books}${r.min_odd ? ` · minimo <b>${num(r.min_odd, 2)}</b>` : ''}</div>${why}</div>
+    // 1/12 (Christian: "più intuitiva e ben visibile"): verdetto in un riquadro colorato, il motivo in chiaro, una riga con dove;
+    // tutto il resto nel "perché" a righe corte come in Oggi. Nessuna scheda sbiadita.
+    const reason = kind[2] === 'Pareggio' ? 'è un pareggio: si segue solo sulla carta' : kind[2];
+    const tb = topBooks(r), best = tb[0], minO = Number(r.min_odd) || 0;
+    const where = best ? ` su <b>${esc(best.b)} ${num(best.v, 2)}</b>${best.ok ? (kind[0] !== 'no' && minO ? ` <span class="muted">· gioca da ${num(minO, 2)} in su</span>` : '') : ` <span class="muted">(troppo bassa: serve almeno ${num(minO, 2)})</span>`}` : ' <span class="muted">· non è sui tuoi siti</span>';
+    const others = Object.entries(r.alt || {}).filter(([b]) => !best || b !== best.b).map(([b, x]) => `${esc(b)} ${num(x, 2)}${minO && Number(x) < minO ? ' <span class="muted">(troppo bassa)</span>' : ''}`);
+    const why = `<details class="why"><summary>perché</summary>${whyMini(r, '')}<div class="whymini">${others.length ? `<div>🏪 Gli altri tuoi siti: ${others.join(' · ')}</div>` : ''}<div class="muted">${esc(r.league || '')}</div></div>${liveLink(r.home, r.away)}${kind[0] !== 'no' && kind[0] !== 'sc' ? `<div style="margin-top:6px"><small class="muted">Se la giochi lo stesso, segnala qui:</small>${playActions(r)}</div>` : ''}</details>`;
+    return `<article class="orow sigrow ${kind[0]}"><div class="ot"><b>${hm(t)}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
+      <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div><div class="vbadge ${kind[0]}">${kind[1]}</div>${reason ? `<div class="vwhy">${esc(reason)}</div>` : ''}
+      <div class="ostake"><b>${esc(pickLong(r))}</b>${where}</div>${why}</div>
       <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></article>`;
   }
   function oggiNoGo(r) {
