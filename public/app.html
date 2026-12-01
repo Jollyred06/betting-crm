@@ -214,7 +214,9 @@
   .vbadge.no { color:var(--bad, #e5675b); background:rgba(229,103,91,.14); } .vbadge.sv { color:#8fb3ff; background:rgba(143,179,255,.14); }
   .vbadge.b { color:var(--warn); background:rgba(224,180,90,.14); } .vbadge.sc { color:#e0b45a; background:rgba(224,180,90,.14); }
   .vwhy { margin-top:5px; font-size:15.5px; font-weight:600; color:var(--ink); line-height:1.35; }
-  .sigrow.no { border-left:4px solid var(--bad, #e5675b); } .sigrow.sv { border-left:4px solid #8fb3ff; } .sigrow.b, .sigrow.sc { border-left:4px solid #e0b45a; }
+  .pmore.nogo { margin:6px 0 10px; } .pmore.nogo > summary { font-size:15px; font-weight:700; opacity:1; color:var(--ink); padding:12px 14px; border:1px dashed var(--line); border-radius:14px; } .pmore.nogo > summary::before { content:'▸ '; } .pmore.nogo[open] > summary::before { content:'▾ '; } .pmore.nogo[open] > summary { margin-bottom:10px; }
+  .vbadge.sm { font-size:13px; padding:2px 8px; margin:0 4px 0 0; border-width:1px; } .vno { margin-top:7px; font-size:15px; line-height:1.5; color:var(--ink); }
+  .sigrow.sv { border-left:4px solid #8fb3ff; } .sigrow.b, .sigrow.sc { border-left:4px solid #e0b45a; }
   .orow.off { opacity:.75; } .why { margin-top:8px; } .why > summary { cursor:pointer; color:var(--muted); font-size:14px; list-style:none; } .why > summary::before { content:'▸ '; } .why[open] > summary::before { content:'▾ '; }
   .ot { width:50px; flex:none; text-align:center; } .ot b { display:block; font:800 22px/1 var(--display); color:var(--ink); } .ot span { font-size:12px; color:var(--muted); }
   .om { flex:1; min-width:0; } .oteams { font-weight:700; line-height:1.25; } .opick { margin-top:4px; font-size:15px; } .omin { font-size:13px; color:var(--muted); margin-top:3px; }
@@ -1361,11 +1363,11 @@
     // tutto il resto nel "perché" a righe corte come in Oggi. Nessuna scheda sbiadita.
     const reason = kind[2] === 'Pareggio' ? 'è un pareggio: si segue solo sulla carta' : kind[2];
     const tb = topBooks(r), best = tb[0], minO = Number(r.min_odd) || 0;
-    const where = best ? ` su <b>${esc(best.b)} ${num(best.v, 2)}</b>${best.ok ? (kind[0] !== 'no' && minO ? ` <span class="muted">· gioca da ${num(minO, 2)} in su</span>` : '') : ` <span class="muted">(troppo bassa: serve almeno ${num(minO, 2)})</span>`}` : ' <span class="muted">· non è sui tuoi siti</span>';
+    const bigOdd = Number(r.play ? r.play.odd : r.odd), where = best ? ` su <b>${esc(best.b)}${Math.abs(best.v - bigOdd) > 0.001 ? ' ' + num(best.v, 2) : ''}</b>${best.ok ? (kind[0] !== 'no' && minO ? ` <span class="muted">· gioca da ${num(minO, 2)} in su</span>` : '') : ` <span class="muted">(troppo bassa: serve almeno ${num(minO, 2)})</span>`}` : ' <span class="muted">· non è sui tuoi siti</span>';
     const others = Object.entries(r.alt || {}).filter(([b]) => !best || b !== best.b).map(([b, x]) => `${esc(b)} ${num(x, 2)}${minO && Number(x) < minO ? ' <span class="muted">(troppo bassa)</span>' : ''}`);
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, '')}<div class="whymini">${others.length ? `<div>🏪 Gli altri tuoi siti: ${others.join(' · ')}</div>` : ''}<div class="muted">${esc(r.league || '')}</div></div>${liveLink(r.home, r.away)}${kind[0] !== 'no' && kind[0] !== 'sc' ? `<div style="margin-top:6px"><small class="muted">Se la giochi lo stesso, segnala qui:</small>${playActions(r)}</div>` : ''}</details>`;
     return `<article class="orow sigrow ${kind[0]}"><div class="ot"><b>${hm(t)}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
-      <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div><div class="vbadge ${kind[0]}">${kind[1]}</div>${reason ? `<div class="vwhy">${esc(reason)}</div>` : ''}
+      <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${kind[0] === 'no' ? `<div class="vno"><span class="vbadge no sm">⛔ Non giocare</span>${reason ? ` ${esc(reason)}` : ''}</div>` : `<div class="vbadge ${kind[0]}">${kind[1]}</div>${reason ? `<div class="vwhy">${esc(reason)}</div>` : ''}`}
       <div class="ostake"><b>${esc(pickLong(r))}</b>${where}</div>${why}</div>
       <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></article>`;
   }
@@ -1905,7 +1907,10 @@
       return top + (mineList.length ? `<h4 class="sechead">🎯 Le tue giocate</h4>` + mineList.map(r => ticket(r, chip)).join('') : '')
         + (rest ? `<button class="sixbtn" onclick="showOthers=true;loadSignals()">Mostra anche gli altri ${rest} segnali · solo da guardare</button>` : '');
     }
-    return top + head + note + list.map(r => ticket(r, chip)).join('') + (it ? `<button class="sixbtn" onclick="showOthers=false;loadSignals()">Nascondi gli altri segnali</button>` : '') + tail;
+    // 1/12 (Christian): le ⛔ in un riquadro chiuso, cosi' in cima restano quelle che puoi giocare
+    const cards = list.map(r => ticket(r, chip)), noGo = it ? cards.filter(h => h.includes('orow sigrow no')) : [];
+    const shown = cards.filter(h => !noGo.includes(h)).join('') + (noGo.length ? `<details class="pmore nogo"><summary>⛔ Da non giocare (${noGo.length})</summary>${noGo.join('')}</details>` : '');
+    return top + head + note + shown + (it ? `<button class="sixbtn" onclick="showOthers=false;loadSignals()">Nascondi gli altri segnali</button>` : '') + tail;
   }
   // i siti dove hai il conto (MY_BOOKS su Render) per primi, poi gli altri piu' comuni
   let myBookNames = ['888sport', 'Eurobet', 'Goldbet', 'Snai'];   // 24/11 (poi arriva quella vera da MY_BOOKS)
