@@ -1324,7 +1324,16 @@
     const minO = Number(r.min_odd) || 0;
     return Object.entries(r.alt || {}).map(([b, v]) => ({ b, v: Number(v) })).sort((a, c) => (r.play && a.b === r.play.book ? -1 : r.play && c.b === r.play.book ? 1 : c.v - a.v)).slice(0, 2).map(x => ({ ...x, ok: !minO || x.v >= minO }));
   }
-  const secondBook = r => { const t = topBooks(r)[1]; return t && t.ok ? `<br><span class="muted">oppure ${esc(t.b)} ${num(t.v, 2)}</span>` : ''; };
+  // 1/12 (Christian): sul secondo sito anche la puntata gia' arrotondata per quel sito (888 euro interi, gli altri 5 centesimi)
+  function stakeFor(r, bk, odd) {
+    const mn = BOOK_MIN[String(bk || '').toLowerCase()] || 1, draw = r.selection === 'draw' || r.pick === 'X';
+    if (!KELLY || r.planB || r.svago || (r.best && Number(r.edge_pct) > 12) || (r.best && (!isFav(r) || draw))) return mn;
+    const pNow = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : r.fair_prob, k = stakeOf(odd, pNow);
+    if (!(k > 0)) return null;
+    return Math.max(mn, /888/.test(bk) ? Math.round(k) : Math.round(k * 20) / 20);
+  }
+  const secondBook = r => { const t = topBooks(r)[1]; if (!(t && t.ok)) return ''; const st = stakeFor(r, t.b, t.v);
+    return `<br><span class="muted">oppure ${esc(t.b)} ${num(t.v, 2)}${st ? ` · <b>${num(st, st % 1 ? 2 : 0)} €</b>` : ''}</span>`; };
   // 29/11: scheda minimal per la pagina Segnali (partite non ancora iniziate dei tuoi siti che NON sono da giocare adesso)
   function sigMini(r) {
     const v = r.verdict || {}, t = Date.parse(r.commence_time), hm = x => new Date(x).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
@@ -1888,13 +1897,32 @@
     const ok = Object.entries(r.alt || {}).filter(([b, v]) => playBooks().includes(b) && (!r.min_odd || v >= r.min_odd)).sort((a, b) => b[1] - a[1])[0];
     const PLAY_BOOKS = playBooks(), book = ok ? ok[0] : (PLAY_BOOKS.includes(r.book) ? r.book : PLAY_BOOKS[0]), odd = ok ? ok[1] : r.odd;
     box.innerHTML = `<div class="pf"><label>Sito<select class="f-book">${PLAY_BOOKS.map(b => `<option${b === book ? ' selected' : ''}>${b}</option>`).join('')}</select></label>
-      <label>Quota presa<input class="f-odd" type="number" inputmode="decimal" step="0.01" value="${odd}"></label>
+      ${offRule(r) ? `<div class="warnbox" style="font-size:14px;margin:4px 0">${offRule(r)}</div>` : ''}
+      <label>Quota presa<input class="f-odd" type="number" inputmode="decimal" step="0.01" value="${odd}" oninput="edgeHint(${id}, this)"></label><div class="f-edge" style="font-size:14px;margin:2px 0 6px">${edgeText(r, odd)}</div>
       <label>Puntata (€)<input class="f-stake" type="number" inputmode="decimal" step="0.1" value="1"></label>
       <div class="pfb"><button class="primary" onclick="savePlay(${id}, this)">Salva</button><button class="linkbtn" onclick="this.closest('.playform').innerHTML=''">Annulla</button></div><div class="muted f-msg"></div></div>`;
   }
+  // 1/12 (Christian): nel momento della giocata, gli aiuti che contano (analisi del backup: 3 pareggi giocati, tutti persi;
+  // 7 giocate su 38 a una quota piu' bassa del segnale, in media -3,2%)
+  function offRule(r) {
+    if (!r) return '';
+    if (r.selection === 'draw' || r.pick === 'X') return '⚠️ <b>Fuori dalle regole: è un pareggio.</b> Nei dati del CRM i pareggi con vantaggio fanno −23% su 42 partite.';
+    if (r.verdict && r.verdict.play === 'no') return `⚠️ <b>Fuori dalle regole:</b> ${esc(String(r.verdict.text || '').replace(/^[^\wÀ-ÿ]+/, ''))}`;
+    return '';
+  }
+  function edgeText(r, odd) {
+    const p = r && (Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : Number(r.fair_prob)); odd = Number(odd);
+    if (!(p > 0) || !(odd > 1)) return '';
+    const e = (odd * p - 1) * 100, alt = Object.entries(r.alt || {}).filter(([b]) => playBooks().includes(b)).sort((a, b) => b[1] - a[1])[0];
+    if (r.min_odd && odd < Number(r.min_odd) - 1e-9) return `❌ <b>Sotto la quota minima</b> (${num(r.min_odd, 2)}): a ${num(odd, 2)} il vantaggio è ${e > 0 ? '+' : ''}${num(e, 1)}%. Meglio non giocarla.`;
+    if (alt && alt[1] > odd + 0.005 && e < Number(r.edge_pct) - 1) return `⚠️ A ${num(odd, 2)} il vantaggio scende a <b>${e > 0 ? '+' : ''}${num(e, 1)}%</b>: su ${esc(alt[0])} c'era ${num(alt[1], 2)}.`;
+    return `${e > 0 ? '✅' : '⚠️'} A ${num(odd, 2)} il vantaggio è <b>${e > 0 ? '+' : ''}${num(e, 1)}%</b>.`;
+  }
+  function edgeHint(id, inp) { const r = sigById[id], box = inp.closest('.pf').querySelector('.f-edge'); if (box) box.innerHTML = edgeText(r, parseFloat(String(inp.value).replace(',', '.'))); }
   async function savePlay(id, btn) {
     const box = btn ? btn.closest('.playform') : $('pf-' + id), q = c => box.querySelector(c);
     const r = sigById[id], odd = parseFloat(String(q('.f-odd').value).replace(',', '.')), stake = parseFloat(String(q('.f-stake').value).replace(',', '.')), book = q('.f-book').value;
+    if (r && offRule(r) && !confirm('Questa partita è fuori dalle regole (' + (r.selection === 'draw' ? 'pareggio' : 'non da giocare') + '). Vuoi segnarla lo stesso?')) return;
     if (r && r.min_odd && odd < r.min_odd && !confirm(`La quota ${num(odd, 2)} è sotto la minima ${num(r.min_odd, 2)}: il segnale non avrebbe valore. Salvo lo stesso?`)) return;
     if (!(await ensureKey())) return;
     // subito sulla scheda (senza aspettare il server); se il salvataggio non riesce si torna indietro e si avvisa
