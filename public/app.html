@@ -955,6 +955,7 @@
       // 29/11 (Christian): Analisi risponde a "il metodo funziona?". In alto 3 numeri e le regole di adesso; il resto chiuso sotto.
       $('italia').innerHTML = `<div id="anNow"><div class="sk box"></div></div>` + rulesNowCard()
         + `<details class="fold" ontoggle="if (this.open) loadOss()"><summary><span>🔭 Osservatorio</span><small>il diario delle partite: sfortuna o scelta da evitare?</small></summary><div id="anOss"><p class="muted">Carico…</p></div></details>`
+        + `<details class="fold" ontoggle="if (this.open) loadBasket()"><summary><span>🏀 Basket sulla carta</span><small>vincente sui tuoi siti contro Pinnacle, dal 2/12</small></summary><div id="anBasket"><p class="muted">Carico…</p></div></details>`
         + `<details class="fold" ontoggle="if (this.open) loadWatch()"><summary><span>🔬 In osservazione</span><small>le idee che si misurano verso le 100 partite</small></summary><div id="anWatch"><p class="muted">Carico…</p></div></details>`
         + `<details class="fold quiet" ontoggle="lazyFill(this, 'mis')"><summary><span>🔧 Misure del sistema</span><small>IA contro Pinnacle, siti, cervello, storico</small></summary><div class="lazy"></div></details>`
         + `<details class="fold quiet" ontoggle="lazyFill(this, 'arc')"><summary><span>🗄️ Archivio</span><small>la vecchia pagella, giocate simulate, strategie scartate</small></summary><div class="lazy"></div></details>`;
@@ -1014,6 +1015,19 @@
         ${skip.length ? `<details class="pmore"><summary>⭐ e 🅱️ non giocate: ✅ ${k.meritata || 0} · 🍀 ${k.fortuna || 0} · 🎲 ${k.sfortuna || 0} · ⚠️ ${k.evitare || 0} <span class="muted">vedi</span></summary>${skip.slice(0, 15).map(row).join('')}</details>` : ''}
       </div>`;
     } catch (e) { box.innerHTML = `<p class="muted">Osservatorio non disponibile: ${esc(e.message)}</p>`; }
+  }
+
+  // 1/12 (Christian): basket sulla carta. Stesso metodo delle ⭐, 2 esiti; letture la sera dei feriali, risultati da The Odds API
+  async function loadBasket() {
+    const box = $('anBasket'); if (!box) return;
+    try {
+      const B = await getJson('/api/tracker/basket'), line = (lab, g) => `<div class="prow"><span class="sdot ${g.settled >= 100 ? (g.clvPct > 0 ? 'ok' : 'warn') : 'info'}"></span><div><b>${lab}</b> <span class="muted tnum">${g.n} partite · chiuse ${g.settled}/100 · vinte ${g.won} su ${num(g.expected, 1)} attese · ${g.settled ? signedMoney(g.pnl) + ' a 1 €' : 'saldo –'}${g.clvPct != null ? ` · valore ${g.clvPct > 0 ? '+' : ''}${num(g.clvPct, 1)}% su ${g.measured}` : ''}</span></div></div>`;
+      const res = r => r.result === 'won' ? '✅' : r.result === 'lost' ? '❌' : r.result === 'nd' ? '❔' : '⏳';
+      box.innerHTML = `<div class="card3"><p class="muted" style="margin:0 0 6px;font-size:13px">Vincente (niente pareggio) sui tuoi 4 siti contro il prezzo giusto di Pinnacle. Si salva ogni esito con vantaggio dal 3%; ⭐ basket = favorita, vantaggio dal 5%, quota 1,60–3. Letture: 2 la sera nei feriali. Solo sulla carta: si decide a 100 partite.${B.on ? '' : ' <b>Chiave basket non impostata su Render.</b>'}</p>
+        ${line('⭐ Basket', B.star)}${line('Tutte (dal 3%)', B.all)}
+        ${(B.recent || []).length ? `<details class="pmore"><summary>ultime partite <span class="muted">vedi</span></summary>${B.recent.map(r => `<div class="prow2"><span class="pi">${res(r)}</span><div class="pm"><b>${esc(r.home)} – ${esc(r.away)}</b><small class="muted tnum">${r.star ? '⭐ ' : ''}${esc(r.league)} · ${r.side === 'home' ? '1' : '2'} su ${esc(r.book)} ${num(r.odd, 2)} · vantaggio ${num(r.edge, 1)}%${r.score ? ' · ' + esc(r.score) : ''}</small></div></div>`).join('')}</details>` : '<p class="muted">Ancora nessuna partita: la prima lettura è nei feriali dopo le 17.</p>'}
+      </div>`;
+    } catch (e) { box.innerHTML = `<p class="muted">Basket non disponibile: ${esc(e.message)}</p>`; }
   }
 
   async function loadWatch() {

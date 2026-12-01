@@ -602,6 +602,9 @@ async function tick(pool, { env = process.env, nowMs = Date.now(), http, notify,
   try { await ensureTables(pool); } catch (e) { return { attiva: true, errore: e.message }; }
   try { Object.assign(out, await captureClosing(pool, c, { nowMs, http })); } catch (e) { out.erroreChiusura = e.message; }
   try { Object.assign(out, await scan(pool, c, { nowMs, http, notify })); } catch (e) { out.erroreScansione = e.message; }
+  // 🏀 1/12: basket sulla carta (chiave ODSS_BASKET_KEY, al massimo 2 letture nei feriali dalle 17) e risultati una volta al giorno
+  try { Object.assign(out, await require('./basket').maybeScan(pool, c, { nowMs, http, env })); } catch (e) { out.erroreBasket = e.message; }
+  try { Object.assign(out, await require('./basket').settle(pool, { nowMs, env })); } catch (e) { out.erroreBasketRisultati = e.message; }
   try { Object.assign(out, await require('./autoplay').runAutoplay(pool, { env, nowMs })); } catch (e) { out.erroreSimulate = e.message; }
   // 22/11 sera: Doppia chance sulla carta spenta (0 segnali in un mese: 1 richiesta al giorno sprecata)
   try { await require('./bivio').settle(pool); } catch (e) { /* facoltativo */ }

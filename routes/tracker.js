@@ -191,6 +191,10 @@ router.get('/sonda-basket', async (req, res) => {
 router.get('/sonda-basket2', async (req, res) => {
   try { res.json(await require('../services/sonda').probeBasket2(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+// 🏀 basket sulla carta (1/12)
+router.get('/basket', async (req, res) => {
+  try { res.json(await require('../services/basket').getBasket(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 router.get('/avvisi-prova', async (req, res) => {
   try { res.json(await require('../services/alerts').test()); } catch (err) { res.status(500).json({ error: err.message }); }
 });
