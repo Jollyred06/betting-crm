@@ -46,7 +46,7 @@ function refreshInBackground(key) {
 }
 function middleware(ttlMs = 5 * 60000) {
   return (req, res, next) => {
-    if (req.method !== 'GET' || /backup|db-traffic|avvisi-prova/.test(req.path)) return next();
+    if (req.method !== 'GET' || /backup|db-traffic|avvisi-prova|sonda-basket/.test(req.path)) return next();
     const key = req.originalUrl, hit = store.get(key), refresh = req.headers['x-refresh'] === '1';
     if (!refresh && hit && Date.now() - hit.at < ttlMs) { hits++; return send(req, res, hit); }
     if (!refresh && hit && Date.now() - hit.at < STALE_MS) { hits++; staleServed++; refreshInBackground(key); return send(req, res, hit, true); }
