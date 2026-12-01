@@ -63,9 +63,9 @@ async function ensure(pool) {
   ensured = true;
 }
 
-/** Lettura del basket nei feriali, alle 17 e alle 23 (1/12, Christian): alle 17 le partite europee della sera e le prime
- *  quote NBA, alle 23 il prezzo di Pinnacle poco prima delle partite NBA (valore alla chiusura piu' vero). */
-const SLOTS = [17, 23];
+/** Lettura del basket nei feriali, alle 17 e alle 22 (1/12, Christian): alle 17 le partite europee della sera e le prime
+ *  quote NBA, alle 22 il prezzo di Pinnacle a 3-4 ore dalle partite NBA (e orario comodo per giocare) (valore alla chiusura piu' vero). */
+const SLOTS = [17, 22];
 async function maybeScan(pool, c, { nowMs = Date.now(), http, env = process.env } = {}) {
   if (!env.ODSS_BASKET_KEY) return { basket: 'chiave basket non impostata' };
   const p = romeParts(nowMs), h = Number(p.hour);

@@ -35,10 +35,10 @@ assert.ok(Math.abs(R.all.pnl - (0.95 - 1)) < 1e-9); assert.ok(Math.abs(R.all.clv
   assert.ok(/letto/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
   clock = Date.UTC(2026, 11, 2, 18, 30);       // 19:30: la fascia delle 17 e' gia' fatta
   assert.ok(/17 già fatta/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
-  clock = Date.UTC(2026, 11, 2, 22, 2);        // 23:02: tocca alla lettura delle 23
+  clock = Date.UTC(2026, 11, 2, 21, 2);        // 22:02: tocca alla lettura delle 22
   assert.ok(/letto/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
-  clock = Date.UTC(2026, 11, 2, 22, 40);       // 23:40: gia' fatta
-  assert.ok(/23 già fatta/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
+  clock = Date.UTC(2026, 11, 2, 21, 40);       // 22:40: gia' fatta
+  assert.ok(/22 già fatta/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
   I.fetchOdds = orig;
   console.log('basket sulla carta: ok');
 })().catch(e => { console.error(e); process.exit(1); });
