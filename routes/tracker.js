@@ -188,6 +188,9 @@ router.get('/db-traffic', (req, res) => { res.setHeader('Cache-Control', 'no-sto
 router.get('/sonda-basket', async (req, res) => {
   try { res.json(await require('../services/sonda').probeBasket(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+router.get('/sonda-basket2', async (req, res) => {
+  try { res.json(await require('../services/sonda').probeBasket2(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 router.get('/avvisi-prova', async (req, res) => {
   try { res.json(await require('../services/alerts').test()); } catch (err) { res.status(500).json({ error: err.message }); }
 });

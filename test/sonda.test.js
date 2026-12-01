@@ -17,5 +17,10 @@ assert.strictEqual(r.leagues[0][0], 'NBA'); assert.ok(r.bookmakers.some(([b]) =>
   assert.ok(a.calls <= S.MAX_CALLS && calls <= S.MAX_CALLS, 'massimo 3 letture: ' + calls);
   const b = await S.probeBasket(pool, { http, env: { ODSS_API_KEY: 'x' } });
   assert.strictEqual(calls, a.calls, 'la seconda volta non legge'); assert.ok(/chiusa/.test(b.note));
+  // seconda sonda: una sola lettura, con il mercato moneyline
+  let params = null; const http2 = { get: async (u, o) => { calls++; params = o.params; return { data: { odds: rec }, headers: {} }; } };
+  const before = calls; const x = await S.probeBasket2(pool, { http: http2, env: { ODSS_API_KEY: 'x' } });
+  assert.strictEqual(params.market, 'moneyline'); assert.strictEqual(x.result.events, 2);
+  await S.probeBasket2(pool, { http: http2, env: { ODSS_API_KEY: 'x' } }); assert.strictEqual(calls - before, 1, 'una sola lettura');
   console.log('sonda basket: ok');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -56,4 +56,20 @@ async function probeBasket(pool, { http = axios, env = process.env } = {}) {
   return st;
 }
 
-module.exports = { summarize, probeBasket, MAX_CALLS };
+/** 1/12, seconda sonda: dalla mappa gratuita di odss (/coverage/matrix) il mercato del basket e' "moneyline" (vincente,
+ *  senza pareggio) e lo quotano Pinnacle, 888sport, Eurobet, Goldbet e Snai. UNA sola lettura mirata, poi resta salvata. */
+async function probeBasket2(pool, { http = axios, env = process.env } = {}) {
+  const I = require('./italia'), C = require('./calib'); await C.ensureCalib(pool);
+  const st = (await C.loadState(pool, 'sonda_basket2').catch(() => null)) || { calls: 0 };
+  if (st.calls >= 1) return { ...st, note: 'risultato salvato (nessuna lettura nuova)' };
+  const c = I.cfg(env); if (!c.key) return { error: 'ODSS_API_KEY mancante su Render' };
+  st.calls = 1; await C.saveState(pool, 'sonda_basket2', st);
+  try {
+    const rec = await I.fetchOdds(pool, c, { sport: 'basket', market: 'moneyline', bookmakers: 'pinnacle,888sport_it,eurobet,goldbet,snai', limit: 2000 }, 'sonda-basket', http);
+    st.result = { sport: 'basket', market: 'moneyline', ...summarize(rec), at: new Date().toISOString() };
+  } catch (e) { st.error = (e.response && e.response.status) + ' ' + ((e.response && e.response.data && (e.response.data.error || e.response.data.message)) || e.message); }
+  await C.saveState(pool, 'sonda_basket2', st);
+  return st;
+}
+
+module.exports = { summarize, probeBasket, probeBasket2, MAX_CALLS };
