@@ -40,5 +40,14 @@ assert.ok(Math.abs(R.all.pnl - (0.95 - 1)) < 1e-9); assert.ok(Math.abs(R.all.clv
   clock = Date.UTC(2026, 11, 2, 21, 40);       // 22:40: gia' fatta
   assert.ok(/22 già fatta/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
   I.fetchOdds = orig;
+  // il college arriva anche come "NCAA" (non solo "NCAAB"): deve chiudersi con i punteggi NCAAB
+  const urls = [], upd = [];
+  const open = [{ id: 7, league: 'NCAA', home: 'Tennessee', away: 'Florida State', side: 'away', commence_time: '2026-12-02T00:00:00Z' }];
+  const pool3 = { query: async (q, p) => { if (/^\s*SELECT \* FROM basket_signals WHERE result IS NULL/.test(q)) return { rows: open }; if (/SET result = \$2/.test(q)) upd.push(p); return { rows: [] }; } };
+  const http = { get: async u => { urls.push(u); return { data: [{ completed: true, commence_time: '2026-12-02T00:05:00Z', home_team: 'Tennessee Volunteers', away_team: 'Florida St Seminoles', scores: [{ name: 'Tennessee Volunteers', score: '70' }, { name: 'Florida St Seminoles', score: '75' }] }] }; } };
+  const st = await B.settle(pool3, { env: { ODDS_API_KEY: 'x' }, http, nowMs: Date.UTC(2026, 11, 2, 12) });
+  assert.ok(urls.length === 1 && /basketball_ncaab\/scores/.test(urls[0]), 'NCAA letta come NCAAB: ' + urls);
+  assert.deepStrictEqual(upd, [[7, 'won', '70-75']], 'Florida State vince fuori casa');
+  assert.ok(/1 chiuse/.test(st.basketRisultati));
   console.log('basket sulla carta: ok');
 })().catch(e => { console.error(e); process.exit(1); });

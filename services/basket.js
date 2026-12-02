@@ -14,7 +14,7 @@ const T = x => new Date(x).getTime();
 const MY = ['888sport_it', 'eurobet', 'goldbet', 'snai'];
 const NAMES = { '888sport_it': '888sport', eurobet: 'Eurobet', goldbet: 'Goldbet', snai: 'Snai' };
 const RULE = { store: 3, star: 5, minOdd: 1.6, maxOdd: 3, maxEdge: 25 };
-const SCORE_KEYS = { NBA: 'basketball_nba', Euroleague: 'basketball_euroleague', NCAAB: 'basketball_ncaab' };
+const SCORE_KEYS = { NBA: 'basketball_nba', Euroleague: 'basketball_euroleague', NCAAB: 'basketball_ncaab', NCAA: 'basketball_ncaab' };   // il fornitore scrive il college sia "NCAAB" sia "NCAA" (2/12)
 const ROME = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: 'numeric', hourCycle: 'h23', weekday: 'short' });
 const romeParts = ms => Object.fromEntries(ROME.formatToParts(new Date(ms)).map(p => [p.type, p.value]));
 
