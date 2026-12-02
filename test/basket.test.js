@@ -11,6 +11,20 @@ const s = B.analyze(rec);
 assert.strictEqual(s.length, 1, 'solo la casa di Boston: ' + JSON.stringify(s));
 assert.strictEqual(s[0].book, 'snai'); assert.strictEqual(s[0].odd, 1.95); assert.ok(s[0].fav && s[0].star, 'favorita, vantaggio dal 5%, quota 1,60-3');
 assert.ok(!s.some(x => x.book === 'netwin'), 'solo i suoi 4 siti');
+// 2/12: le quote di tempi/quarti e del live (stesso event_id) non si mescolano con la partita intera
+{
+  const pinFT = { key: 'pinnacle', outcomes: { HOME: 1.80, AWAY: 2.10 } }, snai = { key: 'snai', outcomes: { HOME: 1.95, AWAY: 1.95 } };
+  const mix = [
+    { event_id: 'm1', league: 'NCAA', home_team: 'A', away_team: 'B', commence_time: '2026-12-03T01:00:00Z', market: 'moneyline', period: 'first_half', bookmakers: [{ key: 'pinnacle', outcomes: { HOME: 1.3, AWAY: 3.6 } }, { key: 'goldbet', outcomes: { HOME: 1.2, AWAY: 4.5 } }] },
+    { event_id: 'm1', league: 'NCAA', home_team: 'A', away_team: 'B', commence_time: '2026-12-03T01:00:00Z', market: 'moneyline', period: 'full_time', scope: 'match', state: 'prematch', bookmakers: [pinFT, snai] },
+    { event_id: 'm1', league: 'NCAA', home_team: 'A', away_team: 'B', commence_time: '2026-12-03T01:00:00Z', market: 'moneyline', state: 'live', bookmakers: [{ key: 'pinnacle', outcomes: { HOME: 1.1, AWAY: 7 } }] }];
+  assert.strictEqual(B.mainOf(mix).length, 1);
+  const sm = B.analyze(mix);
+  assert.ok(!sm.some(x => x.book === 'goldbet'), 'la quota del primo tempo non e\' un segnale: ' + JSON.stringify(sm));
+  assert.strictEqual(sm.length, 1); assert.strictEqual(sm[0].book, 'snai');
+  const f = B.fairNow(mix).get('m1|home'), g = B.fair2(1.80, 2.10)[0];
+  assert.ok(Math.abs(f - g) < 1e-9, 'prezzo giusto della partita intera, non del primo tempo o del live');
+}
 // risultato da The Odds API
 const games = [{ completed: true, commence_time: '2026-12-03T01:10:00Z', home_team: 'Boston Celtics', away_team: 'Los Angeles Lakers', scores: [{ name: 'Boston Celtics', score: '112' }, { name: 'Los Angeles Lakers', score: '104' }] }];
 assert.deepStrictEqual(B.resultOf(s[0], games), { result: 'won', score: '112-104' });

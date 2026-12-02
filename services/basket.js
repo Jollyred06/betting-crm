@@ -25,12 +25,18 @@ function fair2(h, a) {
   let lo = 1, hi = 30; for (let i = 0; i < 100; i++) { const c = (lo + hi) / 2; if (q[0] ** c + q[1] ** c > 1) lo = c; else hi = c; }
   const c = (lo + hi) / 2, r = [q[0] ** c, q[1] ** c], s = r[0] + r[1]; return [r[0] / s, r[1] / s];
 }
+// 2/12 (backup di Christian): il fornitore manda anche le quote di tempi/quarti e del live con lo stesso event_id. Senza filtro si
+// confrontava la quota della partita intera con un Pinnacle di un altro mercato: vantaggi finti del 16-24% e due "prezzi giusti" diversi
+// nella stessa lettura (Michigan State–Minnesota 32% e 22% a 8 secondi). Come nel calcio: solo partita intera, prima dell'inizio.
+const mainOf = records => (records || []).filter(r => r && (!r.market || r.market === 'moneyline') && (r.scope || 'match') === 'match'
+  && (r.period || 'full_time') === 'full_time' && (r.state || 'prematch') === 'prematch');
+const RULE_V = 2;   // le partite salvate prima della correzione restano in archivio ma non entrano nei conti
 const outOf = (b, side) => { const o = b && b.outcomes; if (!o) return null; const v = Number(side === 'home' ? (o.HOME ?? o.home ?? o['1']) : (o.AWAY ?? o.away ?? o['2'])); return v > 1 ? v : null; };
 
 /** Parte pura: dalle quote grezze ai segnali (miglior sito suo per ogni esito, con il vantaggio sopra la soglia). */
 function analyze(records, myBooks = MY) {
   const ev = new Map();
-  for (const r of records || []) { if (r.market && r.market !== 'moneyline') continue; const k = r.event_id; if (!ev.has(k)) ev.set(k, { ...r, bookmakers: [] }); ev.get(k).bookmakers.push(...(r.bookmakers || [])); }
+  for (const r of mainOf(records)) { const k = r.event_id; if (!ev.has(k)) ev.set(k, { ...r, bookmakers: [] }); ev.get(k).bookmakers.push(...(r.bookmakers || [])); }
   const out = [];
   for (const e of ev.values()) {
     const pin = e.bookmakers.find(b => String(b.key).toLowerCase() === 'pinnacle'); if (!pin) continue;
@@ -50,7 +56,7 @@ function analyze(records, myBooks = MY) {
 /** Il prezzo giusto di Pinnacle di adesso per ogni esito (per il valore alla chiusura). */
 function fairNow(records) {
   const m = new Map();
-  for (const r of records || []) { const pin = (r.bookmakers || []).find(b => String(b.key).toLowerCase() === 'pinnacle'); const f = pin && fair2(outOf(pin, 'home'), outOf(pin, 'away')); if (f) { m.set(r.event_id + '|home', f[0]); m.set(r.event_id + '|away', f[1]); } }
+  for (const r of mainOf(records)) { if (m.has(r.event_id + '|home')) continue; const pin = (r.bookmakers || []).find(b => String(b.key).toLowerCase() === 'pinnacle'); const f = pin && fair2(outOf(pin, 'home'), outOf(pin, 'away')); if (f) { m.set(r.event_id + '|home', f[0]); m.set(r.event_id + '|away', f[1]); } }
   return m;
 }
 
@@ -60,6 +66,7 @@ async function ensure(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS basket_signals (id SERIAL PRIMARY KEY, event_id TEXT NOT NULL, side TEXT NOT NULL, league TEXT, home TEXT, away TEXT,
     commence_time TIMESTAMPTZ, book TEXT, odd NUMERIC, pin_odd NUMERIC, fair_prob NUMERIC, edge_pct NUMERIC, fav BOOLEAN, star BOOLEAN,
     last_fair_prob NUMERIC, last_seen TIMESTAMPTZ, result TEXT, score TEXT, settled_at TIMESTAMPTZ, created_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE (event_id, side))`);
+  await pool.query(`ALTER TABLE basket_signals ADD COLUMN IF NOT EXISTS rule_v INT DEFAULT 1`);
   ensured = true;
 }
 
@@ -81,12 +88,13 @@ async function maybeScan(pool, c, { nowMs = Date.now(), http, env = process.env 
   const rec = await I.fetchOdds(pool, { ...c, key: env.ODSS_BASKET_KEY }, { sport: 'basket', market: 'moneyline', bookmakers: ['pinnacle', ...MY].join(','),
     commence_from: new Date(nowMs + 30 * 60000).toISOString(), commence_to: new Date(nowMs + 30 * 3600000).toISOString(), limit: 5000 }, 'basket', http);
   const sig = analyze(rec), now = fairNow(rec);
-  for (const s of sig) await pool.query(`INSERT INTO basket_signals (event_id, side, league, home, away, commence_time, book, odd, pin_odd, fair_prob, edge_pct, fav, star, last_fair_prob, last_seen)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$10,NOW()) ON CONFLICT (event_id, side) DO NOTHING`,
-    [s.event_id, s.side, s.league, s.home, s.away, s.commence_time, s.book, s.odd, s.pin_odd, s.fair_prob, s.edge_pct, s.fav, s.star]);
+  for (const s of sig) await pool.query(`INSERT INTO basket_signals (event_id, side, league, home, away, commence_time, book, odd, pin_odd, fair_prob, edge_pct, fav, star, last_fair_prob, last_seen, rule_v)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$10,NOW(),$14) ON CONFLICT (event_id, side) DO NOTHING`,
+    [s.event_id, s.side, s.league, s.home, s.away, s.commence_time, s.book, s.odd, s.pin_odd, s.fair_prob, s.edge_pct, s.fav, s.star, RULE_V]);
   // ultima lettura di Pinnacle prima della partita: aggiorna il "prezzo di chiusura" delle partite gia' salvate e non ancora iniziate
   for (const [k, f] of now) { const [ev, side] = k.split('|'); await pool.query(`UPDATE basket_signals SET last_fair_prob = $3, last_seen = NOW() WHERE event_id = $1 AND side = $2 AND commence_time > NOW()`, [ev, side, f]); }
-  return { basket: `letto: ${rec.length} quote, ${sig.length} con vantaggio` };
+  const main = mainOf(rec).length;
+  return { basket: `letto: ${rec.length} quote (${main} di partita intera prima dell'inizio), ${sig.length} con vantaggio` };
 }
 
 const normTeam = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\b(fc|bc|bk|kk|the)\b/g, ' ').replace(/\s+/g, ' ').trim();
@@ -110,10 +118,11 @@ async function settle(pool, { nowMs = Date.now(), http = axios, env = process.en
   await pool.query(`UPDATE basket_signals SET result = 'nd' WHERE result IS NULL AND commence_time <= NOW() - INTERVAL '3 days'`);
   lastSettle = nowMs;
   const leagues = [...new Set(open.map(s => s.league).filter(l => SCORE_KEYS[l]))]; let n = 0;
-  for (const l of leagues) {
+  const keys = [...new Set(leagues.map(l => SCORE_KEYS[l]))];
+  for (const k of keys) {
     try {
-      const r = await http.get(`https://api.the-odds-api.com/v4/sports/${SCORE_KEYS[l]}/scores`, { params: { apiKey: env.ODDS_API_KEY, daysFrom: 3 }, timeout: 20000 });
-      for (const s of open.filter(x => x.league === l)) { const res = resultOf(s, r.data); if (res) { await pool.query(`UPDATE basket_signals SET result = $2, score = $3, settled_at = NOW() WHERE id = $1`, [s.id, res.result, res.score]); n++; } }
+      const r = await http.get(`https://api.the-odds-api.com/v4/sports/${k}/scores`, { params: { apiKey: env.ODDS_API_KEY, daysFrom: 3 }, timeout: 20000 });
+      for (const s of open.filter(x => SCORE_KEYS[x.league] === k)) { const res = resultOf(s, r.data); if (res) { await pool.query(`UPDATE basket_signals SET result = $2, score = $3, settled_at = NOW() WHERE id = $1`, [s.id, res.result, res.score]); n++; } }
     } catch (e) { console.warn('basket risultati:', e.message); }
   }
   return { basketRisultati: `${n} chiuse (${leagues.join(', ') || 'nessun campionato'})` };
@@ -132,8 +141,9 @@ function summarize(rows) {
 }
 async function getBasket(pool) {
   await ensure(pool);
-  const rows = (await pool.query(`SELECT * FROM basket_signals ORDER BY commence_time DESC, id DESC LIMIT 2000`)).rows;
-  return { ...summarize(rows), rule: RULE, on: !!process.env.ODSS_BASKET_KEY };
+  const all = (await pool.query(`SELECT * FROM basket_signals ORDER BY commence_time DESC, id DESC LIMIT 2000`)).rows;
+  const rows = all.filter(r => Number(r.rule_v || 1) >= RULE_V);
+  return { ...summarize(rows), oldExcluded: all.length - rows.length, rule: RULE, on: !!process.env.ODSS_BASKET_KEY };
 }
 
-module.exports = { SLOTS, fair2, analyze, fairNow, resultOf, sameTeam, summarize, maybeScan, settle, getBasket, RULE };
+module.exports = { SLOTS, fair2, mainOf, RULE_V, analyze, fairNow, resultOf, sameTeam, summarize, maybeScan, settle, getBasket, RULE };
