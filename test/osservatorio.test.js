@@ -5,7 +5,7 @@ assert.strictEqual(O.verdictOf({ result: 'won', clv: 3 }).code, 'meritata');
 assert.strictEqual(O.verdictOf({ result: 'won', clv: -1 }).code, 'fortuna');
 assert.strictEqual(O.verdictOf({ result: 'lost', clv: 2 }).code, 'sfortuna');
 const ev = O.verdictOf({ result: 'lost', clv: -2.1, isFav: true, pDraw: 0.31 });
-assert.strictEqual(ev.code, 'evitare'); assert.ok(/girato contro \(valore alla chiusura -2,1%\)/.test(ev.why), ev.why); assert.ok(/pareggio probabile \(31%\)/.test(ev.why));
+assert.strictEqual(ev.code, 'evitare'); assert.ok(/girato contro \(valore alla chiusura -2,1%\)/.test(ev.why), ev.why); assert.ok(!/pareggio probabile/.test(ev.why), 'il rischio pareggio non è più un motivo (2/12)');
 assert.ok(/era un pareggio/.test(O.verdictOf({ result: 'lost', clv: -1, isDraw: true }).why));
 assert.ok(/sopra il 12%/.test(O.verdictOf({ result: 'lost', clv: -5, edge: 14 }).why));
 assert.strictEqual(O.verdictOf({ result: 'void', clv: 1 }), null);

@@ -111,6 +111,8 @@ function summarize(rows) {
     ['📈 Mercato a favore', r => r.market_dir === 'con'], ['📉 Mercato contro', r => r.market_dir === 'contro'],
     ['Meno di 6 ore prima', r => r.h < 6], ['6–24 ore prima', r => r.h >= 6 && r.h < 24], ['Più di 24 ore prima', r => r.h >= 24],
     ['🏆 Coppe', r => r.cup], ['Campionati', r => !r.cup],
+    // 2/12 (backup di Christian): favorite a quota 2,50-3 +31% su 91, stabile nei due periodi: si misura verso le 100
+    ['⭐ Favorita a quota 2,50–3', r => r.is_fav === true && !r.is_draw && r.edge >= 3 && r.odd >= 2.5 && r.odd <= 3],
     ['👥 5+ siti sopra Pinnacle', r => r.ba !== null && r.ba >= 5], ['👤 1–2 siti sopra Pinnacle', r => r.ba !== null && r.ba >= 1 && r.ba <= 2],
   ];
   const profile = groups.map(([l, f]) => grp(l, f)).filter(g => g.n > 0);
