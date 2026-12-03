@@ -1041,7 +1041,9 @@
   async function loadWatch() {
     const box = $('anWatch'); if (!box) return;
     try {
-      const A = await getJson('/api/tracker/aidb'), g = l => (A.profile || []).find(x => x.label === l);
+      const [A, SV] = await Promise.all([getJson('/api/tracker/aidb'), getJson('/api/tracker/siti-valore').catch(() => null)]), g = l => (A.profile || []).find(x => x.label === l);
+      // 3/12: valore alla chiusura per ognuno dei tuoi siti (Goldbet era sotto gli altri): si decide a 50 partite
+      const siteRows = SV && Array.isArray(SV.books) ? SV.books.map(b => { const lv = b.n < SV.target ? 'info' : b.clvPct > 3 ? 'ok' : 'warn'; return `<div class="prow"><span class="sdot ${lv}"></span><div><b>🏪 ${esc(b.book)}</b> <small class="muted">valore alla chiusura del sito</small><br><span class="muted tnum">${b.n}/${SV.target} partite · valore ${b.clvPct == null ? '–' : (b.clvPct > 0 ? '+' : '') + num(b.clvPct, 1) + '%'} · positive ${b.positivePct == null ? '–' : b.positivePct + '%'}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${Math.min(100, 100 * b.n / SV.target)}%"></i></div></div></div>`; }).join('') : '';
       const row = (name, x, note) => { if (!x) return ''; const n = x.settled, pc = Math.min(100, n), lv = n < 100 ? 'info' : x.roiPct > 0 && x.avgClvPct > 0 ? 'ok' : 'warn';
         return `<div class="prow"><span class="sdot ${lv}"></span><div><b>${esc(name)}</b> <small class="muted">${esc(note)}</small><br><span class="muted tnum">${n}/100 partite · resa ${x.roiPct == null ? '–' : (x.roiPct > 0 ? '+' : '') + num(x.roiPct, 0) + '%'} · valore ${x.avgClvPct == null ? '–' : (x.avgClvPct > 0 ? '+' : '') + num(x.avgClvPct, 1) + '%'}${/siti sopra/.test(name) && x.movePts != null ? ` · Pinnacle dopo ${x.movePts > 0 ? '+' : '−'}${num(Math.abs(x.movePts), 1)} punti` : ''}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${pc}%"></i></div></div></div>`; };
       box.innerHTML = `<section class="block"><div class="card3">
@@ -1051,6 +1053,7 @@
         ${row('🤝 IA e Pinnacle d\'accordo', g('🤝 IA e Pinnacle d\'accordo'), 'schede complete dal 28/11')}
         ${row('📈 Mercato a favore', g('📈 Mercato a favore'), 'possibile indice di accordo')}
         ${row('⭐ Favorita a quota 2,50–3', g('⭐ Favorita a quota 2,50–3'), 'favorita, vantaggio dal 3%: candidata a più peso (dal 2/12)')}
+        ${siteRows}
         ${row('👥 5+ siti sopra Pinnacle', g('👥 5+ siti sopra Pinnacle'), 'Pinnacle poi si corregge? (dal 29/11)')}
       </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide solo a 100 partite, nelle revisioni. Sotto: le prove sulla carta.</p></section>`;
       ['bivioBox', 'concordiBox', 'miglioriBox', 'sicureBox'].forEach(id => { const el = $(id); if (el && !el.hidden) box.appendChild(el); });

@@ -48,4 +48,26 @@ async function getKellyCal(pool, { nowMs = Date.now(), force = false } = {}) {
   return val;
 }
 
-module.exports = { calibrate, factorFor, getKellyCal, BANDS, MIN_N };
+/** 3/12 (Christian, "vai"): il valore alla chiusura sito per sito (solo i suoi 4), sulle stesse partite delle ⭐ allargate
+ *  (favorita, mai pareggio, quota 1,60-3, vantaggio dal 3%). Backup del 3/12: Goldbet +1,6% contro +5,5/6% degli altri. Solo misura. */
+const MY_BOOKS = { '888sport_it': '888sport', '888sport': '888sport', eurobet: 'Eurobet', goldbet: 'Goldbet', snai: 'Snai' };
+function bookClv(rows) {
+  const seen = new Set(), acc = new Map(Object.values(MY_BOOKS).map(n => [n, { n: 0, clv: 0, pos: 0 }]));
+  const T = v => (v instanceof Date ? v.getTime() : Date.parse(String(v)));
+  for (const r of [...rows].sort((a, b) => T(a.created_at) - T(b.created_at))) {
+    const k = r.event_id + '|' + r.selection; if (seen.has(k)) continue; seen.add(k);
+    const name = MY_BOOKS[String(r.book || '').toLowerCase().replace(/[^a-z0-9_]/g, '')]; if (!name) continue;
+    if (r.selection === 'draw' || r.clv_pct == null) continue;
+    const e = Number(r.edge_pct), c = Number(r.clv_pct), o = Number(r.odd);
+    if (!(e >= 3) || !Number.isFinite(c) || !(o >= 1.6 && o <= 3)) continue;
+    const h = Number(r.pin_h), a = Number(r.pin_a); if (h > 1 && a > 1 && (r.selection === 'home' ? h > a : a > h)) continue;
+    const x = acc.get(name); x.n++; x.clv += c; if (c > 0) x.pos++;
+  }
+  return [...acc.entries()].map(([book, x]) => ({ book, n: x.n, clvPct: x.n ? Math.round(x.clv / x.n * 10) / 10 : null, positivePct: x.n ? Math.round(100 * x.pos / x.n) : null }));
+}
+async function getBookClv(pool) {
+  const rows = (await pool.query(`SELECT event_id, selection, created_at, book, edge_pct, clv_pct, odd, pin_h, pin_a FROM italia_signals WHERE clv_pct IS NOT NULL`)).rows;
+  return { books: bookClv(rows), target: 50, updatedAt: new Date().toISOString() };
+}
+
+module.exports = { calibrate, factorFor, getKellyCal, bookClv, getBookClv, BANDS, MIN_N };

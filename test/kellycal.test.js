@@ -16,3 +16,12 @@ assert.strictEqual(K.factorFor(0.1, c), 0.6); assert.strictEqual(K.factorFor(0.0
 // le date come oggetti Date (come le restituisce il database)
 assert.strictEqual(K.calibrate(rows.map(r => ({ ...r, created_at: new Date(r.created_at) }))).bands.find(b => b.key === '8-12').factor, 0.6);
 console.log('kelly corretto dai dati: ok');
+// 3/12: valore per sito, solo i tuoi 4, prima segnalazione, solo favorite 1,60-3 dal 3%
+{
+  const r = (id, book, clv, extra = {}) => ({ event_id: id, selection: 'home', created_at: '2026-11-02', book, edge_pct: 5, clv_pct: clv, odd: 2, pin_h: 1.9, pin_a: 4, ...extra });
+  const b = K.bookClv([r('1', 'goldbet', 1), r('2', 'goldbet', 3), r('3', '888sport_it', 6), r('1', 'goldbet', 50, { created_at: '2026-11-09' }), r('4', 'netwin', 9), r('5', 'snai', 9, { odd: 3.5 }), r('6', 'eurobet', 9, { pin_h: 4, pin_a: 1.9 })]);
+  const g = n => b.find(x => x.book === n);
+  assert.deepStrictEqual([g('Goldbet').n, g('Goldbet').clvPct, g('Goldbet').positivePct], [2, 2, 100]);
+  assert.strictEqual(g('888sport').n, 1); assert.strictEqual(g('Snai').n, 0, 'quota sopra 3'); assert.strictEqual(g('Eurobet').n, 0, 'non favorita'); assert.ok(!b.find(x => x.book === 'netwin'));
+  console.log('valore per sito: ok');
+}

@@ -132,6 +132,10 @@ router.get('/backtest', async (req, res) => {
 router.get('/kelly-cal', async (req, res) => {
   try { res.json(await require('../services/kellycal').getKellyCal(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+// 🏪 valore alla chiusura sito per sito (3/12): solo misura
+router.get('/siti-valore', async (req, res) => {
+  try { res.json(await require('../services/kellycal').getBookClv(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 router.get('/riposo-test', async (req, res) => {
   try { res.json(await require('../services/riposo').getRiposoTest(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
