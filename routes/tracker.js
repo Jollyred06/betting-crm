@@ -128,6 +128,10 @@ router.get('/backtest', async (req, res) => {
   try { res.json(await require('../services/backtest').getBacktest(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
 // 😴 prova dei giorni di riposo sullo storico (29/11, solo misura, gratis)
+// 🧮 Kelly corretto dai dati (3/12): quanto vantaggio resta alla chiusura in ogni fascia, ricalcolato ogni settimana
+router.get('/kelly-cal', async (req, res) => {
+  try { res.json(await require('../services/kellycal').getKellyCal(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 router.get('/riposo-test', async (req, res) => {
   try { res.json(await require('../services/riposo').getRiposoTest(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
