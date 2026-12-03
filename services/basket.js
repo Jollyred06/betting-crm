@@ -28,8 +28,18 @@ function fair2(h, a) {
 // 2/12 (backup di Christian): il fornitore manda anche le quote di tempi/quarti e del live con lo stesso event_id. Senza filtro si
 // confrontava la quota della partita intera con un Pinnacle di un altro mercato: vantaggi finti del 16-24% e due "prezzi giusti" diversi
 // nella stessa lettura (Michigan State–Minnesota 32% e 22% a 8 secondi). Come nel calcio: solo partita intera, prima dell'inizio.
-const mainOf = records => (records || []).filter(r => r && (!r.market || r.market === 'moneyline') && (r.scope || 'match') === 'match'
-  && (r.period || 'full_time') === 'full_time' && (r.state || 'prematch') === 'prematch');
+// 3/12: non so ancora come il fornitore scrive la partita intera nel basket (full_time, match, con supplementari...): invece di
+// pretendere "full_time" si scartano solo i pezzi di partita (tempi, quarti) e il live. Le etichette viste si salvano (diag).
+const PART = /half|quarter|^q[1-4]|^h[12]$|[1-4](st|nd|rd|th)|period_?[1-4]|^p[1-4]$|1h|2h|inning/i;
+const mainOf = records => (records || []).filter(r => r && (!r.market || r.market === 'moneyline') && !PART.test(String(r.period || ''))
+  && !PART.test(String(r.scope || '')) && !/live|inplay|in_play/i.test(String(r.state || '')));
+/** Puro: le etichette viste in una lettura (per capire cosa manda il fornitore) e il vantaggio piu' alto trovato. */
+function diagOf(records, sig) {
+  const cnt = k => { const m = {}; for (const r of records || []) { const v = String(r[k] == null ? '-' : r[k]); m[v] = (m[v] || 0) + 1; } return m; };
+  const tops = (sig || []).map(x => x.edge_pct).sort((a, b) => b - a).slice(0, 3);
+  return { records: (records || []).length, main: mainOf(records).length, events: new Set(mainOf(records).map(r => r.event_id)).size,
+    market: cnt('market'), scope: cnt('scope'), period: cnt('period'), state: cnt('state'), signals: (sig || []).length, topEdges: tops };
+}
 const RULE_V = 2;   // le partite salvate prima della correzione restano in archivio ma non entrano nei conti
 const outOf = (b, side) => { const o = b && b.outcomes; if (!o) return null; const v = Number(side === 'home' ? (o.HOME ?? o.home ?? o['1']) : (o.AWAY ?? o.away ?? o['2'])); return v > 1 ? v : null; };
 
@@ -93,8 +103,9 @@ async function maybeScan(pool, c, { nowMs = Date.now(), http, env = process.env 
     [s.event_id, s.side, s.league, s.home, s.away, s.commence_time, s.book, s.odd, s.pin_odd, s.fair_prob, s.edge_pct, s.fav, s.star, RULE_V]);
   // ultima lettura di Pinnacle prima della partita: aggiorna il "prezzo di chiusura" delle partite gia' salvate e non ancora iniziate
   for (const [k, f] of now) { const [ev, side] = k.split('|'); await pool.query(`UPDATE basket_signals SET last_fair_prob = $3, last_seen = NOW() WHERE event_id = $1 AND side = $2 AND commence_time > NOW()`, [ev, side, f]); }
-  const main = mainOf(rec).length;
-  return { basket: `letto: ${rec.length} quote (${main} di partita intera prima dell'inizio), ${sig.length} con vantaggio` };
+  const d = { ...diagOf(rec, sig), at: new Date(nowMs).toISOString(), slot };
+  try { const C = require('./calib'); await C.ensureCalib(pool); await C.saveState(pool, 'basket_diag', d); } catch (e) { /* solo diagnosi */ }
+  return { basket: `letto: ${rec.length} quote (${d.main} di partita intera prima dell'inizio), ${sig.length} con vantaggio` };
 }
 
 const normTeam = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\b(fc|bc|bk|kk|the)\b/g, ' ').replace(/\s+/g, ' ').trim();
@@ -143,7 +154,8 @@ async function getBasket(pool) {
   await ensure(pool);
   const all = (await pool.query(`SELECT * FROM basket_signals ORDER BY commence_time DESC, id DESC LIMIT 2000`)).rows;
   const rows = all.filter(r => Number(r.rule_v || 1) >= RULE_V);
-  return { ...summarize(rows), oldExcluded: all.length - rows.length, rule: RULE, on: !!process.env.ODSS_BASKET_KEY };
+  let lastRead = null; try { lastRead = await require('./calib').loadState(pool, 'basket_diag'); } catch (e) { /* facoltativo */ }
+  return { ...summarize(rows), oldExcluded: all.length - rows.length, lastRead, rule: RULE, on: !!process.env.ODSS_BASKET_KEY };
 }
 
-module.exports = { SLOTS, fair2, mainOf, RULE_V, analyze, fairNow, resultOf, sameTeam, summarize, maybeScan, settle, getBasket, RULE };
+module.exports = { SLOTS, fair2, mainOf, diagOf, RULE_V, analyze, fairNow, resultOf, sameTeam, summarize, maybeScan, settle, getBasket, RULE };

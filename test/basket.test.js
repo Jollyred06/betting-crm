@@ -25,6 +25,16 @@ assert.ok(!s.some(x => x.book === 'netwin'), 'solo i suoi 4 siti');
   const f = B.fairNow(mix).get('m1|home'), g = B.fair2(1.80, 2.10)[0];
   assert.ok(Math.abs(f - g) < 1e-9, 'prezzo giusto della partita intera, non del primo tempo o del live');
 }
+// 3/12: etichette diverse per la partita intera restano; tempi, quarti e live no; la diagnosi conta tutto
+{
+  const mk = (period, state) => ({ event_id: 'e' + period + state, market: 'moneyline', period, state, bookmakers: [] });
+  const kept = ['full_time', 'match', 'full_time_incl_ot', 'regular', undefined].map(p => mk(p, 'prematch'));
+  const drop = ['first_half', '1st_half', 'q1', 'quarter_2', '2nd_quarter', 'h1'].map(p => mk(p, 'prematch')).concat([mk('full_time', 'live')]);
+  assert.strictEqual(B.mainOf(kept).length, kept.length, 'partita intera scritta in altri modi');
+  assert.strictEqual(B.mainOf(drop).length, 0, 'pezzi di partita e live');
+  const d = B.diagOf(kept.concat(drop), [{ edge_pct: 4 }, { edge_pct: 7 }]);
+  assert.strictEqual(d.records, 12); assert.strictEqual(d.main, 5); assert.deepStrictEqual(d.topEdges, [7, 4]); assert.strictEqual(d.period.q1, 1);
+}
 // risultato da The Odds API
 const games = [{ completed: true, commence_time: '2026-12-03T01:10:00Z', home_team: 'Boston Celtics', away_team: 'Los Angeles Lakers', scores: [{ name: 'Boston Celtics', score: '112' }, { name: 'Los Angeles Lakers', score: '104' }] }];
 assert.deepStrictEqual(B.resultOf(s[0], games), { result: 'won', score: '112-104' });
