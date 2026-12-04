@@ -113,6 +113,9 @@ function summarize(rows) {
     ['🏆 Coppe', r => r.cup], ['Campionati', r => !r.cup],
     // 2/12 (backup di Christian): favorite a quota 2,50-3 +31% su 91, stabile nei due periodi: si misura verso le 100
     ['⭐ Favorita a quota 2,50–3', r => r.is_fav === true && !r.is_draw && r.edge >= 3 && r.odd >= 2.5 && r.odd <= 3],
+    // 5/12 (backup): la proposta e' dare piu' peso SOLO alle favorite 8-12% (quota 1,60-3, mai pareggio): "Vantaggio 8-12%" contava
+    // anche pareggi e sfavorite (93 contro 35 favorite). Si misura questa, verso le 100
+    ['⭐ Favorita 8–12%', r => r.is_fav === true && !r.is_draw && r.edge >= 8 && r.edge < 12 && r.odd >= 1.6 && r.odd <= 3],
     ['👥 5+ siti sopra Pinnacle', r => r.ba !== null && r.ba >= 5], ['👤 1–2 siti sopra Pinnacle', r => r.ba !== null && r.ba >= 1 && r.ba <= 2],
   ];
   const profile = groups.map(([l, f]) => grp(l, f)).filter(g => g.n > 0);
