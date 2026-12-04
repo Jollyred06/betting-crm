@@ -979,9 +979,9 @@
   function rulesNowCard() {
     const li = (e, t) => `<div class="prow"><span style="width:22px;text-align:center">${e}</span><div>${t}</div></div>`;
     return `<section class="block"><h3>📏 Le regole di adesso</h3><div class="card3">
-      ${li('⭐', '<b>Canone</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata Kelly ¼ sulla cassa vera; sopra il 12% di vantaggio 1 € fisso.')}
+      ${li('⭐', '<b>Canone</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata Kelly ¼ sulla cassa vera, con il vantaggio contato per quanto ne resta di solito alla chiusura (ricalcolato ogni settimana, dal 3/12); sopra il 12% di vantaggio 1 € fisso.')}
       ${li('🅱️', '<b>Piano B</b>: favorita, vantaggio 3–5%, quota 1,60–3. Sempre 1 €, fino a 4 al giorno (dal 29/11).')}
-      ${li('🎈', '<b>Svago</b>: per divertimento, 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
+      ${li('🎈', '<b>Svago</b>: per divertimento, il risultato più probabile ma mai il pareggio (dal 4/12); 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
       ${li('🪜', '<b>Scalata</b>: Paroli 1 → 2 → 4 € (sale dopo una vinta, torna a 1 dopo una persa), favorita ma mai il pareggio, vantaggio dal 3%, quota 2–4.')}
       ${li('🛡️', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate in euro interi su 888, ai 5 centesimi sugli altri.')}
       ${li('⛔', '<b>Mai</b>: pareggi e sfavorite (solo sulla carta), partite già iniziate, quote sotto il minimo, mercato girato contro.')}
@@ -1000,7 +1000,8 @@
       box.innerHTML = `<section class="block"><h3>📊 Come sta andando</h3><div class="tiles3">
         ${tile('Soldi veri', BC && BC.realPnl != null ? signedMoney(BC.realPnl) : '–', BC ? `versati ${money(BC.deposited)}` : '', BC ? cls(BC.realPnl) : '')}
         ${tile('Valore alla chiusura', clv == null ? '–' : (clv > 0 ? '+' : '') + num(clv, 1) + '%', `le tue ${cl.length} giocate · ${clv == null ? '' : clv > 1 ? 'il metodo funziona' : clv > 0 ? 'appena positivo' : 'da guardare'}`, clv == null ? '' : cls(clv))}
-        ${tile('Le tue giocate', `${won}/${dn.length}`, `vinte su chiuse · attese ${num(exp, 1)}`)}
+        ${(() => { const st = it.filter(x => x.list === 'stelle'), sd = st.filter(x => x.result === 'won' || x.result === 'lost'), sw = sd.filter(x => x.result === 'won').length, sp = sd.reduce((a, x) => a + Number(x.pnlEur || 0), 0);   // 4/12: le ⭐ vere (senza il primo weekend), il dato che conta
+          return tile('⭐ Le tue stelle', sd.length ? signedMoney(sp) : '–', `${st.length} giocate · vinte ${sw} su ${sd.length}`, sd.length ? cls(sp) : ''); })()}
       </div>
       ${can ? `<p class="muted tnum" style="font-size:14px;margin:8px 2px 0">⭐ Canone su tutto l'archivio: <b>${can.settled}</b> partite chiuse · vinte ${can.won} su ${num(can.expected, 0)} attese · resa <b class="${cls(can.roiPct)}">${can.roiPct > 0 ? '+' : ''}${num(can.roiPct, 0)}%</b> · valore ${can.avgClvPct > 0 ? '+' : ''}${num(can.avgClvPct, 1)}%</p>` : ''}
       <p class="muted" style="font-size:13px;margin:6px 2px 0">Il numero che conta è il valore alla chiusura: se resta sopra zero, le perse sono sfortuna e il guadagno arriva con le partite.</p></section>`;
