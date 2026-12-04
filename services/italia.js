@@ -1249,13 +1249,15 @@ function verdictOf(r, { best = new Set(), budget = {}, bc = {}, nowMs = Date.now
  * piccola e decisa prima: al massimo SVAGO_PER_DAY al giorno e una perdita massima al mese (SVAGO_MONTH_EUR, 20 euro).
  * Le giocate Svago non consumano i posti delle ⭐ ne' il freno "3 perse oggi" delle ⭐; i soldi contano nel budget come tutti.
  */
-const SVAGO = { since: '2026-11-16T20:00:00Z', maxOdd: 3.5 };
+// 4/12 (Christian, "vai"): niente pareggi neanche nello Svago (storico: 182 pareggi, -8,9%). Le partite di prima restano com'erano.
+const SVAGO = { since: '2026-11-16T20:00:00Z', maxOdd: 3.5, noDrawSince: '2026-12-04T15:00:00Z' };
 const svagoCfg = (env = process.env) => ({ perDay: Number(env.SVAGO_PER_DAY) > 0 ? Number(env.SVAGO_PER_DAY) : 5, monthLossEur: Number(env.SVAGO_MONTH_EUR) > 0 ? Number(env.SVAGO_MONTH_EUR) : 20, on: env.SVAGO_ENABLED !== 'false' });
 function isSvago(r) {
   if ((r.strategy || 'I') !== 'I' || isOceani(r) || isProva(r) || isCoppe(r)) return false;
   const h = Number(r.pin_h), d = Number(r.pin_d), a = Number(r.pin_a); if (!(h > 1 && d > 1 && a > 1)) return false;
   const fav = h <= d && h <= a ? 'home' : a <= d ? 'away' : 'draw';
   const odd = r.play ? r.play.odd : Number(r.odd);
+  if (fav === 'draw' && Date.parse(r.commence_time) >= Date.parse(SVAGO.noDrawSince)) return false;
   return r.selection === fav && odd <= SVAGO.maxOdd;
 }
 /** Budget Svago del mese (ora italiana). Parte pura. */

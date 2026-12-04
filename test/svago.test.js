@@ -30,3 +30,12 @@ const bb = I.budgetOf(played, bc, now);
 assert.strictEqual(bb.playedToday, 1, 'conta solo la giocata non Svago'); assert.strictEqual(bb.lostToday, 0); assert.ok(!bb.dayStop);
 assert.ok(Math.abs(bb.balance - (100 - 6 + 3)) < 1e-9, 'i soldi contano tutti nel budget');
 console.log('svago: ok');
+// 4/12: niente pareggi nello Svago da oggi; quelli di prima restano Svago (conti e budget non cambiano)
+{
+  const { isSvago } = require('../services/italia');
+  const draw = { selection: 'draw', pin_h: 3.2, pin_d: 2.6, pin_a: 3.4, odd: 2.5 };
+  assert.strictEqual(isSvago({ ...draw, commence_time: '2026-12-05T15:00:00Z' }), false, 'pareggio dopo il 4/12');
+  assert.strictEqual(isSvago({ ...draw, commence_time: '2026-12-04T12:30:00Z' }), true, 'Ethio Electric resta Svago');
+  assert.strictEqual(isSvago({ selection: 'home', pin_h: 1.8, pin_d: 3.6, pin_a: 4.5, odd: 1.85, commence_time: '2026-12-05T15:00:00Z' }), true);
+  console.log('svago senza pareggi: ok');
+}
