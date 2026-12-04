@@ -63,7 +63,7 @@ function cfg(env = process.env) {
     // 16 novembre 2026 (crediti liberati dall'Over/Under spento): scansioni ogni 2 ore dalle 9 alle 21, tutti i giorni.
     // Paracadute: se con questi orari alla ricarica resterebbero meno richieste della riserva (minimo 30), si torna da soli a ITALIA_SCAN_HOURS.
     // ITALIA_SCAN_PLUS=false su Render per spegnerle.
-    scanHoursPlus: String(env.ITALIA_SCAN_HOURS_PLUS === undefined ? '9,11,13,15,17,19,21' : env.ITALIA_SCAN_HOURS_PLUS).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
+    scanHoursPlus: String(env.ITALIA_SCAN_HOURS_PLUS === undefined ? '9,13,15,19,21' : env.ITALIA_SCAN_HOURS_PLUS).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
     scanPlus: String(env.ITALIA_SCAN_PLUS || '').trim().toLowerCase() !== 'false',
     // 20/11/2026: nel weekend (500-950 partite al giorno, il valore sparisce in 1-2 ore) una scansione ogni ora, se i crediti reggono
     scanHoursWeekend: String(env.ITALIA_SCAN_HOURS_WEEKEND === undefined ? '9,10,11,12,13,14,15,16,17,18,19,20,21' : env.ITALIA_SCAN_HOURS_WEEKEND).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
@@ -392,7 +392,7 @@ async function planOf(pool, c, rem, nowMs = Date.now()) {
   const { rows } = await pool.query(`SELECT COUNT(*) FILTER (WHERE kind = 'close' AND at >= NOW() - INTERVAL '7 days')::int AS closes,
     COUNT(*) FILTER (WHERE at >= date_trunc('day', NOW()))::int AS today FROM italia_requests`);
   const pace = odssPace(rem, rows[0].today, c.resetDay, nowMs);
-  const mk = hours => ({ ...planScans({ remaining: rem, daysLeft: pace.daysLeft, closesPerDay: rows[0].closes / 7 + (require('./dcpaper').dcCfg().on ? 1 : 0), fromHour: c.fromHour, toHour: c.toHour, maxReserve: c.closeReserve, hours, perScanExtra: c.ouEnabled ? 1 : 0 }), daysLeft: pace.daysLeft, resetAt: pace.resetAt });
+  const mk = hours => ({ ...planScans({ remaining: rem, daysLeft: pace.daysLeft, closesPerDay: rows[0].closes / 7 + (require('./dcpaper').dcCfg().on ? 1 : 0) + basketPerDay(), fromHour: c.fromHour, toHour: c.toHour, maxReserve: c.closeReserve, hours, perScanExtra: c.ouEnabled ? 1 : 0 }), daysLeft: pace.daysLeft, resetAt: pace.resetAt });
   // giorni di sabato e domenica da oggi alla ricarica (ora italiana), e se oggi e' sabato o domenica
   const wd = t => ['Sat', 'Sun'].includes(new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Rome', weekday: 'short' }).format(new Date(t)));
   let weekendDays = 0; for (let t = nowMs; t < Date.parse(pace.resetAt); t += 86400000) if (wd(t)) weekendDays++;
@@ -400,6 +400,8 @@ async function planOf(pool, c, rem, nowMs = Date.now()) {
 }
 /** Orari piu' fitti se il conto regge, altrimenti quelli di base (paracadute). Parte pura. */
 const PLUS_MIN_LEFT = 30;
+// 5/12: le letture del basket (feriali) entrano nel conto del piano, prima no: il piano pensava di avere piu' richieste di quelle vere
+function basketPerDay() { try { const B = require('./basket'); return B.SLOTS.length * 5 / 7; } catch (e) { return 0; } }
 function choosePlan(mk, c, { weekendDays = 0, isWeekend = false } = {}) {
   const base = mk(c.scanHours);
   if (!c.scanPlus || !c.scanHours.length || !c.scanHoursPlus.length) return { ...base, plus: false };
@@ -1120,7 +1122,9 @@ function choosePlay(alt, minOdd, { cash = {}, nowMs = Date.now() } = {}) {
   const c = Object.entries(alt || {}).map(([book, odd]) => ({ book, odd: Number(odd) })).filter(x => x.odd > 1 && (!minOdd || x.odd >= minOdd)).sort((a, b) => b.odd - a.odd);
   if (!c.length) return null;
   if (nowMs < T(SNAI_BONUS_UNTIL)) { const sn = c.find(x => /^snai$/i.test(x.book)); if (sn) return { ...sn, bonus: true }; }
-  const near = c.filter(x => x.odd >= c[0].odd * 0.99).sort((a, b) => (cash[b.book] || 0) - (cash[a.book] || 0) || b.odd - a.odd);
+  // 5/12 (Christian, "si"): a parita' di quota (entro l'1%) Goldbet va per ultimo: il suo valore alla chiusura e' +1,5% contro ~+5% degli altri
+  const gb = x => (/^goldbet$/i.test(x.book) ? 1 : 0);
+  const near = c.filter(x => x.odd >= c[0].odd * 0.99).sort((a, b) => gb(a) - gb(b) || (cash[b.book] || 0) - (cash[a.book] || 0) || b.odd - a.odd);
   return near[0];
 }
 
