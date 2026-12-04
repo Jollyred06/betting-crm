@@ -50,7 +50,7 @@ app.use('/api', (req, res, next) => {
     // 24/11: anche il saldo per sito, la cassa Kelly e la scalata dipendono dalle giocate (prima restavano vecchi fino a 5 minuti)
     // 4/12: la pagina pesante (/italia, 5 s da rifare) si serve subito com'era e si rifa' dietro le quinte (la scheda giocata l'app la
     // mostra gia' da sola). Giocate, scalata e casse invece si buttano (1 s da rifare): devono mostrare subito il dato nuovo.
-    const fresh = /^\/api\/tracker\/(played|scalata|casse-siti)/, heavy = /^\/api\/tracker\/(italia|archive|books|kelly)/;
+    const fresh = /^\/api\/tracker\/(played|scalata|casse-siti|archive)/, heavy = /^\/api\/tracker\/(italia|books|kelly)/;   // archivio: mostra il risultato appena scritto
     const mark = () => { cache.clearMatching(fresh); cache.staleMatching(heavy); };
     mark();
     res.on('finish', () => { mark(); cache.warm({ port: PORT, delayMs: 300, paths: ['/api/tracker/italia', '/api/tracker/played', '/api/tracker/scalata', '/api/tracker/casse-siti'] }); });

@@ -2138,11 +2138,28 @@
   }
   // ARCHIVIO: le partite gia' giocate, per giorno. Non si cancella niente: servono a tutte le misure.
   let archNext = null;
+  // 4/12 (Christian: "quando scrivo il risultato a volte sgrana"): ogni aggiornamento dell'archivio (ritorno da Google, dopo un salvataggio)
+  // svuotava la lista (riquadro grigio) e la ridisegnava: il modulo del risultato si chiudeva, i giorni aperti si richiudevano e la pagina saltava.
+  // Ora la lista resta dov'e' e dopo il ridisegno si rimettono come prima: giorni aperti, moduli aperti, numeri gia' scritti, cursore e scorrimento.
+  function captureForms(el) {
+    const forms = [...el.querySelectorAll('.resform')].filter(f => !f.hidden || [...f.querySelectorAll('input')].some(i => i.value)).map(f => ({ sid: f.dataset.sid, open: !f.hidden, vals: [...f.querySelectorAll('input')].map(i => i.value) }));
+    const a = document.activeElement, af = a && a.closest && a.closest('.resform'), focus = af ? { sid: af.dataset.sid, idx: [...af.querySelectorAll('input')].indexOf(a) } : null;
+    const days = [...el.querySelectorAll('details.aday')].map(d => d.open);
+    return { forms, focus, days, y: window.scrollY || 0 };
+  }
+  function restoreForms(el, st) {
+    if (!st) return;
+    const ds = [...el.querySelectorAll('details.aday')]; st.days.forEach((o, i) => { if (ds[i]) ds[i].open = o; });
+    for (const f of st.forms) { const box = el.querySelector(`.resform[data-sid="${f.sid}"]`); if (!box) continue; box.hidden = !f.open; box.querySelectorAll('input').forEach((i, k) => { if (f.vals[k]) i.value = f.vals[k]; }); }
+    if (st.focus) { const box = el.querySelector(`.resform[data-sid="${st.focus.sid}"]`), inp = box && box.querySelectorAll('input')[st.focus.idx]; if (inp) try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); } }
+    if (Math.abs((window.scrollY || 0) - st.y) > 2 && window.scrollTo) window.scrollTo(0, st.y);
+  }
   async function loadArchive(reset) {
     const el = $('signals');
     ['mine', 'it', 'all'].forEach(k => $('scope-' + k).classList.toggle('on', sigScope === k)); $('sixBtn').classList.toggle('on', sixOnly);
     const tb = $('todoBtn'); if (tb) { tb.style.display = ''; tb.classList.toggle('on', todoOnly); }
-    if (reset) { archNext = null; el.innerHTML = '<div class="sk box"></div>'; }
+    const had = reset && el.querySelector('.arow'), st = had ? captureForms(el) : null;
+    if (reset) { archNext = null; if (!had) el.innerHTML = '<div class="sk box"></div>'; }
     try {
       const d = await getJson('/api/tracker/archive?days=7' + (archNext ? '&before=' + archNext : ''));
       const sel = r => (!sixOnly || r.six) && (!todoOnly || (needsResult(r) && todoKey(r)));
@@ -2168,7 +2185,7 @@
         : reset ? `<p class="muted sub">${todoN ? `<button class="linkbtn" onclick="toggleTodo()">✏️ ${todoN} risultati importanti da scrivere</button> · ` : ''}Tutte le partite già giocate, dalla più recente. Niente viene cancellato: servono alle misure e all'IA che impara. Il sito indicato è quello con la quota più alta in quel momento, anche se non hai il conto. A destra l'esito della puntata, sotto chi aveva ragione e il valore alla chiusura.</p>` : '';
       const more = d.more ? `<button class="sixbtn" id="archMore" onclick="loadArchive(false)">Mostra i 7 giorni prima</button>` : '';
       archNext = d.next;
-      if (reset) el.innerHTML = intro + (html || '<div class="empty">Nessuna partita in archivio con questi filtri.</div>') + more;
+      if (reset) { const st2 = had ? captureForms(el) : st; el.innerHTML = intro + (html || '<div class="empty">Nessuna partita in archivio con questi filtri.</div>') + more; if (had) restoreForms(el, st2); }
       else { const b = $('archMore'); if (b) b.remove(); el.insertAdjacentHTML('beforeend', html + more); }
     } catch (e) { el.innerHTML = '<div class="empty">Non riesco a caricare l\'archivio: ' + esc(e.message) + '</div>'; }
   }
