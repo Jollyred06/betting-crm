@@ -214,6 +214,7 @@
   .vbadge.no { color:var(--bad, #e5675b); background:rgba(229,103,91,.14); } .vbadge.sv { color:#8fb3ff; background:rgba(143,179,255,.14); }
   .vbadge.b { color:var(--warn); background:rgba(224,180,90,.14); } .vbadge.sc { color:#e0b45a; background:rgba(224,180,90,.14); }
   .vwhy { margin-top:5px; font-size:15.5px; font-weight:600; color:var(--ink); line-height:1.35; }
+  .pday { border-bottom:1px solid var(--line); } .pday > summary { list-style:none; cursor:pointer; padding:12px 2px; font-size:15px; } .pday > summary::-webkit-details-marker { display:none; } .pday > summary::before { content:'▸ '; color:var(--muted); } .pday[open] > summary::before { content:'▾ '; } .pday .pdin { padding-bottom:6px; }
   .pmore.nogo { margin:6px 0 10px; } .pmore.nogo > summary { font-size:15px; font-weight:700; opacity:1; color:var(--ink); padding:12px 14px; border:1px dashed var(--line); border-radius:14px; } .pmore.nogo > summary::before { content:'▸ '; } .pmore.nogo[open] > summary::before { content:'▾ '; } .pmore.nogo[open] > summary { margin-bottom:10px; }
   .vbadge.sm { font-size:13px; padding:2px 8px; margin:0 4px 0 0; border-width:1px; } .vno { margin-top:7px; font-size:15px; line-height:1.5; color:var(--ink); }
   .sigrow.sv { border-left:4px solid #8fb3ff; } .sigrow.b, .sigrow.sc { border-left:4px solid #e0b45a; }
@@ -2057,15 +2058,22 @@
         <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b></div>`; };
     const dayHtml = g => { const dn2 = g.xs.filter(x => x.result === 'won' || x.result === 'lost'), w2 = dn2.filter(x => x.result === 'won').length, pl2 = dn2.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0);
       return `<h4 class="dayh">${esc(g.k)} <small class="muted tnum">· ${g.xs.length} ${g.xs.length === 1 ? 'giocata' : 'giocate'}${dn2.length ? ` · ${w2} ${w2 === 1 ? 'vinta' : 'vinte'} su ${dn2.length}, <span class="${cls(pl2)}">${signedMoney(pl2)}</span>` : ''}</small></h4>${g.xs.map(rowOf).join('')}`; };
+    // 4/12 (Christian: "chiudile e archiviale, senza troppe righe e senza appesantire"): aperto solo oggi (e i giorni con partite
+    // ancora da chiudere); gli ultimi 7 giorni una riga per giorno, prima una riga per settimana. Le partite di una riga chiusa si
+    // disegnano solo quando la apri (pagina leggera anche dopo mesi). Niente si cancella: il ✏️ resta dentro.
+    const sumOf = xs => { const dn = xs.filter(x => x.result === 'won' || x.result === 'lost'), w = dn.filter(x => x.result === 'won').length, pl = dn.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0);
+      return `${xs.length} ${xs.length === 1 ? 'giocata' : 'giocate'}${dn.length ? ` · ${w} ${w === 1 ? 'vinta' : 'vinte'} su ${dn.length} · <span class="${cls(pl)}">${signedMoney(pl)}</span>` : ''}`; };
+    const openNow = g => g.k === dayLabel(new Date().toISOString()) || g.xs.some(x => !x.result);
     const recent = byDay.filter(g => Date.now() - g.t < 7 * 86400000), older = byDay.filter(g => Date.now() - g.t >= 7 * 86400000);
-    const list = recent.map(dayHtml).join('') + (older.length ? `<details class="fold quiet"><summary><span>Mostra tutte</span><small>${older.reduce((a2, g) => a2 + g.xs.length, 0)} giocate più vecchie</small></summary>${older.map(dayHtml).join('')}</details>` : '');
-    let lastDay = '';
-    const listOld = d.items.slice(0, 0).map(x => {
-      const day = dayLabel(x.commence_time), head = day !== lastDay ? `<h4 class="dayh">${esc(day)}</h4>` : ''; lastDay = day;
-      const past = Date.parse(x.commence_time) < Date.now(), fin = x.result === 'won' || x.result === 'lost' || x.result === 'void';
-      return head + `<div class="move play"><span class="sdot ${stl(x)}"></span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small>${sel[x.selection] || ''} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.result === 'won' || x.result === 'lost' ? ' · ' + esc(x.score || '') : x.result === 'void' ? ' · annullata: non conta' : ''}${x.clvPct !== null ? ' · ' + pct(x.clvPct, 1) + ' vs chiusura' : ''}</small>
-        <details class="pmore"><summary>⋯ modifica</summary>${past ? resEdit(x.signalId, x.home, x.away, fin) : ''}<button class="linkbtn" onclick="deletePlay(${x.id})">🗑️ Cancella giocata</button></details></div>
-        <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : 'in attesa'}</b></div>`; }).join('');
+    const weekKey = t => { const d0 = new Date(t), dow = (d0.getDay() + 6) % 7, mon = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - dow); return mon.getTime(); };
+    const weeks = []; for (const g of older) { const k = weekKey(g.t); let w = weeks.find(z => z.k === k); if (!w) weeks.push(w = { k, days: [] }); w.days.push(g); }
+    const cap = t => String(t).charAt(0).toUpperCase() + String(t).slice(1);
+    const fmtD = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+    window.__PFOLD = [];
+    const fold = (label, xs, render) => { const i = window.__PFOLD.push(render) - 1;
+      return `<details class="pday" ontoggle="if(this.open&&!this.dataset.done){this.dataset.done=1;this.querySelector('.pdin').innerHTML=window.__PFOLD[${i}]()}"><summary><b>${label}</b> <small class="muted tnum">· ${sumOf(xs)}</small></summary><div class="pdin"></div></details>`; };
+    const list = recent.map(g => openNow(g) ? dayHtml(g) : fold(esc(cap(g.k)), g.xs, () => g.xs.map(rowOf).join(''))).join('')
+      + weeks.map(w => { const xs = w.days.flatMap(g => g.xs); const ts = w.days.map(g => g.t), a1 = Math.min(...ts), b1 = Math.max(...ts); return fold(a1 === b1 || fmtD(a1) === fmtD(b1) ? esc(cap(w.days[0].k)) : `Dal ${fmtD(a1)} al ${fmtD(b1)}`, xs, () => w.days.map(dayHtml).join('')); }).join('');
     const L3 = d.lists, lrow = (dot, name, g, note) => `<div class="prow"><span class="sdot ${dot}"></span><div><b>${name}</b> <span class="muted tnum">${g.n} giocate${g.settled ? ` · saldo ${signedMoney(g.pnl)} (${pct(g.roiPct, 0)})` : ''}${note ? ' · ' + note : ''}</span></div></div>`;
     // 29/11: "Dove hai giocato" sui soldi veri (dal 21/11), con i nomi di adesso
     const realIt = d.items.filter(x => String(x.at || '') >= REAL_SINCE), grp = k => { const xs = realIt.filter(x => x.list === k), dn3 = xs.filter(x => x.result === 'won' || x.result === 'lost'), pnl3 = dn3.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0), st3 = dn3.reduce((a2, x) => a2 + Number(x.stake || 0), 0); return { n: xs.length, settled: dn3.length, pnl: pnl3, roiPct: st3 ? 100 * pnl3 / st3 : 0 }; };
