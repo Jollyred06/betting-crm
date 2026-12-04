@@ -214,7 +214,7 @@
   .vbadge.no { color:var(--bad, #e5675b); background:rgba(229,103,91,.14); } .vbadge.sv { color:#8fb3ff; background:rgba(143,179,255,.14); }
   .vbadge.b { color:var(--warn); background:rgba(224,180,90,.14); } .vbadge.sc { color:#e0b45a; background:rgba(224,180,90,.14); }
   .vwhy { margin-top:5px; font-size:15.5px; font-weight:600; color:var(--ink); line-height:1.35; }
-  .pday { border-bottom:1px solid var(--line); } .pday > summary { list-style:none; cursor:pointer; padding:12px 2px; font-size:15px; } .pday > summary::-webkit-details-marker { display:none; } .pday > summary::before { content:'▸ '; color:var(--muted); } .pday[open] > summary::before { content:'▾ '; } .pday .pdin { padding-bottom:6px; }
+  .pday { border-bottom:1px solid var(--line); } .pday > summary { list-style:none; cursor:pointer; padding:12px 2px; font-size:15px; } .pday > summary::-webkit-details-marker { display:none; } .pday > summary::before { content:'▸ '; color:var(--muted); } .pday[open] > summary::before { content:'▾ '; } .pday .pdin { padding-bottom:6px; } .pday.ptest > summary { opacity:.6; } .pday.ptest > summary span { color:inherit !important; }
   .pmore.nogo { margin:6px 0 10px; } .pmore.nogo > summary { font-size:15px; font-weight:700; opacity:1; color:var(--ink); padding:12px 14px; border:1px dashed var(--line); border-radius:14px; } .pmore.nogo > summary::before { content:'▸ '; } .pmore.nogo[open] > summary::before { content:'▾ '; } .pmore.nogo[open] > summary { margin-bottom:10px; }
   .vbadge.sm { font-size:13px; padding:2px 8px; margin:0 4px 0 0; border-width:1px; } .vno { margin-top:7px; font-size:15px; line-height:1.5; color:var(--ink); }
   .sigrow.sv { border-left:4px solid #8fb3ff; } .sigrow.b, .sigrow.sc { border-left:4px solid #e0b45a; }
@@ -2066,14 +2066,16 @@
     const openNow = g => g.k === dayLabel(new Date().toISOString()) || g.xs.some(x => !x.result);
     const recent = byDay.filter(g => Date.now() - g.t < 7 * 86400000), older = byDay.filter(g => Date.now() - g.t >= 7 * 86400000);
     const weekKey = t => { const d0 = new Date(t), dow = (d0.getDay() + 6) % 7, mon = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - dow); return mon.getTime(); };
-    const weeks = []; for (const g of older) { const k = weekKey(g.t); let w = weeks.find(z => z.k === k); if (!w) weeks.push(w = { k, days: [] }); w.days.push(g); }
+    // prima del 21/11 erano giocate di prova (senza soldi veri): stanno in righe a parte, segnate 🧪 prova, mai mescolate a quelle vere
+    const isTest = g => g.xs.every(x => String(x.at || '') < REAL_SINCE);
+    const weeks = []; for (const g of older) { const k = weekKey(g.t), t2 = isTest(g); let w = weeks.find(z => z.k === k && z.test === t2); if (!w) weeks.push(w = { k, test: t2, days: [] }); w.days.push(g); }
     const cap = t => String(t).charAt(0).toUpperCase() + String(t).slice(1);
     const fmtD = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
     window.__PFOLD = [];
-    const fold = (label, xs, render) => { const i = window.__PFOLD.push(render) - 1;
-      return `<details class="pday" ontoggle="if(this.open&&!this.dataset.done){this.dataset.done=1;this.querySelector('.pdin').innerHTML=window.__PFOLD[${i}]()}"><summary><b>${label}</b> <small class="muted tnum">· ${sumOf(xs)}</small></summary><div class="pdin"></div></details>`; };
-    const list = recent.map(g => openNow(g) ? dayHtml(g) : fold(esc(cap(g.k)), g.xs, () => g.xs.map(rowOf).join(''))).join('')
-      + weeks.map(w => { const xs = w.days.flatMap(g => g.xs); const ts = w.days.map(g => g.t), a1 = Math.min(...ts), b1 = Math.max(...ts); return fold(a1 === b1 || fmtD(a1) === fmtD(b1) ? esc(cap(w.days[0].k)) : `Dal ${fmtD(a1)} al ${fmtD(b1)}`, xs, () => w.days.map(dayHtml).join('')); }).join('');
+    const fold = (label, xs, render, test) => { const i = window.__PFOLD.push(render) - 1;
+      return `<details class="pday${test ? ' ptest' : ''}" ontoggle="if(this.open&&!this.dataset.done){this.dataset.done=1;this.querySelector('.pdin').innerHTML=window.__PFOLD[${i}]()}"><summary><b>${label}</b> <small class="muted tnum">· ${sumOf(xs)}${test ? ' · 🧪 prova' : ''}</small></summary><div class="pdin"></div></details>`; };
+    const list = recent.map(g => openNow(g) ? dayHtml(g) : fold(esc(cap(g.k)), g.xs, () => g.xs.map(rowOf).join(''), isTest(g))).join('')
+      + weeks.map(w => { const xs = w.days.flatMap(g => g.xs); const ts = w.days.map(g => g.t), a1 = Math.min(...ts), b1 = Math.max(...ts); return fold(a1 === b1 || fmtD(a1) === fmtD(b1) ? esc(cap(w.days[0].k)) : `Dal ${fmtD(a1)} al ${fmtD(b1)}`, xs, () => w.days.map(dayHtml).join(''), w.test); }).join('');
     const L3 = d.lists, lrow = (dot, name, g, note) => `<div class="prow"><span class="sdot ${dot}"></span><div><b>${name}</b> <span class="muted tnum">${g.n} giocate${g.settled ? ` · saldo ${signedMoney(g.pnl)} (${pct(g.roiPct, 0)})` : ''}${note ? ' · ' + note : ''}</span></div></div>`;
     // 29/11: "Dove hai giocato" sui soldi veri (dal 21/11), con i nomi di adesso
     const realIt = d.items.filter(x => String(x.at || '') >= REAL_SINCE), grp = k => { const xs = realIt.filter(x => x.list === k), dn3 = xs.filter(x => x.result === 'won' || x.result === 'lost'), pnl3 = dn3.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0), st3 = dn3.reduce((a2, x) => a2 + Number(x.stake || 0), 0); return { n: xs.length, settled: dn3.length, pnl: pnl3, roiPct: st3 ? 100 * pnl3 / st3 : 0 }; };
