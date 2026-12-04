@@ -20,6 +20,10 @@ const KEEP_STALE = /^\/api\/tracker\/(brain|team|training|books|learning|strateg
 const clear = () => { gen++; for (const [k, v] of [...store.entries()]) { if (KEEP_STALE.test(k)) v.at = Math.min(v.at, Date.now() - 10 * 60000); else store.delete(k); } };
 /** Butta solo le pagine toccate da un salvataggio (es. una giocata cambia segnali e giocate, non le strategie). */
 const clearMatching = re => { gen++; for (const k of [...store.keys()]) if (re.test(k)) store.delete(k); };
+// 4/12 (Christian: "più veloce quando salvo"): dopo una giocata le pagine NON si buttano piu'. Si segnano "da rifare": chi le apre
+// riceve subito la copia di prima (la scheda giocata l'app la mostra gia' da sola) e il server le rifa' dietro le quinte.
+// Prima /italia andava ricalcolata da zero (5 secondi sul server gratuito) e ogni tocco dopo un salvataggio aspettava.
+const staleMatching = re => { gen++; const old = Date.now() - 10 * 60000; for (const [k, v] of [...store.entries()]) if (re.test(k)) { v.at = Math.min(v.at, old); v.dirty = true; } };
 const stats = () => ({ voci: store.size, hits, misses, ripreparate: warmed, vecchieMandate: staleServed });
 const wantsGzip = req => /\bgzip\b/.test(req.headers['accept-encoding'] || '');
 
@@ -100,15 +104,15 @@ function warm({ port = process.env.PORT || 3000, delayMs = 3000, paths = WARM_PA
     if (warming) return warm({ port, delayMs, paths, get });
     warming = true;
     const http = require('http');
-    const one = p => get ? get(p) : new Promise(resolve => {
-      const r = http.get({ host: '127.0.0.1', port, path: p, headers: { 'accept-encoding': 'gzip', 'x-warm': '1' }, timeout: 60000 }, res => { res.resume(); res.on('end', resolve); });
+    const one = (p, redo) => get ? get(p, redo) : new Promise(resolve => {
+      const r = http.get({ host: '127.0.0.1', port, path: p, headers: { 'accept-encoding': 'gzip', 'x-warm': '1', ...(redo ? { 'x-refresh': '1' } : {}) }, timeout: 60000 }, res => { res.resume(); res.on('end', resolve); });
       r.on('error', resolve); r.on('timeout', () => { r.destroy(); resolve(); });
     });
-    try { for (const p of paths) { if (!store.has(p)) await one(p); warmed++; } } catch (e) { /* facoltativo */ }
+    try { for (const p of paths) { const h = store.get(p); if (!h || h.dirty) await one(p, !!(h && h.dirty)); warmed++; } } catch (e) { /* facoltativo */ }
     warming = false;
   }, delayMs);
   if (warmTimer.unref) warmTimer.unref();
 }
 const clearAndWarm = opts => { clear(); warm(opts); };
 
-module.exports = { clear, clearMatching, clearAndWarm, warm, stats, middleware, staticGzip, WARM_PATHS };
+module.exports = { clear, clearMatching, staleMatching, clearAndWarm, warm, stats, middleware, staticGzip, WARM_PATHS };

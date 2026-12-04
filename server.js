@@ -45,11 +45,15 @@ app.use('/api', (req, res, next) => {
   if (req.method === 'GET' || /auth-check/.test(req.path)) return next();
   // 1° novembre 2026: una giocata, una non giocata o un risultato cambiano solo segnali e giocate. Si butta solo quello e si
   // riprepara solo quello, piu' tardi: prima si ricalcolava TUTTO subito e il server restava occupato per secondi (tocchi lenti).
-  if (/^\/tracker\/(played|skipped|italia\/\d+\/(result|keep))/.test(req.path)) {
+  // 4/12: anche scalata (giocata, risultato, cassa), casse dei siti e cassa Kelly: prima buttavano TUTTO e ripreparavano tutto
+  if (/^\/tracker\/(played|skipped|italia\/\d+\/(result|keep)|scalata|scalata-cassa|casse-siti|kelly-cassa)/.test(req.path)) {
     // 24/11: anche il saldo per sito, la cassa Kelly e la scalata dipendono dalle giocate (prima restavano vecchi fino a 5 minuti)
-    const re = /^\/api\/tracker\/(italia|played|archive|books|casse-siti|kelly|scalata)/;
-    cache.clearMatching(re);
-    res.on('finish', () => { cache.clearMatching(re); cache.warm({ port: PORT, delayMs: 2500, paths: ['/api/tracker/italia', '/api/tracker/played'] }); });
+    // 4/12: la pagina pesante (/italia, 5 s da rifare) si serve subito com'era e si rifa' dietro le quinte (la scheda giocata l'app la
+    // mostra gia' da sola). Giocate, scalata e casse invece si buttano (1 s da rifare): devono mostrare subito il dato nuovo.
+    const fresh = /^\/api\/tracker\/(played|scalata|casse-siti)/, heavy = /^\/api\/tracker\/(italia|archive|books|kelly)/;
+    const mark = () => { cache.clearMatching(fresh); cache.staleMatching(heavy); };
+    mark();
+    res.on('finish', () => { mark(); cache.warm({ port: PORT, delayMs: 300, paths: ['/api/tracker/italia', '/api/tracker/played', '/api/tracker/scalata', '/api/tracker/casse-siti'] }); });
     return next();
   }
   // 11 novembre 2026: i giri automatici (controllo ogni 30 minuti, giro giornaliero, controllo di sistema) NON buttano piu' la copia pronta:

@@ -22,6 +22,14 @@ const server = app.listen(0, async () => {
     const f = await get();                        // non aspetta il calcolo vecchio: ne fa uno nuovo
     await slow; assert.strictEqual(f.d.v, 5, 'dopo il salvataggio un calcolo nuovo, non quello di prima');
     const g2 = await get(); assert.strictEqual(g2.d.v, 5, 'tenuta la copia nuova, non la vecchia');
+    // 4/12: dopo un salvataggio la copia di prima si manda SUBITO e il server la rifa' dietro le quinte (warm con x-refresh)
+    cache.staleMatching(/^\/api\/x\/a/);
+    const h = await get(); assert.strictEqual(h.d.v, 5, 'copia di prima'); assert.ok(h.ms < 100, 'subito dopo il salvataggio: ' + h.ms);
+    await new Promise(r => setTimeout(r, 450)); const i = await get(); assert.strictEqual(i.d.v, 6, 'intanto rifatta');
+    cache.staleMatching(/^\/api\/x\/a/); const before = calls;
+    cache.warm({ port: process.env.PORT, delayMs: 10, paths: ['/api/x/a'] });
+    await new Promise(r => setTimeout(r, 500)); assert.strictEqual(calls, before + 1, 'la ripreparazione rifa\' le pagine segnate');
+    const j = await get(); assert.strictEqual(j.d.v, before + 1); assert.ok(j.ms < 100);
     console.log('cache: copia vecchia subito e ricalcolo in sottofondo ok', cache.stats());
   } catch (err) { console.error(err); process.exitCode = 1; }
   server.close(); setTimeout(() => process.exit(process.exitCode || 0), 50);

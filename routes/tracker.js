@@ -166,20 +166,20 @@ router.get('/scalata', async (req, res) => {
 });
 router.post('/scalata/:id/played', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
-  try { const v = await require('../services/scalata').setPlayed(pool, req.params.id, (req.body || {}).odd); require('../services/cache').clear(); res.json({ success: true, ...v }); }
+  try { const v = await require('../services/scalata').setPlayed(pool, req.params.id, (req.body || {}).odd); res.json({ success: true, ...v }); }
   catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
 router.post('/scalata/:id/result', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
-  try { await require('../services/scalata').setResult(pool, req.params.id, (req.body || {}).result, (req.body || {}).score || null); require('../services/cache').clear(); res.json({ success: true }); } catch (err) { res.status(400).json({ error: err.message }); }
+  try { await require('../services/scalata').setResult(pool, req.params.id, (req.body || {}).result, (req.body || {}).score || null); res.json({ success: true }); } catch (err) { res.status(400).json({ error: err.message }); }
 });
 router.post('/scalata-cassa', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
-  try { const b = req.body || {}, SC = require('../services/scalata'); const v = b.withdraw ? await SC.withdrawScalata(pool, b.withdraw) : await SC.setScalataCassa(pool, { cassa: b.cassa, withdrawn: b.withdrawn }); require('../services/cache').clear(); res.json({ success: true, ...v }); } catch (err) { res.status(400).json({ error: err.message }); }
+  try { const b = req.body || {}, SC = require('../services/scalata'); const v = b.withdraw ? await SC.withdrawScalata(pool, b.withdraw) : await SC.setScalataCassa(pool, { cassa: b.cassa, withdrawn: b.withdrawn }); res.json({ success: true, ...v }); } catch (err) { res.status(400).json({ error: err.message }); }
 });
 router.post('/kelly-cassa', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
-  try { const v = await require('../services/scalata').setKellyCassa(pool, (req.body || {}).cassa); require('../services/cache').clear(); res.json({ success: true, cassa: v }); } catch (err) { res.status(400).json({ error: err.message }); }
+  try { const v = await require('../services/scalata').setKellyCassa(pool, (req.body || {}).cassa); res.json({ success: true, cassa: v }); } catch (err) { res.status(400).json({ error: err.message }); }
 });
 // 🏦 casse per sito (21/11): saldo di Goldbet, 888sport, Eurobet aggiornato con le giocate
 router.get('/casse-siti', async (req, res) => {
@@ -187,7 +187,7 @@ router.get('/casse-siti', async (req, res) => {
 });
 router.post('/casse-siti', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
-  try { const b = req.body || {}; const v = await require('../services/bookcash').setBookCash(pool, b.book, b.saldo, b.versato); require('../services/cache').clear(); res.json({ success: true, ...v }); }
+  try { const b = req.body || {}; const v = await require('../services/bookcash').setBookCash(pool, b.book, b.saldo, b.versato); res.json({ success: true, ...v }); }
   catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
 // 📶 traffico verso Supabase dall'ultimo avvio (22/11): chi legge quanti dati
