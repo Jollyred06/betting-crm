@@ -1,3 +1,4 @@
+const FIRST_RULES = '2026-11-23';   // 4/12: le giocate vere prima di questa data (21-22/11) erano prima delle regole ⭐/🅱️/🎈
 /**
  * LE MIE GIOCATE VERE: per ogni segnale giocato si annotano bookmaker, quota presa e puntata.
  * Il CRM poi misura da solo:
@@ -139,11 +140,19 @@ async function getPlayed(pool) {
     const all = (await require('./sigstore').rows(pool, { strategy: 'I' })), mo = I.markOceani(all), key = r => r.event_id + '|' + r.selection;
     const jlKeys = new Set(all.filter(r => (mo.get(r.id) || {}).final).map(key));
     const byId = new Map(rows.map(r => [Number(r.id), r]));
+    // 4/12 (Christian: "fai ordine"): ogni giocata va nel tipo che aveva nella banca dati (⭐ canone, 🅱️ piano B, 🎈 svago).
+    // Il primo weekend dei soldi veri (21-22/11) era prima delle regole: riga a parte, non giudica le regole. Prima ⭐ mescolava
+    // le liste vecchie (Justice League, Prova, Coppe) e il primo weekend: sembrava -1% quando le ⭐ vere erano in attivo.
+    let flags = new Map();
+    try { const keys = [...new Set(rows.map(r => key(r)))]; if (keys.length) flags = new Map((await pool.query(`SELECT event_id, selection, canon, plan_b, svago FROM ai_db WHERE (event_id || '|' || selection) = ANY($1)`, [keys])).rows.map(f => [key(f), f])); } catch (e) { /* facoltativo */ }
     const groupOf = x => { const r = byId.get(Number(x.id)); if (!r) return 'fuori';
-      const sg = { strategy: 'I', league: r.league, selection: r.selection, odd: Number(r.signal_odd), edge_pct: r.edge_pct, pin_h: r.pin_h, pin_d: r.pin_d, pin_a: r.pin_a, play: { odd: Number(x.odd) } };
-      if (jlKeys.has(key(r)) || I.isProva(sg) || I.isCoppe(sg)) return 'stelle';
+      if (String(x.at || '') < FIRST_RULES) return 'primo';
+      const f = flags.get(key(r)) || {};
+      if (f.canon) return 'stelle'; if (f.plan_b) return 'pianoB'; if (f.svago) return 'svago';
+      const sg = { strategy: 'I', league: r.league, selection: r.selection, odd: Number(r.signal_odd), edge_pct: r.edge_pct, pin_h: r.pin_h, pin_d: r.pin_d, pin_a: r.pin_a, commence_time: r.commence_time, play: { odd: Number(x.odd) } };
       return I.isSvago(sg) ? 'svago' : 'fuori'; };
-    const acc = () => ({ n: 0, settled: 0, pnl: 0, staked: 0 }), lists = { stelle: acc(), svago: acc(), fuori: acc() };
+    void jlKeys;
+    const acc = () => ({ n: 0, settled: 0, pnl: 0, staked: 0 }), lists = { stelle: acc(), pianoB: acc(), svago: acc(), primo: acc(), fuori: acc() };
     for (const x of out.items) { const g = lists[groupOf(x)]; x.list = Object.keys(lists).find(k => lists[k] === g); g.n++; if (x.pnlEur !== null) { g.settled++; g.pnl += x.pnlEur; g.staked += Number(x.stake) || 0; } }
     for (const g of Object.values(lists)) g.roiPct = g.staked ? 100 * g.pnl / g.staked : null;
     out.lists = lists;
