@@ -1951,15 +1951,19 @@
     const note = hidden > 0 ? `<p class="muted hidnote">${hidden} ${hidden === 1 ? 'segnale nascosto' : 'segnali nascosti'} dai filtri (${[sigScope === 'mine' ? 'non giocabili sui tuoi siti' : '', sixOnly ? 'non 🎯 6 su 10' : ''].filter(Boolean).join(' o ')}). <button class="linkbtn" onclick="sixOnly=false;try{localStorage.setItem('sixOnly','0')}catch(e){};setScope('it')">Mostrali</button></p>` : '';
     if (!list.length) return top + (note ? head + note : '');
     // gli altri segnali non si giocano: nascosti finche' non li chiedi (meno confusione)
+    // 5/12 (Christian: "una volta iniziate dovrebbero sparire?"): "Da giocare" mostra solo cio' che si puo' ancora giocare. Le giocate/segnalate
+    // vanno in un riquadro chiuso in fondo; quelle gia' iniziate e non giocate escono (le ritrovi nell'Archivio a fine partita).
+    const mineList = it ? list.filter(r => r.played || r.skipped) : [];
+    const mineBox = mineList.length ? `<details class="pmore nogo mine"><summary>✍️ Già giocate o segnalate (${mineList.length})</summary>${mineList.map(r => ticket(r, chip)).join('')}</details>` : '';
+    const playable = it ? list.filter(r => !r.played && !r.skipped && Date.parse(r.commence_time) > now) : list;
     if (it && !showOthers) {
-      const mineList = list.filter(r => r.played || r.skipped), rest = list.length - mineList.length;
-      return top + (mineList.length ? `<h4 class="sechead">🎯 Le tue giocate</h4>` + mineList.map(r => ticket(r, chip)).join('') : '')
-        + (rest ? `<button class="sixbtn" onclick="showOthers=true;loadSignals()">Mostra anche gli altri ${rest} segnali · solo da guardare</button>` : '');
+      const rest = playable.length;
+      return top + (rest ? `<button class="sixbtn" onclick="showOthers=true;loadSignals()">Mostra anche ${rest === 1 ? "l'altro segnale" : `gli altri ${rest} segnali`} · solo da guardare</button>` : '') + mineBox;
     }
     // 1/12 (Christian): le ⛔ in un riquadro chiuso, cosi' in cima restano quelle che puoi giocare
-    const cards = list.map(r => ticket(r, chip)), noGo = it ? cards.filter(h => h.includes('orow sigrow no')) : [];
+    const cards = playable.map(r => ticket(r, chip)), noGo = it ? cards.filter(h => h.includes('orow sigrow no')) : [];
     const shown = cards.filter(h => !noGo.includes(h)).join('') + (noGo.length ? `<details class="pmore nogo"><summary>⛔ Da non giocare (${noGo.length})</summary>${noGo.join('')}</details>` : '');
-    return top + head + note + shown + (it ? `<button class="sixbtn" onclick="showOthers=false;loadSignals()">Nascondi gli altri segnali</button>` : '') + tail;
+    return top + head + note + shown + (it ? `<button class="sixbtn" onclick="showOthers=false;loadSignals()">Nascondi gli altri segnali</button>` : '') + mineBox + tail;
   }
   // i siti dove hai il conto (MY_BOOKS su Render) per primi, poi gli altri piu' comuni
   let myBookNames = ['888sport', 'Eurobet', 'Goldbet', 'Snai'];   // 24/11 (poi arriva quella vera da MY_BOOKS)
