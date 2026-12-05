@@ -23,10 +23,12 @@ async function getCredits(pool, env = process.env, nowMs = Date.now()) {
     const plan = r !== null ? await I.planOf(pool, c, r, nowMs) : null;
     const avg = week / 7, enough = plan ? plan.everyMin <= 240 && plan.perDay * p.daysLeft <= r : null;
     let closes = null; try { closes = await I.closingStats(pool, { nowMs }); } catch (e) { closes = null; }
+    let basketDay = 0; try { basketDay = require('./basket').SLOTS.length * 5 / 7; } catch (e) { basketDay = 0; }
     out.push({ key: 'odss', name: 'odss-api.com (quote italiane)', remaining: r, unit: 'richieste', usedToday: today, perDay: p && p.perDay, avgPerDay: Math.round(avg * 10) / 10, closes,
       resetAt: p && p.resetAt, daysLeft: p && p.daysLeft, plan,
       level: r === null ? 'info' : r <= plan.reserve ? 'bad' : enough === false ? 'warn' : 'ok',
-      text: r === null ? 'Nessuna lettura ancora.' : I.resetProbe(nowMs, c.resetDay, today) ? `Oggi è il giorno della ricarica: il conto (${r}) è quello di ieri. Il primo giro di oggi legge i crediti nuovi.` : `${r} rimaste, ${p.daysLeft} giorni alla ricarica. Piano: ${plan.hours && plan.hours.length ? `scansioni alle ${plan.hours.join(', ')}${plan.ou ? ' (con Over/Under: 2 richieste ciascuna)' : ''}` : `scansione ogni ${plan.everyMin / 60} ore`} (${plan.scansPerDay} al giorno)${plan.weekend ? ' — oggi è weekend: ogni ora' : plan.weekendHours ? ', nel weekend ogni ora dalle 9 alle 21' : ''} + circa ${plan.closesPerDay} chiusure = ${plan.perDay} al giorno; ${plan.reserve} tenute da parte per le chiusure; alla ricarica ne restano circa ${plan.leftAtReset}. Oggi ${today}, media 7 giorni ${avg.toFixed(1)}.` });
+      // 5/12: "circa 9 chiusure" confondeva: dentro c'erano anche le letture del basket
+      text: r === null ? 'Nessuna lettura ancora.' : I.resetProbe(nowMs, c.resetDay, today) ? `Oggi è il giorno della ricarica: il conto (${r}) è quello di ieri. Il primo giro di oggi legge i crediti nuovi.` : `${r} rimaste, ${p.daysLeft} giorni alla ricarica. Piano: ${plan.hours && plan.hours.length ? `scansioni alle ${plan.hours.join(', ')}${plan.ou ? ' (con Over/Under: 2 richieste ciascuna)' : ''}` : `scansione ogni ${plan.everyMin / 60} ore`} (${plan.scansPerDay} al giorno)${plan.weekend ? ' — oggi è weekend: più letture al mattino' : plan.weekendHours ? ', nel weekend alle ' + plan.weekendHours.join(', ') : ''} + circa ${Math.max(0, Math.round(plan.closesPerDay - basketDay))} chiusure${basketDay ? ` + ${require('./basket').SLOTS.length} letture basket nei feriali` : ''} = ${plan.perDay} al giorno; ${plan.reserve} tenute da parte per le chiusure; alla ricarica ne restano circa ${plan.leftAtReset}. Oggi ${today}, media 7 giorni ${avg.toFixed(1)}.` });
   });
 
   await safe(async () => {

@@ -960,7 +960,7 @@
   }
   async function loadItalia() {
     try {
-      const [i, b, L, BK, GL, TM, BR, AU, CA, OP, GU, DC, FT] = await Promise.all([getJson('/api/tracker/italia'), getJson('/api/tracker/italia?s=B').catch(() => null), getJson('/api/tracker/learning').catch(() => null), getJson('/api/tracker/books').catch(() => null), null, getJson('/api/tracker/team').catch(() => null), getJson('/api/tracker/brain').catch(() => null), getJson('/api/tracker/auto-played').catch(() => null), getJson('/api/tracker/calibration').catch(() => null), getJson('/api/tracker/opinion').catch(() => null), getJson('/api/tracker/guess').catch(() => null), null, null]);   // 22/11 sera: Gol e Doppia chance tolti   // 22/11: la forma (bocciata) non si chiede piu'
+      const [i, b, L, BK, GL, TM, BR, AU, CA, OP, GU, DC, FT] = await Promise.all([getJson('/api/tracker/italia'), null, null, getJson('/api/tracker/books').catch(() => null), null, null, getJson('/api/tracker/brain').catch(() => null), null, getJson('/api/tracker/calibration').catch(() => null), getJson('/api/tracker/opinion').catch(() => null), getJson('/api/tracker/guess').catch(() => null), null, null]);   // 22/11 sera: Gol e Doppia chance tolti   // 22/11: la forma (bocciata) non si chiede piu'
       const pane = (k, html) => `<div data-anv="${k}"${anView === k ? '' : ' hidden'}>${html}</div>`;
       const seg = `<div class="seg" role="tablist">${[['a', 'Riepilogo'], ['m', 'Misure'], ['r', 'Archivio']].map(([k, t]) => `<button class="tab${anView === k ? ' on' : ''}" data-an="${k}" onclick="anTab(this)">${t}</button>`).join('')}</div>`;
       // 29/11 (Christian): Analisi risponde a "il metodo funziona?". In alto 3 numeri e le regole di adesso; il resto chiuso sotto.
@@ -968,15 +968,21 @@
         + `<details class="fold" ontoggle="if (this.open) loadOss()"><summary><span>🔭 Osservatorio</span><small>il diario delle partite: sfortuna o scelta da evitare?</small></summary><div id="anOss"><p class="muted">Carico…</p></div></details>`
         + `<details class="fold" ontoggle="if (this.open) loadBasket()"><summary><span>🏀 Basket sulla carta</span><small>vincente sui tuoi siti contro Pinnacle, dal 2/12</small></summary><div id="anBasket"><p class="muted">Carico…</p></div></details>`
         + `<details class="fold" ontoggle="if (this.open) loadWatch()"><summary><span>🔬 In osservazione</span><small>le idee che si misurano verso le 100 partite</small></summary><div id="anWatch"><p class="muted">Carico…</p></div></details>`
-        + `<details class="fold quiet" ontoggle="lazyFill(this, 'mis')"><summary><span>🔧 Misure del sistema</span><small>IA contro Pinnacle, siti, cervello, storico</small></summary><div class="lazy"></div></details>`
-        + `<details class="fold quiet" ontoggle="lazyFill(this, 'arc')"><summary><span>🗄️ Archivio</span><small>la vecchia pagella, giocate simulate, strategie scartate</small></summary><div class="lazy"></div></details>`;
+        // 5/12 (Christian): tolto l'Archivio vecchio (pagella dei supereroi, giocate simulate, Strategia A: regole non piu' usate, quasi meta' pagina).
+        // I dati restano nel database e nel backup. Le Misure hanno in alto il riassunto: il resto si apre solo se serve.
+        + `<details class="fold quiet" ontoggle="lazyFill(this, 'mis')"><summary><span>🔧 Misure del sistema</span><small>${misSummary(GU)}</small></summary><div class="lazy"></div></details>`;
       // 29/11: le parti chiuse si costruiscono solo quando le apri (la pagina si apre più fluida)
       LAZY.mis = () => guessCard(GU) + brainCard(BR) + storicoCard(CA) + parereCard(OP) + booksCard(BK) + paperCard(i);
-      LAZY.arc = () => teamCard(TM) + autoCard(AU) + ruleCard(i) + heroTeam() + final6Card(i) + final4Card(i) + final5Card(i) + finalCard(i) + final2Card(i) + final3Card(i) + learnCard(L) + oddsCard(i) + (b && b.strategy === 'B' ? oddsCard(b) : '');
+      void TM; void AU; void L; void b;
       loadAnNow();
     } catch (e) { $('italia').innerHTML = '<div class="empty">Non riesco a caricare le strategie I e B: ' + esc(e.message) + '</div>'; }
   }
   const LAZY = {};
+  // 5/12: la riga riassunto delle Misure: chi indovina di piu' tra IA e Pinnacle, sulle partite dal vivo
+  function misSummary(GU) {
+    try { const a = GU && GU.ai && GU.ai.live, p = GU && GU.live; if (!a || !p || !a.n) return 'IA contro Pinnacle, siti, storico';
+      const d = a.pct - p.pct, verdict = Math.abs(d) < 3 ? 'pari' : d > 0 ? "meglio l'IA" : 'meglio Pinnacle';
+      return `In breve: IA ${num(a.pct, 0)}% · Pinnacle ${num(p.pct, 0)}% su ${a.n} partite · ${verdict}`; } catch (e) { return 'IA contro Pinnacle, siti, storico'; } }
   function lazyFill(d, k) { const box = d.querySelector('.lazy'); if (d.open && box && !box.dataset.done && LAZY[k]) { try { box.innerHTML = LAZY[k](); box.dataset.done = '1'; } catch (e) { box.innerHTML = '<p class="muted">Non disponibile adesso.</p>'; } } }
   // 📏 LE REGOLE DI ADESSO (29/11): una sola scheda, scritta a mano, da aggiornare a ogni cambio di regola
   function rulesNowCard() {
@@ -1052,15 +1058,18 @@
       const row = (name, x, note) => { if (!x) return ''; const n = x.settled, pc = Math.min(100, n), lv = n < 100 ? 'info' : x.roiPct > 0 && x.avgClvPct > 0 ? 'ok' : 'warn';
         return `<div class="prow"><span class="sdot ${lv}"></span><div><b>${esc(name)}</b> <small class="muted">${esc(note)}</small><br><span class="muted tnum">${n}/100 partite · resa ${x.roiPct == null ? '–' : (x.roiPct > 0 ? '+' : '') + num(x.roiPct, 0) + '%'} · valore ${x.avgClvPct == null ? '–' : (x.avgClvPct > 0 ? '+' : '') + num(x.avgClvPct, 1) + '%'}${/siti sopra/.test(name) && x.movePts != null ? ` · Pinnacle dopo ${x.movePts > 0 ? '+' : '−'}${num(Math.abs(x.movePts), 1)} punti` : ''}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${pc}%"></i></div></div></div>`; };
       box.innerHTML = `<section class="block"><div class="card3">
-        ${row('⭐ Favorita 8–12%', g('⭐ Favorita 8–12%'), 'favorita, quota 1,60–3, mai pareggio: candidata a più peso (dal 5/12 contano solo queste)')}
-        ${row('Vantaggio sopra il 12%', g('Vantaggio 12%+'), 'ora a 1 € fisso')}
-        ${row('🅱️ Piano B', g('🅱️ Piano B'), 'tutti i segnali della regola (favorita, 3–5%, quota 1,60–3): si torna indietro se il valore va sotto zero')}
-        ${row('🤝 IA e Pinnacle d\'accordo', g('🤝 IA e Pinnacle d\'accordo'), 'schede complete dal 28/11')}
-        ${row('📈 Mercato a favore', g('📈 Mercato a favore'), 'possibile indice di accordo')}
+        <h4 style="margin:2px 0 4px">🎯 Vicine alla decisione</h4>
         ${row('⭐ Favorita a quota 2,50–3', g('⭐ Favorita a quota 2,50–3'), 'favorita, vantaggio dal 3%: candidata a più peso (dal 2/12)')}
-        ${siteRows}
+        ${row('⭐ Favorita 8–12%', g('⭐ Favorita 8–12%'), 'favorita, quota 1,60–3, mai pareggio: candidata a più peso (dal 5/12 contano solo queste)')}
+        <h4 style="margin:12px 0 4px">🧪 Altre idee</h4>
+        ${row('🤝 IA e Pinnacle d\'accordo', g('🤝 IA e Pinnacle d\'accordo'), 'schede complete dal 28/11')}
         ${row('👥 5+ siti sopra Pinnacle', g('👥 5+ siti sopra Pinnacle'), 'Pinnacle poi si corregge? (dal 29/11)')}
-      </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide solo a 100 partite, nelle revisioni. Sotto: le prove sulla carta.</p></section>`;
+        ${row('📈 Mercato a favore', g('📈 Mercato a favore'), 'possibile indice di accordo')}
+        ${row('Vantaggio sopra il 12%', g('Vantaggio 12%+'), 'a 1 € fisso: spesso quote sbagliate')}
+        ${siteRows ? `<details class="pmore" style="margin-top:8px"><summary>🏪 Valore per sito (si decide a 50 partite)</summary>${siteRows}</details>` : ''}
+        <h4 style="margin:12px 0 4px">✅ Già decise</h4>
+        ${row('🅱️ Piano B', g('🅱️ Piano B'), 'deciso il 2/12: resta a 1 € (valore alla chiusura positivo); si torna indietro se va sotto zero')}
+      </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide solo a 100 partite, e solo se reggono in tutti e due i periodi.</p></section>`;
       ['bivioBox', 'concordiBox', 'miglioriBox', 'sicureBox'].forEach(id => { const el = $(id); if (el && !el.hidden) box.appendChild(el); });
     } catch (e) { box.innerHTML = '<p class="muted">Non disponibile adesso: riprova tra poco.</p>'; }
   }
@@ -1713,7 +1722,7 @@
       const idH = (A.identikit || []).map(x => `<div class="prow"><span class="sdot ${x.top > x.all + (x.num ? 0.1 : 5) ? 'ok' : x.top < x.all - (x.num ? 0.1 : 5) ? 'bad' : 'info'}"></span><div>${esc(x.label)}: <b>${x.num ? p1(x.top) : pc(x.top)}</b> nelle ottime <span class="muted">(su tutte ${x.num ? p1(x.all) : pc(x.all)})</span></div></div>`).join('');
       box.innerHTML = `<h3>🧬 Banca dati IA <small class="muted">· ${A.n} partite, ${A.settled} chiuse, ${A.ottime} ottime</small></h3>
         <p class="muted" style="font-size:14px;margin:4px 0 8px;">Per ogni partita che il CRM vede salva la fotografia al momento del segnale (quota, vantaggio, Pinnacle, IA, mercato, ore prima…), poi il risultato e il valore alla chiusura. <b>Buona</b> = il valore alla chiusura è positivo (la quota era giusta); <b>ottima</b> = buona e anche vinta. Le partite prima del 28/11 sono ricostruite dai segnali, senza il pronostico IA (${A.live} schede complete dal 28/11). Non cambia le puntate: serve a capire e a scegliere le prossime regole, con almeno 100 partite.</p>
-        ${idH ? `<h4 style="margin:10px 0 4px">Identikit delle ottime</h4>${idH}` : ''}
+        ${''/* 5/12: tolto l'Identikit delle ottime (righe tipo 99% contro 100%: non dicevano niente) */}${void idH || ''}
         <h4 style="margin:12px 0 4px">Per caratteristica</h4>
         <div style="overflow-x:auto"><table class="tnum" style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="text-align:left"><th>Gruppo</th><th>Partite</th><th>Vinte/attese</th><th>Resa</th><th>Valore</th><th>Ottime</th></tr></thead><tbody>${rowsH}</tbody></table></div>
         <p class="muted" style="font-size:12.5px;margin-top:6px">Resa = guadagno con 1 € a partita sulle chiuse · Valore = media contro la chiusura di Pinnacle · Ottime = % delle chiuse che erano buone e vinte.</p>`;
