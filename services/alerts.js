@@ -23,10 +23,12 @@ function messageOf(r) {
   const who = r.pick === '1' ? r.home : r.pick === '2' ? r.away : null;
   const pick = `${r.pick} · ${who ? 'vince ' + who : 'pareggio'}`;
   const book = r.play ? r.play.book : r.book, odd = r.play ? r.play.odd : r.odd;
+  // 5/12 (Christian): anche il secondo dei suoi siti con la quota ancora sopra il minimo, se c'e' (se il primo l'ha gia' abbassata)
+  const minO = Number(r.min_odd) || 0, alt2 = Object.entries(r.alt || {}).filter(([b2, v]) => b2 !== book && Number(v) >= minO && Number(v) > 1).sort((x, y) => Number(y[1]) - Number(x[1]))[0] || null;
   const stake = r.planB || r.svagoPick || Number(r.edge_pct) > 12 ? '1 €' : 'la puntata è sulla scheda';
   return {
     title: `${r.svagoPick ? '🎈 Svago' : r.planB ? '🅱️ Piano B' : '⭐ Da giocare'}: ${r.home} – ${r.away}`,
-    message: `${pick} su ${book} a ${n2(odd)} (minimo ${n2(r.min_odd || odd)})\n💶 ${stake} · entro le ${hm(T(r.commence_time) - 30 * 60000)}`,
+    message: `${pick} su ${book} a ${n2(odd)} (minimo ${n2(r.min_odd || odd)})${alt2 ? `\noppure ${alt2[0]} a ${n2(alt2[1])}` : ''}\n💶 ${stake} · entro le ${hm(T(r.commence_time) - 30 * 60000)}`,
   };
 }
 

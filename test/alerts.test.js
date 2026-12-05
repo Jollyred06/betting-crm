@@ -5,6 +5,9 @@ const r = { id: 1, event_id: 'e1', selection: 'away', pick: '2', home: 'Siroki',
 const m = A.messageOf(r);
 assert.ok(m.title.startsWith('⭐') && m.title.includes('Siroki – Zrinjski'), m.title);
 assert.ok(m.message.includes('2 · vince Zrinjski su 888sport a 1,90 (minimo 1,85)') && m.message.includes('entro le 18:00'), m.message);
+// 5/12: "oppure" con il secondo sito sopra il minimo; niente se e' sotto
+assert.ok(A.messageOf({ ...r, alt: { '888sport': 1.9, Eurobet: 1.88, Snai: 1.8 } }).message.includes('oppure Eurobet a 1,88'));
+assert.ok(!A.messageOf({ ...r, alt: { '888sport': 1.9, Snai: 1.8 } }).message.includes('oppure'));
 assert.ok(A.messageOf({ ...r, planB: true }).title.startsWith('🅱️') && A.messageOf({ ...r, planB: true }).message.includes('💶 1 €'));
 (async () => {
   // senza canale non manda niente
