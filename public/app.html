@@ -310,7 +310,10 @@
 @media (prefers-color-scheme: dark){.chip.top{background:#1a2a44;color:#9cc0ff;border-color:#2f4a75}}
 .probline{font-size:13.5px;color:var(--muted);margin-top:4px}.probline b.pos{color:var(--ok)}.probline b.neg{color:var(--bad)}
 .aday summary .jlline{display:block;margin-top:4px;font-size:15px}
-.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 4px;width:100%;max-width:340px}.pgrid>div.bk{grid-column:1 / -1}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 4px;width:100%;max-width:340px}.pgrid>div.bk,.pgrid>div.what{grid-column:1 / -1}
+.pgrid>div.what{border:1.5px solid var(--ok);background:rgba(27,138,75,.14)}.pgrid>div.what b{display:flex;align-items:center;gap:10px;white-space:normal}
+.pgrid .sign{flex:none;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:10px;background:var(--ok);color:#fff;font-size:30px}
+.pgrid .wt{font-family:var(--body);font-size:18px;font-weight:800;line-height:1.2}
 .pgrid>div{display:flex;flex-direction:column;gap:1px;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);min-width:0}
 .pgrid small{font-size:12px;color:var(--muted)}.pgrid b{font-family:var(--display);font-size:25px;line-height:1.05;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pgrid>div.min{border-color:#e0b45a}.pgrid>div.min b{color:#e0b45a}
@@ -1456,11 +1459,14 @@
     const full = r.played || r.skipped ? '' : sv ? `<div class="stakebox">💶 Punta <b>1 €</b><small class="muted tnum">🎈 svago: sempre 1 €, solo per divertimento</small></div>` : stakeLine0(r);
     const m = /Punta <b>([\d.,]+) €/.exec(full), stake = m ? m[1] : null, warn = no || r.played || r.skipped ? '' : cashCheck(r, stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1);
     const book = r.play ? r.play.book : r.book;
-    const head = `<div class="vline ${kind[0]}">${kind[1]}${no ? ` <span>· ${esc(no)}</span>` : ` <span>· <b>${esc(pickLong(r))}</b></span>`}</div>`;
+    // 6/12 (Christian: "anche cosa devo giocare deve essere ben visibile"): l'esito va nella casella grande in cima, non piu' nella riga verde
+    const grid = !no && !r.played && !r.skipped;
+    const head = `<div class="vline ${kind[0]}">${kind[1]}${no ? ` <span>· ${esc(no)}</span>` : grid ? '' : ` <span>· <b>${esc(pickLong(r))}</b></span>`}</div>`;
+    const what = r.pick === '1' ? `vince ${r.home}` : r.pick === '2' ? `vince ${r.away}` : 'pareggio';
     // 6/12 (Christian: "quando gioco vado di fretta: sito, quota, euro devono essere chiarissimi"): le tre cose da fare in tre caselle
     // grandi (quanto, dove, quota minima), sotto il secondo sito e l'orario. La puntata si ricorda per "Ho giocato" (prima era sempre 1 €).
     if (!no && !r.played && !r.skipped) stakeShown[r.id] = { book, stake: stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1 };
-    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div><small>Punta</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div><div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
+    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div><small>Punta</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div><div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, full)}</details>`;
     const acts = no && !r.played && !r.skipped ? '' : `${r.played || r.skipped ? '' : bookLink(r)}${playActions(r)}`;
     return `<article class="orow${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
