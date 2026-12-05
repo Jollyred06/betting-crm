@@ -23,9 +23,9 @@ function messageOf(r) {
   const who = r.pick === '1' ? r.home : r.pick === '2' ? r.away : null;
   const pick = `${r.pick} · ${who ? 'vince ' + who : 'pareggio'}`;
   const book = r.play ? r.play.book : r.book, odd = r.play ? r.play.odd : r.odd;
-  const stake = r.planB || Number(r.edge_pct) > 12 ? '1 €' : 'la puntata è sulla scheda';
+  const stake = r.planB || r.svagoPick || Number(r.edge_pct) > 12 ? '1 €' : 'la puntata è sulla scheda';
   return {
-    title: `${r.planB ? '🅱️ Piano B' : '⭐ Da giocare'}: ${r.home} – ${r.away}`,
+    title: `${r.svagoPick ? '🎈 Svago' : r.planB ? '🅱️ Piano B' : '⭐ Da giocare'}: ${r.home} – ${r.away}`,
     message: `${pick} su ${book} a ${n2(odd)} (minimo ${n2(r.min_odd || odd)})\n💶 ${stake} · entro le ${hm(T(r.commence_time) - 30 * 60000)}`,
   };
 }
@@ -33,7 +33,7 @@ function messageOf(r) {
 // 5/12: prima le notifiche del browser (gratis, iscrizione dalla pagina), poi ntfy se configurato. Basta che arrivi una delle due.
 async function push(msg, { env = process.env, http = axios, pool = null, webpush = null } = {}) {
   let browser = null;
-  if (pool) { try { browser = await (webpush || require('./webpush')).sendAll(pool, { title: msg.title, message: msg.message, click: msg.click, tag: msg.tag }); } catch (e) { browser = { sent: 0, error: e.message }; } }
+  if (pool) { try { browser = await (webpush || require('./webpush')).sendAll(pool, { title: msg.title, message: msg.message, click: msg.click, tag: msg.tag, silent: !!msg.silent }); } catch (e) { browser = { sent: 0, error: e.message }; } }
   const nt = await pushNtfy(msg, { env, http });
   const sent = !!(nt.sent || (browser && browser.sent > 0));
   return { ...nt, configured: !!(nt.configured || (browser && browser.configured)), sent, ntfy: nt, browser };
@@ -55,16 +55,19 @@ async function pushNtfy({ title, message, click, tags = [], priority = 4 }, { en
 
 /** Dopo ogni calcolo della pagina Oggi: una notifica per ogni ⭐/🅱️ nuova. Non blocca mai la pagina. */
 async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = Date.now(), subs = null } = {}) {
-  if (!out || !Array.isArray(out.best) || !out.best.length) return 0;
+  // 5/12 (Christian, "si"): anche lo 🎈 Svago, ma SENZA suono (solo nella tendina): il suono resta delle ⭐ e 🅱️
+  const sv = new Set(Array.isArray(out && out.svagoList) ? out.svagoList : []);
+  if (!out || ((!Array.isArray(out.best) || !out.best.length) && !sv.size)) return 0;
   if (!env.NTFY_TOPIC && !(subs != null ? subs : await require('./webpush').countSubs(pool))) return 0;   // nessun canale: niente da fare
   await ensure(pool);
-  const ids = new Set(out.best); let n = 0;
+  const ids = new Set([...(out.best || []), ...sv]); let n = 0;
   for (const r of out.recent || []) {
     if (!ids.has(r.id) || r.played || r.skipped || T(r.commence_time) <= nowMs) continue;
     const key = `${r.event_id}|${r.selection}`;
     const q = await pool.query('INSERT INTO alerts_sent (key) VALUES ($1) ON CONFLICT (key) DO NOTHING', [key]);
     if (!q.rowCount) continue;
-    const res = await push({ ...messageOf(r), tag: key }, { env, http, pool });
+    const svago = sv.has(r.id) && !(out.best || []).includes(r.id);
+    const res = await push({ ...messageOf(svago ? { ...r, svagoPick: true } : r), tag: key, silent: svago, priority: svago ? 2 : 4 }, { env, http, pool });
     if (res.sent) n++; else await pool.query('DELETE FROM alerts_sent WHERE key = $1', [key]).catch(() => null);   // riprova alla prossima
   }
   return n;

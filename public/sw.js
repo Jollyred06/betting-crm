@@ -13,7 +13,7 @@ self.addEventListener('fetch', e => {
 // 5/12: 🔔 notifiche del browser. Il CRM manda {title, body, url, tag}; toccandola si apre (o si porta avanti) la pagina Oggi.
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Betting CRM', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Betting CRM', { body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.tag || undefined, renotify: !!d.tag, requireInteraction: true, vibrate: [200, 100, 200], data: { url: d.url || '/app.html' } }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Betting CRM', { body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.tag || undefined, renotify: !!d.tag && !d.silent, silent: !!d.silent, requireInteraction: !d.silent, vibrate: d.silent ? undefined : [200, 100, 200], data: { url: d.url || '/app.html' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

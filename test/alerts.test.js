@@ -20,6 +20,13 @@ assert.ok(A.messageOf({ ...r, planB: true }).title.startsWith('🅱️') && A.me
   assert.strictEqual(await A.fromItalia(pool, out, { env, http, nowMs: Date.parse('2030-01-01T10:00:00Z') }), 1);
   assert.strictEqual(await A.fromItalia(pool, out, { env, http, nowMs: Date.parse('2030-01-01T10:00:00Z') }), 0, 'niente doppioni');
   assert.strictEqual(sent[0].topic, 'prova-segreta'); assert.strictEqual(sent.length, 1);
+  // 5/12: lo Svago arriva senza suono e con il titolo 🎈
+  { const got = []; const wp = { sendAll: async (p2, m2) => { got.push(m2); return { configured: true, sent: 1 }; } };
+    const A2 = A; const pool2 = { query: async (sql, p) => (/INSERT INTO alerts_sent/.test(sql) ? { rowCount: 1 } : { rowCount: 0, rows: [] }) };
+    const out2 = { best: [], svagoList: [7], recent: [{ ...r, id: 7, event_id: 'e7' }] };
+    const http2 = { post: async (u, b) => { got.push(b); } };
+    assert.strictEqual(await A2.fromItalia(pool2, out2, { env: { NTFY_TOPIC: 'x' }, http: http2, nowMs: Date.parse('2030-01-01T10:00:00Z') }), 1);
+    const nt = got.find(x => x.topic); assert.ok(nt.title.startsWith('🎈 Svago') && nt.priority === 2 && /1 €/.test(nt.message), JSON.stringify(nt)); void wp; }
   console.log('alerts: tutti i controlli passati');
 })().catch(e => { console.error(e); process.exit(1); });
 // 5/12: con NTFY_TOKEN la richiesta porta il token (il limite diventa quello dell'account, non dell'indirizzo condiviso di Render)

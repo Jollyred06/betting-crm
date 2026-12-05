@@ -42,13 +42,13 @@ async function subscribe(pool, sub, label) {
 async function unsubscribe(pool, endpoint) { await ensure(pool); const r = await pool.query(`DELETE FROM push_subs WHERE endpoint = $1`, [String(endpoint || '')]); return { deleted: r.rowCount }; }
 
 /** Manda un avviso a tutti i telefoni iscritti. Non lancia mai: torna quanti l'hanno ricevuto. */
-async function sendAll(pool, { title, message, click, tag }, { send } = {}) {
+async function sendAll(pool, { title, message, click, tag, silent = false }, { send } = {}) {
   try {
     await ensure(pool);
     const subs = (await pool.query(`SELECT id, sub FROM push_subs`)).rows;
     if (!subs.length) return { configured: false, sent: 0 };
     const k = await getKeys(pool);
-    const payload = JSON.stringify({ title, body: message, url: click || '/app.html', tag: tag || undefined });
+    const payload = JSON.stringify({ title, body: message, url: click || '/app.html', tag: tag || undefined, silent: !!silent || undefined });
     const doSend = send || ((sub, p) => lib().sendNotification(sub, p, { vapidDetails: { subject: 'https://betting-crm.onrender.com', publicKey: k.publicKey, privateKey: k.privateKey }, TTL: 3 * 3600, urgency: 'high' }));
     let sent = 0; const errors = [];
     for (const s of subs) {
