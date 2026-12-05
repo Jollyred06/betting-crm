@@ -23,6 +23,10 @@ async function ensure(pool) {
     UNIQUE (event_id, selection))`);
   // 29/11 (Christian: "mettilo anche adesso"): quanti siti italiani pagano sopra il prezzo giusto di Pinnacle al momento del segnale
   await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS books_above INTEGER');
+  // 5/12 (Christian: "aggiungi dati alla banca dati IA"): la quota c'era ancora alla chiusura sui suoi siti? giocata o no (e perche')?
+  // giorno, ora e livello del campionato. Solo misure: nessuna regola le usa.
+  for (const col of ['close_ok BOOLEAN', 'played BOOLEAN', 'played_stake NUMERIC', 'skip_reason TEXT', 'weekday SMALLINT', 'ko_hour SMALLINT', 'major BOOLEAN'])
+    await pool.query(`ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS ${col}`);
   ensured = true;
   const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM ai_db');
   if (!rows[0].n) await backfill(pool).catch(e => console.warn('aidb backfill:', e.message));
@@ -116,6 +120,15 @@ function summarize(rows) {
     // 5/12 (backup): la proposta e' dare piu' peso SOLO alle favorite 8-12% (quota 1,60-3, mai pareggio): "Vantaggio 8-12%" contava
     // anche pareggi e sfavorite (93 contro 35 favorite). Si misura questa, verso le 100
     ['⭐ Favorita 8–12%', r => r.is_fav === true && !r.is_draw && r.edge >= 8 && r.edge < 12 && r.odd >= 1.6 && r.odd <= 3],
+    // 5/12: i dati nuovi (si leggono nella tabella della Banca dati IA)
+    ['⏱️ Quota ancora buona alla chiusura', r => r.close_ok === true],
+    ['⏱️ Quota già scesa alla chiusura', r => r.close_ok === false],
+    ['✍️ Giocate da te', r => r.played === true],
+    ['🚫 Non giocate: quota scesa', r => r.skip_reason === 'quota'],
+    ['📅 Weekend', r => Number(r.weekday) >= 6],
+    ['📅 Feriali', r => Number(r.weekday) >= 1 && Number(r.weekday) <= 5],
+    ['🏟️ Campionati principali', r => r.major === true],
+    ['🏟️ Serie minori', r => r.major === false],
     ['👥 5+ siti sopra Pinnacle', r => r.ba !== null && r.ba >= 5], ['👤 1–2 siti sopra Pinnacle', r => r.ba !== null && r.ba >= 1 && r.ba <= 2],
   ];
   const profile = groups.map(([l, f]) => grp(l, f)).filter(g => g.n > 0);
@@ -151,9 +164,35 @@ async function getAidb(pool) {
       WHERE s.event_id = a.event_id AND s.selection = a.selection AND s.quotes IS NOT NULL AND s.pin_h IS NOT NULL ORDER BY s.created_at LIMIT 1) s ON true WHERE a.books_above IS NULL LIMIT 3000`)).rows;
     for (const m of miss) { const n = booksAbove(m.quotes, m.selection, { h: m.pin_h, d: m.pin_d, a: m.pin_a }); if (n !== null) await pool.query('UPDATE ai_db SET books_above = $2 WHERE id = $1', [m.id, n]); }
   } catch (e) { console.warn('aidb siti sopra:', e.message); }
+  try { await fillExtra(pool); } catch (e) { console.warn('aidb dati in piu:', e.message); }
   const rows = (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct
     FROM ai_db a ORDER BY a.commence_time DESC LIMIT 20000`)).rows;
   return summarize(rows);
 }
 
-module.exports = { ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove };
+const MY = ['888sport_it', 'eurobet', 'goldbet', 'snai'], IDX = { home: 0, draw: 1, away: 2 };
+/** Puro: sui siti di Christian la quota era ancora almeno al minimo alla chiusura? null se non misurata. */
+function closeOk(closeQuotes, selection, minOdd) {
+  const q = typeof closeQuotes === 'string' ? (() => { try { return JSON.parse(closeQuotes); } catch (e) { return null; } })() : closeQuotes;
+  const i = IDX[selection], m = Number(minOdd); if (!q || i === undefined || !(m > 1)) return null;
+  const v = MY.map(b => q[b] && Number(q[b][i])).filter(x => x > 1); if (!v.length) return null;
+  return Math.max(...v) >= m - 1e-9;
+}
+const MAJOR_RE = '^(Serie A|Serie B|Premier League|Championship|La ?Liga|LaLiga|Segunda|Bundesliga|2\\. Bundesliga|Ligue 1|Ligue 2|Eredivisie|Primeira Liga|Champions League|Europa League|Conference League)';
+async function fillExtra(pool) {
+  // giorno (1 = lunedi'), ora del calcio d'inizio (ora italiana), campionato principale o no: una volta sola
+  await pool.query(`UPDATE ai_db SET weekday = EXTRACT(ISODOW FROM commence_time AT TIME ZONE 'Europe/Rome'), ko_hour = EXTRACT(HOUR FROM commence_time AT TIME ZONE 'Europe/Rome'),
+    major = (league ~* '${MAJOR_RE}') WHERE weekday IS NULL AND commence_time IS NOT NULL`);
+  // giocata (con la puntata) o non giocata (con il motivo): sempre allineate, anche dopo una cancellazione
+  await pool.query(`UPDATE ai_db a SET played = (x.stake IS NOT NULL), played_stake = x.stake, skip_reason = x.reason
+    FROM (SELECT a2.id, (SELECT p.stake FROM played_bets p JOIN italia_signals s ON s.id = p.signal_id WHERE s.event_id = a2.event_id AND s.selection = a2.selection ORDER BY p.id LIMIT 1) AS stake,
+                 (SELECT k.reason FROM skipped_bets k JOIN italia_signals s ON s.id = k.signal_id WHERE s.event_id = a2.event_id AND s.selection = a2.selection ORDER BY k.id LIMIT 1) AS reason
+          FROM ai_db a2 WHERE a2.commence_time > NOW() - INTERVAL '60 days') x
+    WHERE x.id = a.id AND (a.played IS DISTINCT FROM (x.stake IS NOT NULL) OR a.played_stake IS DISTINCT FROM x.stake OR a.skip_reason IS DISTINCT FROM x.reason)`).catch(e => console.warn('aidb giocate:', e.message));
+  // la quota c'era ancora alla chiusura? (dalle quote lette alla chiusura), una volta sola
+  const miss = (await pool.query(`SELECT a.id, a.selection, a.min_odd, s.close_quotes FROM ai_db a JOIN LATERAL (SELECT close_quotes FROM italia_signals s
+    WHERE s.event_id = a.event_id AND s.selection = a.selection AND s.close_quotes IS NOT NULL ORDER BY s.created_at DESC LIMIT 1) s ON true WHERE a.close_ok IS NULL LIMIT 3000`)).rows;
+  for (const m of miss) { const ok = closeOk(m.close_quotes, m.selection, m.min_odd); if (ok !== null) await pool.query('UPDATE ai_db SET close_ok = $2 WHERE id = $1', [m.id, ok]); }
+}
+
+module.exports = { ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };

@@ -32,3 +32,13 @@ assert.ok(S.identikit.length && S.identikit[0].top === 100);
     { ...s, event_id: 'b3', is_fav: true, is_draw: false, edge_pct: 4, odd: 3.4, plan_b: false, result: 'won' }]);
   assert.strictEqual(S3.profile.find(g => g.label === '🅱️ Piano B').n, 1); }
 console.log('aidb: tutti i controlli passati');
+// 5/12: la quota c'era ancora alla chiusura sui siti di Christian?
+{
+  const { closeOk } = require('../services/aidb');
+  const q = { snai: [2.6, 2.9, 2.5], eurobet: [2.65, 2.9, 2.45], netwin: [3, 3, 3] };
+  assert.strictEqual(closeOk(q, 'home', 2.6), true, 'eurobet 2,65 sopra il minimo 2,60');
+  assert.strictEqual(closeOk(q, 'away', 2.6), false, 'sui suoi siti al massimo 2,50 (netwin non conta)');
+  assert.strictEqual(closeOk(JSON.stringify(q), 'draw', 2.9), true);
+  assert.strictEqual(closeOk(null, 'home', 2), null); assert.strictEqual(closeOk(q, 'home', null), null);
+  console.log('quota ancora buona alla chiusura: ok');
+}
