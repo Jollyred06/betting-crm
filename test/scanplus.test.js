@@ -21,10 +21,10 @@ assert.ok(!I.cfg({ ITALIA_SCAN_PLUS: 'false' }).scanPlus);
 console.log('scansioni ogni 2 ore con paracadute: ok');
 // 20/11/2026: ogni ora nel weekend se i crediti reggono contando tutti i weekend fino alla ricarica
 {
-  assert.strictEqual(c.scanHoursWeekend.length, 13); assert.ok(c.scanWeekend);
+  assert.strictEqual(c.scanHoursWeekend.length, 8); assert.ok(c.scanWeekend);   // 5/12: nel weekend 9-13 ogni ora (le ore delle stelle) + 15, 19, 21
   const mk22 = rem => hours => ({ ...I.planScans({ remaining: rem, daysLeft: 22, closesPerDay: 5, hours, maxReserve: 30 }) });
   const sat = I.choosePlan(mk22(385), c, { weekendDays: 6, isWeekend: true });
-  assert.ok(sat.weekend && sat.hours.length === 13 && sat.leftAtReset >= 30, JSON.stringify(sat));
+  assert.ok(sat.weekend && sat.hours.length === 8 && sat.leftAtReset >= 30, JSON.stringify(sat));
   const fri = I.choosePlan(mk22(385), c, { weekendDays: 6, isWeekend: false });
   assert.ok(!fri.weekend && fri.hours.length === 5 && fri.leftAtReset === sat.leftAtReset, 'nei feriali ogni 2 ore, ma il conto tiene i weekend');
   const poor = I.choosePlan(mk22(250), c, { weekendDays: 6, isWeekend: true });

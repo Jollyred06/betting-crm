@@ -66,7 +66,7 @@ function cfg(env = process.env) {
     scanHoursPlus: String(env.ITALIA_SCAN_HOURS_PLUS === undefined ? '9,13,15,19,21' : env.ITALIA_SCAN_HOURS_PLUS).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
     scanPlus: String(env.ITALIA_SCAN_PLUS || '').trim().toLowerCase() !== 'false',
     // 20/11/2026: nel weekend (500-950 partite al giorno, il valore sparisce in 1-2 ore) una scansione ogni ora, se i crediti reggono
-    scanHoursWeekend: String(env.ITALIA_SCAN_HOURS_WEEKEND === undefined ? '9,10,11,12,13,14,15,16,17,18,19,20,21' : env.ITALIA_SCAN_HOURS_WEEKEND).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
+    scanHoursWeekend: String(env.ITALIA_SCAN_HOURS_WEEKEND === undefined ? '9,10,11,12,13,15,19,21' : env.ITALIA_SCAN_HOURS_WEEKEND).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
     scanWeekend: String(env.ITALIA_SCAN_WEEKEND || '').trim().toLowerCase() !== 'false',
     monthlyCap: n('ITALIA_MONTHLY_CAP', 400),
     closeReserve: n('ITALIA_CLOSE_RESERVE', 60),
