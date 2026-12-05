@@ -1367,6 +1367,10 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
   const skippedA = await require('./played').skippedSignalIds(pool);   // 5/12: le "non giocate" si vedono anche nell'archivio
   const skippedByKeyA = new Map(all.filter(r => skippedA.get(Number(r.id))).map(r => [sigKey(r), skippedA.get(Number(r.id))]));
   const alertsA = await require('./alerts').alertTimes(pool);   // 6/12: 🔔 anche nell'archivio
+  // 6/12 (Christian: le "Justice League" dell'archivio confondevano, erano la regola vecchia): ogni partita con il gruppo che il CRM
+  // le ha DAVVERO dato in Oggi (⭐ / 🅱️ / 🎈), dalla banca dati IA, che lo registra a ogni scansione
+  let kindsA = new Map();
+  try { kindsA = new Map((await pool.query(`SELECT event_id, selection, best, plan_b, svago, canon FROM ai_db WHERE source = 'live'`)).rows.map(f => [`${f.event_id}|${f.selection}`, f])); } catch (e) { /* facoltativo */ }
   const romeDay = ms => ROME_DAY.format(new Date(ms));   // AAAA-MM-GG
   const past = latestRows(all).filter(r => T(r.commence_time) <= nowMs && (!before || romeDay(T(r.commence_time)) < before));
   const dayList = [...new Set(past.map(r => romeDay(T(r.commence_time))))].slice(0, Math.max(1, Math.min(31, days)));
@@ -1386,6 +1390,7 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
   const liveAi = (f, r) => { try { return GS.aiGuess(f, lastPin.get(r.event_id) || f, calAi, require('./calib').adjust, wAi, eloAi ? eloAi(r.home, r.away) : null); } catch (e) { return null; } };
   const guessFor = r => { const f = firstPin.get(r.event_id), g = f ? GS.guessOf(f.pin_h, f.pin_d, f.pin_a) : null, a = GS.aiPickOf(r.event_id) || (f ? liveAi(f, r) : null);
     return g ? { pin: g.pick, ai: a ? a.pick : null, aiProb: a ? a.prob : null } : null; };
+  const pastById = new Map(past.map(r => [r.id, r]));
   const out = dayList.map(day => {
     const items = past.filter(r => romeDay(T(r.commence_time)) === day).map(r => {
       const first = firstOf.get(sigKey(r));
@@ -1395,14 +1400,33 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
         jl: jlByKey.has(sigKey(r)), top: jlByKey.has(sigKey(r)) && isTop(jlByKey.get(sigKey(r))),
         guess: guessFor(r), six: !!(fin.get(first) || {}).final && isSix(r), played: played.get(Number(r.id)) || playedByKey.get(sigKey(r)) || null,
         skipped: skippedA.get(Number(r.id)) || skippedByKeyA.get(sigKey(r)) || null, alert: alertsA.get(`${r.event_id}|${r.selection}`) || null };
-    });
+    }).map(i => { const r = pastById.get(i.id), f = r ? kindsA.get(`${r.event_id}|${r.selection}`) : null; return { ...i, tracked: !!f, kind: kindOfArchive(f, !!i.played) }; });
     const cl = items.map(i => i.clv_pct).filter(v => v !== null);
     return { day, count: items.length, avgClvPct: cl.length ? cl.reduce((a, b) => a + b, 0) / cl.length : null, positivePct: cl.length ? 100 * cl.filter(v => v > 0).length / cl.length : null,
-      results: R.resultStats(items), jl: (() => { const j = items.filter(i => i.jl), t = j.filter(i => i.top), rs = R.resultStats(j), rt = R.resultStats(t);
+      results: R.resultStats(items), groups: archiveGroups(items, R), tracked: items.some(i => i.tracked), jl: (() => { const j = items.filter(i => i.jl), t = j.filter(i => i.top), rs = R.resultStats(j), rt = R.resultStats(t);
         return { count: j.length, won: rs.won, settled: rs.settled, pnlEur: rs.pnlEur, top: t.length, topWon: rt.won, topSettled: rt.settled }; })(), items };
   });
   const oldest = dayList[dayList.length - 1];
   return { days: out, more: !!oldest && past.some(r => romeDay(T(r.commence_time)) < oldest), next: oldest || null, totalPast: past.length };
+}
+
+/** Puro: il gruppo di una partita dell'archivio dai flag della banca dati IA (null = solo segnale, non proposto). */
+function kindOfArchive(f, played = false) {
+  if (!f) return null;
+  if (f.plan_b) return 'pianoB';
+  if (f.best || (played && f.canon)) return 'stella';
+  if (f.svago) return 'svago';
+  return null;
+}
+/** Puro: riepilogo del giorno per ⭐ / 🅱️ / 🎈 (a 1 € l'una, "se le giocavi tutte") e le giocate vere (puntata e quota tue). */
+function archiveGroups(items, R = require('./results')) {
+  const g = {};
+  for (const k of ['stella', 'pianoB', 'svago']) { const xs = items.filter(i => i.kind === k), st = R.resultStats(xs, 1); g[k] = { count: xs.length, won: st.won, settled: st.settled, pnlEur: st.pnlEur }; }
+  const mine = items.filter(i => i.played), done = mine.filter(i => i.result === 'won' || i.result === 'lost');
+  const stakeOf = i => Number(i.played.stake) > 0 ? Number(i.played.stake) : 1;
+  g.mine = { count: mine.length, won: done.filter(i => i.result === 'won').length, settled: done.length, staked: mine.reduce((a, i) => a + stakeOf(i), 0),
+    pnlEur: done.reduce((a, i) => a + (i.result === 'won' ? (Number(i.played.odd) - 1) * stakeOf(i) : -stakeOf(i)), 0) };
+  return g;
 }
 
 async function getItalia(pool, env = process.env, strategy = 'I') {
@@ -1679,4 +1703,4 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   return out;
 }
 
-module.exports = { scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
+module.exports = { kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
