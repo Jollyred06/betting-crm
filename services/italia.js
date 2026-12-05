@@ -1366,6 +1366,7 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
   const playedByKey = new Map(all.filter(r => played.get(Number(r.id))).map(r => [sigKey(r), played.get(Number(r.id))]));
   const skippedA = await require('./played').skippedSignalIds(pool);   // 5/12: le "non giocate" si vedono anche nell'archivio
   const skippedByKeyA = new Map(all.filter(r => skippedA.get(Number(r.id))).map(r => [sigKey(r), skippedA.get(Number(r.id))]));
+  const alertsA = await require('./alerts').alertTimes(pool);   // 6/12: 🔔 anche nell'archivio
   const romeDay = ms => ROME_DAY.format(new Date(ms));   // AAAA-MM-GG
   const past = latestRows(all).filter(r => T(r.commence_time) <= nowMs && (!before || romeDay(T(r.commence_time)) < before));
   const dayList = [...new Set(past.map(r => romeDay(T(r.commence_time))))].slice(0, Math.max(1, Math.min(31, days)));
@@ -1393,7 +1394,7 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
         win_prob: r.fair_prob ? Number(r.fair_prob) : null, final: !!(fin.get(first) || {}).final, final2: !!(fin2.get(r.id) || {}).final, final3: !!(fin3.get(first) || {}).final, final4: !!(fin4.get(r.id) || {}).final, final5: !!(fin5.get(r.id) || {}).final, final6: !!(fin6.get(r.id) || {}).final, thin: pinMarginPct(r) !== null && pinMarginPct(r) >= FINAL6.thinMarginPct,
         jl: jlByKey.has(sigKey(r)), top: jlByKey.has(sigKey(r)) && isTop(jlByKey.get(sigKey(r))),
         guess: guessFor(r), six: !!(fin.get(first) || {}).final && isSix(r), played: played.get(Number(r.id)) || playedByKey.get(sigKey(r)) || null,
-        skipped: skippedA.get(Number(r.id)) || skippedByKeyA.get(sigKey(r)) || null };
+        skipped: skippedA.get(Number(r.id)) || skippedByKeyA.get(sigKey(r)) || null, alert: alertsA.get(`${r.event_id}|${r.selection}`) || null };
     });
     const cl = items.map(i => i.clv_pct).filter(v => v !== null);
     return { day, count: items.length, avgClvPct: cl.length ? cl.reduce((a, b) => a + b, 0) / cl.length : null, positivePct: cl.length ? 100 * cl.filter(v => v > 0).length / cl.length : null,
@@ -1429,7 +1430,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 22/11: dalla copia in memoria (era la lettura piu' pesante rimasta: ~0,5 MB a ogni calcolo della pagina)
     tq: soft(evsAll.length ? require('./sigstore').rows(pool, { strategy: 'T' }).then(rs => { const want = new Set(evsAll); return { rows: rs.filter(r => want.has(r.event_id)).map(r => ({ event_id: r.event_id, phase: r.phase, quotes: r.quotes, created_at: r.created_at })) }; }) : { rows: [] }),
     pin: soft(top30.length ? pool.query(`SELECT event_id, pin_h, pin_d, pin_a, updated_at FROM goal_watch WHERE event_id = ANY($1)`, [top30]) : { rows: [] }),
-    hist: soft(top30.length ? pinHistory(pool, top30) : null), playedSum: soft(PL.getPlayed(pool)), team: soft(require('./team').stateOf(pool)), rem: soft(lastRemaining(pool))
+    hist: soft(top30.length ? pinHistory(pool, top30) : null), alerts: soft(require('./alerts').alertTimes(pool)), playedSum: soft(PL.getPlayed(pool)), team: soft(require('./team').stateOf(pool)), rem: soft(lastRemaining(pool))
   } : {};
   const rows = primaryRows(all);   // le misure restano sulla prima uscita; la F2 guarda anche le riletture
   const last = lastRes.rows[0] || null;
@@ -1467,6 +1468,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   const playedByKey = new Map(all.filter(r => played.get(Number(r.id))).map(r => [sigKey(r), played.get(Number(r.id))]));
   const skipped = isI ? ((await pre.skipped) || new Map()) : new Map();
   const skippedByKey = new Map(all.filter(r => skipped.get(Number(r.id))).map(r => [sigKey(r), skipped.get(Number(r.id))]));
+  const alertsAt = isI ? ((await pre.alerts) || new Map()) : new Map();   // 6/12: 🔔 ora della notifica e di quando l'ha aperta
   const SEL_IDX = { home: 0, draw: 1, away: 2 };
   // 1° novembre 2026: quote di TUTTI i siti dove Christian ha il conto (MY_BOOKS). Le quote dei siti fuori dalla I (es. Fastbet)
   // arrivano dalla riga T della stessa partita e della stessa lettura (stessa richiesta al feed, nessun costo in piu').
@@ -1556,7 +1558,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
       pin_margin: pinMarginPct(r), thin: pinMarginPct(r) !== null && pinMarginPct(r) >= FINAL6.thinMarginPct, solid: solidity(r),
       six: !!(fin.get(firstOf.get(sigKey(r))) || {}).final && isSix(r),
       alt: strategy === 'I' ? altOdds(r) : null, consensus: strategy === 'I' ? consOf(r) : null, score: strategy === 'I' ? scoreOf(r, consOf(r)) : null, awayThin: isAwayThin(r), played: played.get(Number(r.id)) || playedByKey.get(sigKey(r)) || null,
-      skipped: skipped.get(Number(r.id)) || skippedByKey.get(sigKey(r)) || null,
+      skipped: skipped.get(Number(r.id)) || skippedByKey.get(sigKey(r)) || null, alert: alertsAt.get(`${r.event_id}|${r.selection}`) || null,
       // dove giocarlo: il bookmaker consigliato (MY_BOOKS) con la quota piu' alta, solo se almeno la minima
       play: (() => { const a = strategy === 'I' ? altOdds(r) : null, m = r.fair_prob ? minOdd(Number(r.fair_prob), c.minEdge) : null;
         const best = Object.entries(a || {}).filter(([, v]) => m && v >= m).sort((x, y) => y[1] - x[1])[0];

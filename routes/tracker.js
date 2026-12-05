@@ -214,6 +214,10 @@ router.post('/push-sub', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
   try { res.json(await require('../services/webpush').subscribe(pool, (req.body || {}).sub, (req.body || {}).label)); } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
+// 6/12: toccata una notifica (lo manda il service worker, che non ha la chiave): segna solo l'ora della prima apertura
+router.post('/push-open', async (req, res) => {
+  try { const r = await require('../services/alerts').markOpened(pool, (req.body || {}).tag); res.status(r.ok ? 200 : 400).json(r); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 // 🔭 Osservatorio, parte 1: il diario delle partite (30/11, solo lettura)
 router.get('/osservatorio', async (req, res) => {
   try { res.json(await require('../services/osservatorio').getOsservatorio(pool)); } catch (err) { res.status(500).json({ error: err.message }); }

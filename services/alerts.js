@@ -15,7 +15,27 @@ let ensured = false;
 async function ensure(pool) {
   if (ensured) return;
   await pool.query('CREATE TABLE IF NOT EXISTS alerts_sent (key TEXT PRIMARY KEY, sent_at TIMESTAMPTZ DEFAULT NOW())');
+  // 6/12 (Christian, "non ricordo" se le notifiche delle ⭐ erano arrivate): quando tocca la notifica si segna l'ora
+  await pool.query('ALTER TABLE alerts_sent ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ');
+  // le notifiche di prima restano senza (NULL): per quelle l'apertura non si sa, non e' "non aperta"
+  await pool.query('ALTER TABLE alerts_sent ADD COLUMN IF NOT EXISTS track_open BOOLEAN');
+  await pool.query('ALTER TABLE alerts_sent ALTER COLUMN track_open SET DEFAULT TRUE');
   ensured = true;
+}
+
+const isoOf = x => x == null ? null : x instanceof Date ? x.toISOString() : String(x);
+const KEY_RE = /^[^|\s]{1,160}\|(home|draw|away)$/;
+/** Ora di invio e di apertura di ogni notifica, per chiave "event_id|selection". */
+async function alertTimes(pool) {
+  try { await ensure(pool); return new Map((await pool.query('SELECT key, sent_at, opened_at, track_open FROM alerts_sent')).rows.map(r => [r.key, { sent: isoOf(r.sent_at), opened: isoOf(r.opened_at), tracked: r.track_open === true }])); }
+  catch (e) { return new Map(); }
+}
+/** Toccata la notifica: si segna la prima apertura (solo per notifiche davvero mandate). */
+async function markOpened(pool, key) {
+  if (typeof key !== 'string' || !KEY_RE.test(key)) return { ok: false, error: 'chiave non valida' };
+  await ensure(pool);
+  const q = await pool.query('UPDATE alerts_sent SET opened_at = NOW() WHERE key = $1 AND opened_at IS NULL', [key]);
+  return { ok: true, updated: q.rowCount };
 }
 
 /** Puro: il testo della notifica per una scheda di getItalia. */
@@ -83,4 +103,4 @@ async function test({ env = process.env, http = axios, pool = null } = {}) {
   return push({ title: '🔔 Prova avvisi Betting CRM', message: 'Funziona! Quando esce una ⭐ o una 🅱️ ti arriva un messaggio come questo.', priority: 3 }, { env, http, pool });
 }
 
-module.exports = { messageOf, push, fromItalia, test };
+module.exports = { alertTimes, markOpened, KEY_RE, messageOf, push, fromItalia, test };

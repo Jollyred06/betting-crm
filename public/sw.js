@@ -1,6 +1,6 @@
 /* Service worker minimo: la pagina si apre anche senza rete (con l'ultima copia) e si aggiorna sempre da rete quando c'e'.
    I dati (/api/...) non si salvano mai: devono essere sempre freschi. */
-const CACHE = 'betting-crm-v2';
+const CACHE = 'betting-crm-v3';
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/app.html', '/icon-192.png'])).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -17,6 +17,9 @@ self.addEventListener('push', e => {
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  // 6/12: si segna l'ora in cui la notifica e' stata aperta (per capire se le ⭐ si perdono per il ritardo o per il sito)
+  const tag = e.notification.tag;
+  if (tag) e.waitUntil(fetch('/api/tracker/push-open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag }) }).catch(() => null));
   const url = (e.notification.data && e.notification.data.url) || '/app.html';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => { const w = ws.find(x => x.url.includes('/app.html')); return w ? w.focus().then(c => c.navigate ? c.navigate(url).catch(() => c) : c) : self.clients.openWindow(url); }));
 });

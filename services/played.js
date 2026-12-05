@@ -174,7 +174,7 @@ async function getPlayed(pool) {
 
 /** Id dei segnali gia' giocati (per segnarli nell'app). */
 async function playedSignalIds(pool) {
-  try { await ensurePlayed(pool); return new Map((await pool.query(`SELECT signal_id, book, odd, stake FROM played_bets ORDER BY id`)).rows.map(r => [Number(r.signal_id), { book: r.book, odd: Number(r.odd), stake: r.stake == null ? null : Number(r.stake) }])); }
+  try { await ensurePlayed(pool); return new Map((await pool.query(`SELECT signal_id, book, odd, stake, created_at FROM played_bets ORDER BY id`)).rows.map(r => [Number(r.signal_id), { book: r.book, odd: Number(r.odd), stake: r.stake == null ? null : Number(r.stake), at: r.created_at instanceof Date ? r.created_at.toISOString() : (r.created_at || null) }])); }
   catch (e) { return new Map(); }
 }
 

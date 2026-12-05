@@ -213,6 +213,7 @@
   .vbadge { display:inline-block; margin-top:8px; padding:5px 11px; border-radius:9px; font-size:15px; font-weight:800; letter-spacing:.2px; border:1.5px solid currentColor; }
   .vbadge.no { color:var(--bad, #e5675b); background:rgba(229,103,91,.14); } .vbadge.sv { color:#8fb3ff; background:rgba(143,179,255,.14); }
   .vbadge.b { color:var(--warn); background:rgba(224,180,90,.14); } .vbadge.sc { color:#e0b45a; background:rgba(224,180,90,.14); }
+  .alertline { display:block; margin-top:4px; font-size:13.5px; color:var(--ink); opacity:.85; }
   .vwhy { margin-top:5px; font-size:15.5px; font-weight:600; color:var(--ink); line-height:1.35; }
   .pday { border-bottom:1px solid var(--line); } .pday > summary { list-style:none; cursor:pointer; padding:12px 2px; font-size:15px; } .pday > summary::-webkit-details-marker { display:none; } .pday > summary::before { content:'▸ '; color:var(--muted); } .pday[open] > summary::before { content:'▾ '; } .pday .pdin { padding-bottom:6px; } .pday.ptest > summary { opacity:.6; } .pday.ptest > summary span { color:inherit !important; }
   #pushBanner { margin:0 0 12px; padding:12px 14px; border:1.5px solid #e0b45a; border-radius:14px; background:rgba(224,180,90,.10); font-size:15px; line-height:1.4; } #pushBanner button { margin-top:8px; }
@@ -1377,6 +1378,20 @@
   const secondBook = r => { const t = topBooks(r)[1]; if (!(t && t.ok)) return ''; const st = stakeFor(r, t.b, t.v);
     return `<br><span class="muted">oppure ${esc(t.b)} ${num(t.v, 2)}${st ? ` · <b>${num(st, st % 1 ? 2 : 0)} €</b>` : ''}</span>`; };
   // 29/11: scheda minimal per la pagina Segnali (partite non ancora iniziate dei tuoi siti che NON sono da giocare adesso)
+  // 6/12 (Christian: "non ricordo" se la notifica era arrivata): avviso, apertura, giocata o segnata, con i minuti dall'avviso.
+  // Serve a capire se le ⭐ si perdono per il ritardo (si apre tardi) o per il sito (la quota scende in pochi minuti).
+  function alertLine(r, { noSkip = false } = {}) {
+    const a = r.alert, ms = x => Date.parse(x), hm = x => new Date(x).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+    const after = x => a && a.sent ? ` <span class="muted">(+${Math.max(0, Math.round((ms(x) - ms(a.sent)) / 60000))} min)</span>` : '';
+    const p = [];
+    if (a && a.sent) p.push(`🔔 avviso alle <b>${hm(a.sent)}</b>`);
+    if (a && a.opened) p.push(`aperto alle <b>${hm(a.opened)}</b>${after(a.opened)}`);
+    if (r.played && r.played.at) p.push(`giocata alle <b>${hm(r.played.at)}</b>${after(r.played.at)}`);
+    else if (!noSkip && r.skipped && r.skipped.at) p.push(`segnata alle <b>${hm(r.skipped.at)}</b>${after(r.skipped.at)}`);
+    if (!p.length) return '';
+    if (a && a.sent && a.tracked && !a.opened && !r.played && !r.skipped && ms(r.commence_time) < Date.now()) p.push('<span class="muted">non aperto</span>');
+    return `<small class="alertline">${p.join(' · ')}</small>`;
+  }
   function sigMini(r) {
     const v = r.verdict || {}, t = Date.parse(r.commence_time), hm = x => new Date(x).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
     const kind = v.play === 'scalata' ? ['sc', '🪜 SCALATA', v.text + (r.scalPlayed && window.__SCAL && window.__SCAL.stake ? ` · ${num(window.__SCAL.stake, 0)} €` : '')] : v.play === 'svago' && !r.svagoWarn ? ['sv', '🎈 SVAGO', '1 € se vuoi'] : v.play === 'wait' ? ['b', '🟡 ASPETTA', String(v.text || '').replace(/^Non ancora: /, '')] : ['no', '⛔ NON GIOCARE', r.svagoWarn || (/^Freno/.test(v.text || '') ? v.text : String(v.text || '').split(':')[0]) || (r.play ? '' : 'non è sui tuoi siti')];
@@ -1392,7 +1407,7 @@
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, '', { no: isNo })}<div class="whymini">${noWhy}${!isNo && others.length ? `<div>🏪 Gli altri tuoi siti: ${others.join(' · ')}</div>` : ''}<div class="muted">${esc(r.league || '')}</div></div>${liveLink(r.home, r.away)}${kind[0] !== 'no' && kind[0] !== 'sc' ? `<div style="margin-top:6px"><small class="muted">Se la giochi lo stesso, segnala qui:</small>${playActions(r)}</div>` : ''}</details>`;
     return `<article class="orow sigrow ${kind[0]}"><div class="ot"><b>${hm(t)}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
       <div class="om"><div class="vbadge ${kind[0]}">${kind[1]}</div><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${reason ? `<div class="vwhy${isNo ? ' muted' : ''}">${esc(reason)}</div>` : ''}
-      <div class="ostake"><b>${esc(pickLong(r))}</b>${where}</div>${why}</div>
+      <div class="ostake"><b>${esc(pickLong(r))}</b>${where}</div>${alertLine(r)}${why}</div>
       <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></article>`;
   }
   function oggiNoGo(r) {
@@ -1909,7 +1924,7 @@
         <div>📊 Vantaggio ${pct(r.edge_pct)}${r.clv_pct !== null && r.clv_pct !== undefined ? ` · <span class="${cls(r.clv_pct)}">${pct(r.clv_pct)} alla chiusura</span>` : ' · chiusura da misurare'}</div>
         <div class="muted">${esc(r.league || '')}</div></div>${liveLink(r.home, r.away)}${playActions(r)}</details>`;
     return `<article class="orow sigrow ${r.played ? 'b' : 'no'}"><div class="ot"><b>${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
-      <div class="om">${head}<div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${line}${agree}${res}${det}</div>
+      <div class="om">${head}<div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${line}${alertLine(r)}${agree}${res}${det}</div>
       <div class="oq">${num(pl ? pl.odd : (r.play ? r.play.odd : r.odd), 2)}</div></article>`;
   }
   // ⭐ LE MIGLIORI DI OGGI: solo F2+ giocabili sui tuoi siti, al massimo 5 al giorno, con il conto del budget e lo stop
@@ -2250,6 +2265,7 @@
             <span class="m"><a class="tlink" href="${liveUrl(r.home, r.away)}" rel="noopener" onclick="rememberSpot()">${esc(r.home)} – ${esc(r.away)}</a>
               <small>${r.top ? '💎 ' : r.jl ? '⭐ ' : ''}Puntata <b>${esc(r.pick)}</b> a <b>${num(r.odd, 2)}</b> su ${esc(r.book)}${notMine(r.book) ? ' <span class="muted">(sito che non hai)</span>' : ''}${r.played ? ` · ✍️ giocata a ${num(r.played.odd, 2)}` : ''}</small>
               ${!r.played && r.skipped ? `<small class="skipline">🚫 Non giocata: <b>${esc(r.skipped.label)}</b>${r.skipped.odd ? ` (${r.skipped.book ? esc(r.skipped.book) + ' ' : ''}${num(r.skipped.odd, 2)})` : ''}${r.skipped.at ? ` · segnalato alle ${new Date(r.skipped.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}` : ''}</small>` : ''}
+              ${alertLine(r, { noSkip: true })}
               ${r.guess ? `<small>🤖 IA diceva <b>${r.guess.ai || '—'}</b>${r.guess.ai ? mk(r.guess.ai) : ''} · Pinnacle diceva <b>${r.guess.pin}</b>${mk(r.guess.pin)}</small>` : ''}
               <small class="muted">${esc(r.league || '')}${r.clv_pct !== null ? ` · valore alla chiusura <span class="${cls(r.clv_pct)}">${pct(r.clv_pct, 1)}</span>` : ''}</small>${resEdit(r.id, r.home, r.away, r.result === 'won' || r.result === 'lost' || r.result === 'void', r.commence_time)}</span>
             <span class="v">${esito}${m ? `<small class="tnum" style="font-size:14px;font-weight:700;color:var(--ink)">${esc(r.result_score)}</small>` : ''}</span></div>`; }).join('')}</details>`;
