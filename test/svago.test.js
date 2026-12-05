@@ -45,6 +45,7 @@ console.log('svago: ok');
   const low = { selection: 'home', pin_h: 1.35, pin_d: 4.5, pin_a: 8, odd: 1.37 };
   assert.strictEqual(isSvago({ ...low, commence_time: '2026-12-06T15:00:00Z' }), false, 'sotto 1,50 dopo il 5/12');
   assert.strictEqual(isSvago({ ...low, commence_time: '2026-12-05T13:00:00Z' }), true, 'Kouba resta Svago');
-  assert.strictEqual(isSvago({ selection: 'home', pin_h: 1.5, pin_d: 4, pin_a: 6, odd: 1.52, commence_time: '2026-12-06T15:00:00Z' }), true);
-  console.log('svago da 1,50: ok');
+  assert.strictEqual(isSvago({ selection: 'home', pin_h: 1.5, pin_d: 4, pin_a: 6, odd: 1.52, commence_time: '2026-12-06T15:00:00Z' }), false, '1,52: sotto 1,60');
+  assert.strictEqual(isSvago({ selection: 'home', pin_h: 1.6, pin_d: 3.9, pin_a: 5.5, odd: 1.62, commence_time: '2026-12-06T15:00:00Z' }), true);
+  console.log('svago da 1,60: ok');
 }
