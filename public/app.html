@@ -1373,13 +1373,16 @@
     const kind = v.play === 'scalata' ? ['sc', '🪜 SCALATA', v.text + (r.scalPlayed && window.__SCAL && window.__SCAL.stake ? ` · ${num(window.__SCAL.stake, 0)} €` : '')] : v.play === 'svago' && !r.svagoWarn ? ['sv', '🎈 SVAGO', '1 € se vuoi'] : v.play === 'wait' ? ['b', '🟡 ASPETTA', String(v.text || '').replace(/^Non ancora: /, '')] : ['no', '⛔ NON GIOCARE', r.svagoWarn || (/^Freno/.test(v.text || '') ? v.text : String(v.text || '').split(':')[0]) || (r.play ? '' : 'non è sui tuoi siti')];
     // 1/12 (Christian: "più intuitiva e ben visibile"): verdetto in un riquadro colorato, il motivo in chiaro, una riga con dove;
     // tutto il resto nel "perché" a righe corte come in Oggi. Nessuna scheda sbiadita.
-    const reason = kind[2] === 'Pareggio' ? 'è un pareggio: si segue solo sulla carta' : kind[2];
+    const reason = kind[2] === 'Pareggio' ? 'è un pareggio: sullo storico i pareggi perdono' : kind[2], isNo = kind[0] === 'no';
     const tb = topBooks(r), best = tb[0], minO = Number(r.min_odd) || 0;
     const bigOdd = Number(r.play ? r.play.odd : r.odd), where = best ? ` su <b>${esc(best.b)}${Math.abs(best.v - bigOdd) > 0.001 ? ' ' + num(best.v, 2) : ''}</b>${best.ok ? (kind[0] !== 'no' && minO ? ` <span class="muted">· gioca da ${num(minO, 2)} in su</span>` : '') : ` <span class="muted">(troppo bassa: serve almeno ${num(minO, 2)})</span>`}` : ' <span class="muted">· non è sui tuoi siti</span>';
     const others = Object.entries(r.alt || {}).filter(([b]) => !best || b !== best.b).map(([b, x]) => `${esc(b)} ${num(x, 2)}${minO && Number(x) < minO ? ' <span class="muted">(troppo bassa)</span>' : ''}`);
-    const why = `<details class="why"><summary>perché</summary>${whyMini(r, '')}<div class="whymini">${others.length ? `<div>🏪 Gli altri tuoi siti: ${others.join(' · ')}</div>` : ''}<div class="muted">${esc(r.league || '')}</div></div>${liveLink(r.home, r.away)}${kind[0] !== 'no' && kind[0] !== 'sc' ? `<div style="margin-top:6px"><small class="muted">Se la giochi lo stesso, segnala qui:</small>${playActions(r)}</div>` : ''}</details>`;
+    // 5/12 (Christian: "collegala graficamente all'altra"): stessa forma della scheda giocata. Nelle ⛔ il perche' dice solo perche' no:
+    // niente "controlla che ci sia ancora" ne' quote degli altri siti (servono solo per giocare)
+    const noWhy = isNo && r.selection === 'draw' ? '<div>📉 Pareggi sullo storico: <b>−8,9%</b> su 182 partite, anche con la quota che sembrava buona</div>' : '';
+    const why = `<details class="why"><summary>perché</summary>${whyMini(r, '', { no: isNo })}<div class="whymini">${noWhy}${!isNo && others.length ? `<div>🏪 Gli altri tuoi siti: ${others.join(' · ')}</div>` : ''}<div class="muted">${esc(r.league || '')}</div></div>${liveLink(r.home, r.away)}${kind[0] !== 'no' && kind[0] !== 'sc' ? `<div style="margin-top:6px"><small class="muted">Se la giochi lo stesso, segnala qui:</small>${playActions(r)}</div>` : ''}</details>`;
     return `<article class="orow sigrow ${kind[0]}"><div class="ot"><b>${hm(t)}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
-      <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${kind[0] === 'no' ? `<div class="vno"><span class="vbadge no sm">⛔ Non giocare</span>${reason ? ` ${esc(reason)}` : ''}</div>` : `<div class="vbadge ${kind[0]}">${kind[1]}</div>${reason ? `<div class="vwhy">${esc(reason)}</div>` : ''}`}
+      <div class="om"><div class="vbadge ${kind[0]}">${kind[1]}</div><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${reason ? `<div class="vwhy${isNo ? ' muted' : ''}">${esc(reason)}</div>` : ''}
       <div class="ostake"><b>${esc(pickLong(r))}</b>${where}</div>${why}</div>
       <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></article>`;
   }
@@ -1392,15 +1395,15 @@
     return null;
   }
   // 29/11 (Christian: "troppe informazioni"): il perché in 3-4 righe semplici, senza riquadri ne' etichette
-  function whyMini(r, full) {
+  function whyMini(r, full, { no = false } = {}) {
     const L = [], p = Number(r.win_prob), m = r.market;
     if (p > 0 && p < 1) L.push(`📊 Vince circa <b>${num(p * 10, 0)} volte su 10</b> · vantaggio <b>${pct(r.edge_pct)}</b>${m && m.dir === 'contro' ? ' · <b class="neg">📉 mercato contro</b>' : m && m.dir === 'con' ? ' · <b class="pos">📈 mercato con noi</b>' : ''}`);
-    if (r.selection !== 'draw' && Number(r.draw_prob) >= 0.28) L.push(`⚠️ Pareggio ${num(r.draw_prob * 100, 0)}%: con un pari perdi`);
+    if (!no && r.selection !== 'draw' && Number(r.draw_prob) >= 0.28) L.push(`⚠️ Pareggio ${num(r.draw_prob * 100, 0)}%: con un pari perdi`);
     if (r.guess) { const ai = r.guess.ai ? r.guess.ai.pick : r.guess.pick, pin = r.guess.pick;
       L.push(ai === pin && pin === r.pick ? `🤝 IA e Pinnacle d'accordo` : `🤖 IA dice <b>${esc(ai)}</b>, Pinnacle <b>${esc(pin)}</b>`); }
     const k = /<small[^>]*>([\s\S]*?)<\/small>/.exec(full || ''), st = /Punta <b>([\d.,]+) €/.exec(full || '');
     if (k && st) L.push(`💶 ${st[1]} €: ${String(k[1]).replace(/<[^>]+>/g, '').replace(/\s*\([^)]*\)\s*$/, '').trim()}`);
-    const iso = isoChip(r); if (iso) L.push('⚠️ Quota molto più alta degli altri siti: controlla che ci sia ancora');
+    const iso = !no && isoChip(r); if (iso) L.push('⚠️ Quota molto più alta degli altri siti: controlla che ci sia ancora');
     return `<div class="whymini">${L.map(x => `<div>${x}</div>`).join('')}</div>`;
   }
   function oggiRow(r) {
