@@ -1340,7 +1340,7 @@
     const k = r && r.consensus; if (!k) return awayChip(r) + liqChip(r);
     const odd = r.play ? r.play.odd : r.odd, ratio = k.median ? odd / k.median : 0;
     const iso = ratio > 1.08 ? `<span class="chip warnc" title="Quota molto sopra gli altri siti: controlla che ci sia ancora prima di puntare">${heroImg('guardalinee', 20)}solo qui paga così (+${num((ratio - 1) * 100, 0)}%): controlla la quota</span>` : '';
-    return `<span class="chip${k.above >= 4 ? ' fin' : ''}" title="Siti italiani che pagano sopra il prezzo giusto">${k.above >= 4 ? heroImg('coro', 20) : '👥 '}${k.above} siti su ${k.sites} pagano più del giusto</span>${iso}${awayChip(r)}${liqChip(r)}`;
+    return `<span class="chip${k.above >= 4 ? ' fin' : ''}" title="Siti italiani che pagano sopra il prezzo giusto">${k.above >= 4 ? heroImg('coro', 20) : '👥 '}${k.above} ${k.above === 1 ? 'sito' : 'siti'} su ${k.sites} ${k.above === 1 ? 'paga' : 'pagano'} più del giusto</span>${iso}${awayChip(r)}${liqChip(r)}`;
   }
   // 🎯 quota minima sempre in vista: sotto questa quota il segnale non ha piu' valore
   function minLine(r) {
@@ -1830,6 +1830,9 @@
     const it = chip.includes('chip it'), live = Date.parse(r.commence_time) > Date.now();
     // 29/11 (Christian: "se vado di fretta mi serve esito, squadra, sito, quota e minimo"): le partite ancora da giocare con la scheda minimal
     if (it && live && !r.played && !r.skipped) return r.best ? oggiRow(r) : sigMini(r);
+    // 5/12 (Christian: "graficamente cosa miglioreresti?"): giocata o segnalata = scheda corta: tipo, cosa, quanto, dove, a che quota;
+    // il resto (quote viste, vantaggio, chiusura, ricerca) chiuso in "dettagli". Niente piu' riga "misurata sulla carta".
+    if (it && (r.played || r.skipped)) return doneCard(r);
     const guessHtml = `
             ${r.guess ? (() => { const m = String(r.result_score || '').match(/(\d+)\s*-\s*(\d+)/), out = m ? (+m[1] > +m[2] ? '1' : +m[1] === +m[2] ? 'X' : '2') : null, mark = p => out ? (p === out ? ' ✅' : ' ❌') : '';
               return `<small class="guess">🤖 Pronostico IA: <b>${r.guess.ai ? r.guess.ai.pick : r.guess.pick}</b> (${num(100 * (r.guess.ai ? r.guess.ai.prob : r.guess.prob), 0)}%)${mark(r.guess.ai ? r.guess.ai.pick : r.guess.pick)} · Pinnacle: ${r.guess.pick}${mark(r.guess.pick)}${r.guess.ai ? agreeTag(r.guess.ai.pick, r.guess.pick, r.pick) : ''}</small>`; })() : ''}`;
@@ -1876,6 +1879,24 @@
             ${detHtml}
           </div>
         </article>`;
+  }
+  function doneCard(r) {
+    // tipo: ⭐ (favorita di Pinnacle, non pareggio, quota 1,60-3, vantaggio 5-12%), 🅱️, 🎈
+    const po = Number(r.played ? r.played.odd : r.odd), e = Number(r.edge_pct), star = r.guess && r.guess.pick === r.pick && r.pick !== 'X' && po >= 1.6 && po <= 3 && e >= 5 && e <= 12;
+    const kind = r.best || star ? '⭐ STELLA' : r.planB ? '🅱️ PIANO B' : r.svago ? '🎈 SVAGO' : '';
+    const head = r.played ? `<div class="vbadge go">✅ GIOCATA${kind ? ' · ' + kind : ''}</div>` : `<div class="vbadge no">🚫 NON GIOCATA · ${esc(r.skipped.label)}</div>`;
+    const pl = r.played, stake = pl && Number(pl.stake) > 0 ? money(Number(pl.stake)) : null;
+    const line = pl ? `<div class="ostake"><b>${esc(pickLong(r))}</b><br>💶 ${stake ? `<b>${stake}</b> ` : ''}su <b>${esc(pl.book)}</b> a <b>${num(pl.odd, 2)}</b></div>` : `<div class="ostake"><b>${esc(pickLong(r))}</b> su ${esc(r.play ? r.play.book : r.book)}</div>`;
+    const agree = r.guess && r.guess.ai && r.guess.ai.pick === r.pick && r.guess.pick === r.pick ? '<small class="muted">🤝 IA e Pinnacle d\'accordo</small>' : '';
+    const res = r.result === 'won' || r.result === 'lost' ? `<div class="foot"><span class="chip ${r.result}">${r.result === 'won' ? 'vinta' : 'persa'} ${esc(r.result_score || '')}</span></div>` : r.result === 'void' ? '<div class="foot"><span class="chip">annullata/rinviata: non conta</span></div>' : '';
+    const det = `<details class="why"><summary>dettagli</summary><div class="whymini">
+        ${r.guess ? `<div>🤖 IA <b>${r.guess.ai ? r.guess.ai.pick : r.guess.pick}</b> · Pinnacle <b>${r.guess.pick}</b></div>` : ''}
+        ${r.alt && Object.keys(r.alt).length ? `<div>🏪 Quote viste: ${Object.entries(r.alt).map(([b, v]) => `${esc(b)} ${num(v, 2)}`).join(' · ')}</div>` : ''}
+        <div>📊 Vantaggio ${pct(r.edge_pct)}${r.clv_pct !== null && r.clv_pct !== undefined ? ` · <span class="${cls(r.clv_pct)}">${pct(r.clv_pct)} alla chiusura</span>` : ' · chiusura da misurare'}</div>
+        <div class="muted">${esc(r.league || '')}</div></div>${liveLink(r.home, r.away)}${playActions(r)}</details>`;
+    return `<article class="orow sigrow ${r.played ? 'b' : 'no'}"><div class="ot"><b>${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
+      <div class="om">${head}<div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${line}${agree}${res}${det}</div>
+      <div class="oq">${num(pl ? pl.odd : (r.play ? r.play.odd : r.odd), 2)}</div></article>`;
   }
   // ⭐ LE MIGLIORI DI OGGI: solo F2+ giocabili sui tuoi siti, al massimo 5 al giorno, con il conto del budget e lo stop
   function bestBox(d) {
