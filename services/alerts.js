@@ -33,7 +33,10 @@ function messageOf(r) {
 async function push({ title, message, click, tags = [], priority = 4 }, { env = process.env, http = axios } = {}) {
   const topic = env.NTFY_TOPIC; if (!topic) return { configured: false, sent: false };
   try {
-    await http.post(env.NTFY_URL || 'https://ntfy.sh/', { topic, title, message, tags, priority, click: click || env.APP_URL || 'https://betting-crm.onrender.com/' }, { timeout: 10000 });
+    // 5/12: ntfy.sh rispondeva 429 (troppe richieste) all'indirizzo di Render, che e' condiviso con tante altre app: con un account
+    // gratuito ntfy.sh e il suo token (NTFY_TOKEN su Render) il limite e' quello dell'account, non dell'indirizzo condiviso
+    const headers = env.NTFY_TOKEN ? { Authorization: 'Bearer ' + env.NTFY_TOKEN } : {};
+    await http.post(env.NTFY_URL || 'https://ntfy.sh/', { topic, title, message, tags, priority, click: click || env.APP_URL || 'https://betting-crm.onrender.com/' }, { timeout: 10000, headers });
     return { configured: true, sent: true };
   } catch (e) { console.warn('ntfy:', e.message); return { configured: true, sent: false, error: e.message }; }
 }

@@ -20,3 +20,13 @@ assert.ok(A.messageOf({ ...r, planB: true }).title.startsWith('🅱️') && A.me
   assert.strictEqual(sent[0].topic, 'prova-segreta'); assert.strictEqual(sent.length, 1);
   console.log('alerts: tutti i controlli passati');
 })().catch(e => { console.error(e); process.exit(1); });
+// 5/12: con NTFY_TOKEN la richiesta porta il token (il limite diventa quello dell'account, non dell'indirizzo condiviso di Render)
+(async () => {
+  let seen = null;
+  const http = { post: async (u, b, o) => { seen = o; return {}; } };
+  await A.push({ title: 't', message: 'm' }, { env: { NTFY_TOPIC: 'x', NTFY_TOKEN: 'tk_abc' }, http });
+  assert.strictEqual(seen.headers.Authorization, 'Bearer tk_abc');
+  await A.push({ title: 't', message: 'm' }, { env: { NTFY_TOPIC: 'x' }, http });
+  assert.deepStrictEqual(seen.headers, {});
+  console.log('ntfy con token: ok');
+})();
