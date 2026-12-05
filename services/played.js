@@ -106,7 +106,8 @@ async function addSkipped(pool, signalId, body = {}) {
 }
 async function deleteSkipped(pool, id) { await ensureSkipped(pool); return { deleted: (await pool.query(`DELETE FROM skipped_bets WHERE id = $1`, [id])).rowCount }; }
 async function skippedSignalIds(pool) {
-  try { await ensureSkipped(pool); return new Map((await pool.query(`SELECT id, signal_id, reason FROM skipped_bets ORDER BY id`)).rows.map(r => [Number(r.signal_id), { id: Number(r.id), reason: r.reason, label: SKIP_REASONS[r.reason] || r.reason }])); }
+  // 5/12 (Christian: "non c'e' tracciabilita' di quello che segnalo"): anche quando, su quale sito e a che quota
+  try { await ensureSkipped(pool); return new Map((await pool.query(`SELECT id, signal_id, reason, book, odd_seen, created_at FROM skipped_bets ORDER BY id`)).rows.map(r => [Number(r.signal_id), { id: Number(r.id), reason: r.reason, label: SKIP_REASONS[r.reason] || r.reason, book: r.book || null, odd: r.odd_seen == null ? null : Number(r.odd_seen), at: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at }])); }
   catch (e) { return new Map(); }
 }
 

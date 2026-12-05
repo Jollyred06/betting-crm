@@ -1364,6 +1364,8 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
   const mo = markOceani(all), jlByKey = new Map(all.filter(r => (mo.get(r.id) || {}).final).map(r => [sigKey(r), r]));
   const played = await require('./played').playedSignalIds(pool);
   const playedByKey = new Map(all.filter(r => played.get(Number(r.id))).map(r => [sigKey(r), played.get(Number(r.id))]));
+  const skippedA = await require('./played').skippedSignalIds(pool);   // 5/12: le "non giocate" si vedono anche nell'archivio
+  const skippedByKeyA = new Map(all.filter(r => skippedA.get(Number(r.id))).map(r => [sigKey(r), skippedA.get(Number(r.id))]));
   const romeDay = ms => ROME_DAY.format(new Date(ms));   // AAAA-MM-GG
   const past = latestRows(all).filter(r => T(r.commence_time) <= nowMs && (!before || romeDay(T(r.commence_time)) < before));
   const dayList = [...new Set(past.map(r => romeDay(T(r.commence_time))))].slice(0, Math.max(1, Math.min(31, days)));
@@ -1390,7 +1392,8 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
         odd: Number(r.odd), clv_pct: r.clv_pct !== null ? Number(r.clv_pct) : null, result: r.result || null, result_score: r.result_score || null,
         win_prob: r.fair_prob ? Number(r.fair_prob) : null, final: !!(fin.get(first) || {}).final, final2: !!(fin2.get(r.id) || {}).final, final3: !!(fin3.get(first) || {}).final, final4: !!(fin4.get(r.id) || {}).final, final5: !!(fin5.get(r.id) || {}).final, final6: !!(fin6.get(r.id) || {}).final, thin: pinMarginPct(r) !== null && pinMarginPct(r) >= FINAL6.thinMarginPct,
         jl: jlByKey.has(sigKey(r)), top: jlByKey.has(sigKey(r)) && isTop(jlByKey.get(sigKey(r))),
-        guess: guessFor(r), six: !!(fin.get(first) || {}).final && isSix(r), played: played.get(Number(r.id)) || playedByKey.get(sigKey(r)) || null };
+        guess: guessFor(r), six: !!(fin.get(first) || {}).final && isSix(r), played: played.get(Number(r.id)) || playedByKey.get(sigKey(r)) || null,
+        skipped: skippedA.get(Number(r.id)) || skippedByKeyA.get(sigKey(r)) || null };
     });
     const cl = items.map(i => i.clv_pct).filter(v => v !== null);
     return { day, count: items.length, avgClvPct: cl.length ? cl.reduce((a, b) => a + b, 0) / cl.length : null, positivePct: cl.length ? 100 * cl.filter(v => v > 0).length / cl.length : null,

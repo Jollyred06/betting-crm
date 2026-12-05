@@ -1984,16 +1984,17 @@
     const box = formOf(el) || $('pf-' + id); if (!box) return;
     if (box.innerHTML && box.dataset.kind === 'skip') { box.innerHTML = ''; box.dataset.kind = ''; return; }
     box.dataset.kind = 'skip';
-    box.innerHTML = `<div class="pf"><span class="muted">Perché non l'hai giocata?</span><div class="pfb skipr">${Object.entries(SKIP_LABELS).map(([k, l]) => `<button class="chipbtn" onclick="saveSkip(${id}, '${k}', this)">${l}</button>`).join('')}</div><div class="muted f-msg"></div></div>`;
+    box.innerHTML = `<div class="pf"><span class="muted">Perché non l'hai giocata?</span><div class="pfb skipr">${Object.entries(SKIP_LABELS).map(([k, l]) => k === 'quota' ? `<button class="chipbtn" onclick="this.closest('.pf').querySelector('.skipodd').hidden=false">${l}</button>` : `<button class="chipbtn" onclick="saveSkip(${id}, '${k}', this)">${l}</button>`).join('')}</div>
+      <div class="skipodd" hidden style="margin-top:6px"><span class="muted">Quota che hai visto${sigById[id] && sigById[id].play ? ' su ' + esc(sigById[id].play.book) : ''} (se te la ricordi):</span> <input class="oddin" inputmode="decimal" placeholder="es. 2,60" style="width:80px"> <button class="chipbtn" onclick="saveSkip(${id}, 'quota', this, this.previousElementSibling.value)">Salva</button></div><div class="muted f-msg"></div></div>`;
   }
-  async function saveSkip(id, reason, btn) {
+  async function saveSkip(id, reason, btn, oddSeen) {
     if (!(await ensureKey())) return;
     const r = sigById[id];
     if (r) r.skipped = { id: null, reason, label: SKIP_TEXT[reason] || reason };
     optimistic.set(id, { skipped: r ? r.skipped : { id: null, reason, label: SKIP_TEXT[reason] || reason } });
     refreshViews();   // subito sulla scheda
     try {
-      const res = await postRetry('/api/tracker/skipped/' + id, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) });
+      const res = await postRetry('/api/tracker/skipped/' + id, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ reason, odd: oddSeen || '', book: reason === 'quota' && r && r.play ? r.play.book : '' }) });
       const d = await res.json().catch(() => ({}));
       if (res.status === 401) lock();
       if (!res.ok) { optimistic.delete(id); if (r) r.skipped = null; refreshViews(); alert('Non salvata: ' + (d.error || 'errore ' + res.status)); return; }
@@ -2189,6 +2190,7 @@
             return `<div class="arow"><span class="t">${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</span>
             <span class="m"><a class="tlink" href="${liveUrl(r.home, r.away)}" rel="noopener" onclick="rememberSpot()">${esc(r.home)} – ${esc(r.away)}</a>
               <small>${r.top ? '💎 ' : r.jl ? '⭐ ' : ''}Puntata <b>${esc(r.pick)}</b> a <b>${num(r.odd, 2)}</b> su ${esc(r.book)}${notMine(r.book) ? ' <span class="muted">(sito che non hai)</span>' : ''}${r.played ? ` · ✍️ giocata a ${num(r.played.odd, 2)}` : ''}</small>
+              ${!r.played && r.skipped ? `<small class="skipline">🚫 Non giocata: <b>${esc(r.skipped.label)}</b>${r.skipped.odd ? ` (${r.skipped.book ? esc(r.skipped.book) + ' ' : ''}${num(r.skipped.odd, 2)})` : ''}${r.skipped.at ? ` · segnalato alle ${new Date(r.skipped.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}` : ''}</small>` : ''}
               ${r.guess ? `<small>🤖 IA diceva <b>${r.guess.ai || '—'}</b>${r.guess.ai ? mk(r.guess.ai) : ''} · Pinnacle diceva <b>${r.guess.pin}</b>${mk(r.guess.pin)}</small>` : ''}
               <small class="muted">${esc(r.league || '')}${r.clv_pct !== null ? ` · valore alla chiusura <span class="${cls(r.clv_pct)}">${pct(r.clv_pct, 1)}</span>` : ''}</small>${resEdit(r.id, r.home, r.away, r.result === 'won' || r.result === 'lost' || r.result === 'void', r.commence_time)}</span>
             <span class="v">${esito}${m ? `<small class="tnum" style="font-size:14px;font-weight:700;color:var(--ink)">${esc(r.result_score)}</small>` : ''}</span></div>`; }).join('')}</details>`;
