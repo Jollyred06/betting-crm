@@ -2073,13 +2073,30 @@
     let d; try { d = await getJson('/api/tracker/played'); } catch (e) { $('playedBox').innerHTML = '<div class="empty">Giocate non disponibili: ' + esc(e.message) + '</div>'; return; }
     if (!d.count) { $('playedBox').innerHTML = '<div class="empty">Nessuna giocata ancora. Quando giochi un segnale, tocca <b>✍️ Ho giocato</b> sulla sua scheda (Segnali) e scrivi quota e bookmaker.</div>'; return; }
     const sel = { home: '1', draw: 'X', away: '2' };
-    const V = d.myValue, sl = { home: '1', draw: 'X', away: '2' };
+    // 5/12 (Christian: "perche' i due valori non coincidono?"): qui contavano anche le giocate di prova (91 invece di 51) e la vecchia
+    // Justice League. Ora numeri e valore SOLO sui soldi veri dal 21/11, come in Analisi; le prove in una riga grigia a parte.
+    const statsOf = xs => { const dn = xs.filter(x => x.result === 'won' || x.result === 'lost'), ms = xs.filter(x => x.clvPct !== null && x.clvPct !== undefined && Number.isFinite(Number(x.clvPct)));
+      const c = ms.map(x => Number(x.clvPct)), mean = c.length ? c.reduce((a, b) => a + b, 0) / c.length : null, sd = c.length > 1 ? Math.sqrt(c.reduce((a, b) => a + (b - mean) ** 2, 0) / (c.length - 1)) : null;
+      const sl2 = xs.filter(x => x.slipPct !== null && x.slipPct !== undefined), om = xs.filter(x => x.okMin !== null && x.okMin !== undefined);
+      return { count: xs.length, staked: xs.reduce((a, x) => a + Number(x.stake || 0), 0), settled: dn.length, won: dn.filter(x => x.result === 'won').length, pnlEur: dn.reduce((a, x) => a + Number(x.pnlEur || 0), 0),
+        measured: ms.length, avgClvPct: mean, positivePct: c.length ? 100 * c.filter(v => v > 0).length / c.length : null, expectedEur: ms.reduce((a, x) => a + Number(x.expectedEur || 0), 0),
+        ci: sd !== null ? [mean - 1.96 * sd / Math.sqrt(c.length), mean + 1.96 * sd / Math.sqrt(c.length)] : null,
+        avgSlipPct: sl2.length ? sl2.reduce((a, x) => a + Number(x.slipPct), 0) / sl2.length : null, okMinPct: om.length ? 100 * om.filter(x => x.okMin).length / om.length : null, ms }; };
+    const realItems = (d.items || []).filter(x => String(x.at || '') >= REAL_SINCE), testItems = (d.items || []).filter(x => String(x.at || '') < REAL_SINCE);
+    const RS = statsOf(realItems), TS = statsOf(testItems);
+    const byL = k => { const z = RS.ms.filter(x => x.list === k); return z.length ? pct(z.reduce((a, x) => a + Number(x.clvPct), 0) / z.length, 1) + ' su ' + z.length : '—'; };
+    const topBy = (dir) => [...RS.ms].sort((a, b) => dir * (Number(b.clvPct) - Number(a.clvPct))).slice(0, 3).map(x => ({ home: x.home, away: x.away, selection: x.selection, clvPct: Number(x.clvPct) }));
+    const V = !RS.count ? null : { measured: RS.measured, avgClvPct: RS.avgClvPct, clvCi95: RS.ci, positivePct: RS.positivePct, best: topBy(1), worst: topBy(-1),
+      need: RS.measured < 20 ? 20 - RS.measured : 0, verdict: RS.measured < 20 ? 'wait' : RS.ci && RS.ci[0] > 0 ? 'good' : RS.ci && RS.ci[1] < 0 ? 'bad' : 'wait' };
+    Object.assign(d, { count: RS.count, staked: RS.staked, settled: RS.settled, won: RS.won, pnlEur: RS.pnlEur, measured: RS.measured, avgClvPct: RS.avgClvPct, positivePct: RS.positivePct, expectedEur: RS.expectedEur, avgSlipPct: RS.avgSlipPct, okMinPct: RS.okMinPct });
+    const testLine = TS.count ? `<p class="muted" style="opacity:.65;font-size:13px">🧪 Prove prima del 21/11 (non contano): ${TS.count} giocate · ${TS.settled ? signedMoney(TS.pnlEur) : '—'} · valore ${TS.measured ? pct(TS.avgClvPct, 1) : '—'}</p>` : '';
+    const sl = { home: '1', draw: 'X', away: '2' };
     const vbox = !V ? '' : `<div class="myval ${V.verdict}"><div class="mvh">🎯 <b>Il tuo valore</b><span>${V.verdict === 'good' ? '🟢 stai battendo il mercato' : V.verdict === 'bad' ? '🔴 stai prendendo quote peggiori del mercato' : V.need ? `🟡 giudizio dopo 20 giocate misurate (ne mancano ${V.need})` : '🟡 ancora incerto'}</span></div>
       <div class="mvbig ${V.measured ? cls(V.avgClvPct) : ''}">${V.measured ? pct(V.avgClvPct, 1) : '—'}</div>
       <p class="muted">${V.measured ? `La quota che hai preso tu contro la chiusura di Pinnacle, su ${V.measured} giocate${V.clvCi95 ? ` · forchetta da ${pct(V.clvCi95[0], 1)} a ${pct(V.clvCi95[1], 1)}` : ''} · positive ${num(V.positivePct, 0)}%` : 'Si misura poco prima del calcio d\'inizio di ogni partita che giochi.'}</p>
-      ${V.measured ? `<p class="muted">⭐ Justice League: ${V.jl.measured ? pct(V.jl.avgClvPct, 1) + ' su ' + V.jl.measured : '—'} · le altre: ${V.other.measured ? pct(V.other.avgClvPct, 1) + ' su ' + V.other.measured : '—'}</p>
+      ${V.measured ? `<p class="muted">⭐ Stelle: ${byL('stelle')} · 🅱️ Piano B: ${byL('pianoB')} · 🎈 Svago: ${byL('svago')}</p>
       <p class="muted">👍 ${V.best.map(x => `${esc(shortTeam(x.home))}–${esc(shortTeam(x.away))} ${sl[x.selection] || ''} <b class="pos">${pct(x.clvPct, 1)}</b>`).join(' · ')}<br>👎 ${V.worst.map(x => `${esc(shortTeam(x.home))}–${esc(shortTeam(x.away))} ${sl[x.selection] || ''} <b class="${cls(x.clvPct)}">${pct(x.clvPct, 1)}</b>`).join(' · ')}</p>` : ''}
-      <p class="muted" style="font-size:13px">Più alto è, meglio stai giocando: anche con qualche partita persa, se è positivo stai facendo la cosa giusta.</p></div>`;
+      <p class="muted" style="font-size:13px">Più alto è, meglio stai giocando: anche con qualche partita persa, se è positivo stai facendo la cosa giusta. Solo soldi veri, dal 21/11.</p>${testLine}</div>`;
     const stl = x => x.pnlEur === null ? 'info' : x.pnlEur >= 0 ? 'ok' : 'bad';
     const dayLabel = t => { const dt = new Date(t), td = new Date(), ymd = z => z.toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), diff = Math.round((Date.parse(ymd(td)) - Date.parse(ymd(dt))) / 86400000);
       return diff === 0 ? 'Oggi' : diff === 1 ? 'Ieri' : diff === -1 ? 'Domani' : dt.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Rome' }); };
@@ -2130,7 +2147,7 @@
         <div><dt>Valore delle tue quote vs chiusura</dt><dd class="${d.measured ? cls(d.avgClvPct) : ''}">${d.measured ? pct(d.avgClvPct) + `, positive ${num(d.positivePct, 0)}%` : 'da misurare'}</dd></div>
         <div><dt>Guadagno atteso (senza fortuna)</dt><dd class="${d.measured ? cls(d.expectedEur) : ''}">${d.measured ? signedMoney(d.expectedEur) : '—'}</dd></div>
         <div><dt>Quota presa rispetto al segnale</dt><dd>${d.avgSlipPct !== null ? pct(d.avgSlipPct) : '—'}${d.okMinPct !== null ? ` · sopra la minima ${num(d.okMinPct, 0)}%` : ''}</dd></div>
-        ${d.skipped && d.skipped.count ? `<div><dt>Non giocate</dt><dd>${d.skipped.count} · ${d.skipped.byReason.map(b => esc(b.label) + ' ' + b.n).join(', ')}${d.skipped.playablePct !== null ? ` · riuscite ${num(d.skipped.playablePct, 0)}%` : ''}</dd></div>` : ''}</dl></details>`;
+        ${d.skipped && d.skipped.count ? `<div><dt>Non giocate</dt><dd>${d.skipped.count} · ${d.skipped.byReason.map(b => esc(b.label) + ' ' + b.n).join(', ')}${d.skipped.playablePct !== null ? ` · riuscite ${num(d.skipped.playablePct, 0)}%` : ''}</dd></div>` : ''}</dl><p class="muted" style="font-size:13px">Solo soldi veri, dal 21/11.</p>${testLine}</details>`;
   }
   // 🔍 risultato scritto a mano diverso da quello ufficiale: si sceglie quale tenere (il CRM non cambia niente da solo)
   async function fixCheck(id, sc, btn) {
