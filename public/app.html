@@ -383,7 +383,7 @@
 
   <!-- BANKROLL -->
   <main id="pane-bankroll" style="display:none;">
-    <section class="block contano"><h3>💰 Soldi veri <small class="muted">· dal 21 novembre</small></h3><div id="contano" class="list"><div class="sk box"></div></div></section>
+    <section class="block contano"><h3>💰 Soldi veri <small class="muted">· dal 22 novembre</small></h3><div id="contano" class="list"><div class="sk box"></div></div></section>
     <section class="block">
 
       <div id="playedBox"><div class="sk box"></div></div>
@@ -1001,7 +1001,7 @@
     const box = $('anNow'); if (!box) return;
     try {
       const [BC, P, A] = await Promise.all([getJson('/api/tracker/casse-siti').catch(() => null), getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/aidb').catch(() => null)]);
-      const it = ((P && P.items) || []).filter(x => String(x.at || '') >= '2026-11-21'), dn = it.filter(x => x.result === 'won' || x.result === 'lost');
+      const it = ((P && P.items) || []).filter(x => String(x.at || '') >= REAL_SINCE), dn = it.filter(x => x.result === 'won' || x.result === 'lost');
       const won = dn.filter(x => x.result === 'won').length, exp = dn.reduce((a, x) => a + (x.odd ? (x.expectedEur != null && x.stake ? (Number(x.expectedEur) / Number(x.stake) + 1) : 1) / Number(x.odd) : 0), 0);
       const cl = it.filter(x => x.clvPct != null), clv = cl.length ? cl.reduce((a, x) => a + Number(x.clvPct), 0) / cl.length : null;
       const can = A && (A.profile || []).find(g => g.label.startsWith('⭐'));
@@ -1527,7 +1527,9 @@
       <div class="cleg muted"><span><i style="background:var(--ink)"></i>tutte</span><span><i style="background:var(--ok)"></i>solo ⭐</span><span>vinte ${won} su ${done.length} (${Math.round(100 * won / done.length)}%)</span></div></div>`;
   }
   // 29/11 (Christian): in Giocate contano i SOLDI VERI (dal 21/11): saldi dei siti, giocate vere, valore. Le prove di prima a parte.
-  const REAL_SINCE = '2026-11-21';
+  // 5/12 (Christian, storico di 888: il 21-22/11 c'e' solo la scalata di Manisa): le giocate del primo weekend erano prove.
+  // I soldi veri partono il 22/11 alle 10:56 (Manisa). Con questa data saldo delle giocate e cassa coincidono.
+  const REAL_SINCE = '2026-11-22T09:30:00Z';
   async function loadContano() {
     try {
       const [P, BC] = await Promise.all([getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/casse-siti').catch(() => null)]);
@@ -1685,10 +1687,10 @@
       const BC = window.__BC, P = window.__P;
       if (!BC || BC.realPnl === null || BC.realPnl === undefined) return '';
       const romeDay = t => new Date(t).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }), today = romeDay(Date.now());
-      const items = ((P && P.items) || []).filter(x => String(x.at || '') >= '2026-11-21');
+      const items = ((P && P.items) || []).filter(x => String(x.at || '') >= REAL_SINCE);
       const tot = BC.realPnl, day = items.filter(x => romeDay(x.at) === today).reduce((a, x) => a + (x.pnlEur || 0), 0);
       const clvL = items.filter(x => x.clvPct !== null && x.clvPct !== undefined), clv = clvL.length ? clvL.reduce((a, x) => a + x.clvPct, 0) / clvL.length : null;
-      const days = Math.max(1, (Date.now() - Date.parse('2026-11-21T00:00:00Z')) / 86400000), perDay = Math.max(1, items.length / days), avgStake = items.length ? items.reduce((a, x) => a + (x.stake || 0), 0) / items.length : 1;
+      const days = Math.max(1, (Date.now() - Date.parse(REAL_SINCE)) / 86400000), perDay = Math.max(1, items.length / days), avgStake = items.length ? items.reduce((a, x) => a + (x.stake || 0), 0) / items.length : 1;
       const gainDay = clv !== null && clv > 0 ? perDay * avgStake * clv / 100 : 0;
       const LIM = 10, lv = day <= -LIM ? 'bad' : tot < 0 ? 'warn' : 'ok';
       if (lv === 'ok') return '';   // 29/11: i numeri sono già nel riquadro dei soldi; il termometro parla solo se c'è da preoccuparsi
@@ -2089,14 +2091,14 @@
     const V = !RS.count ? null : { measured: RS.measured, avgClvPct: RS.avgClvPct, clvCi95: RS.ci, positivePct: RS.positivePct, best: topBy(1), worst: topBy(-1),
       need: RS.measured < 20 ? 20 - RS.measured : 0, verdict: RS.measured < 20 ? 'wait' : RS.ci && RS.ci[0] > 0 ? 'good' : RS.ci && RS.ci[1] < 0 ? 'bad' : 'wait' };
     Object.assign(d, { count: RS.count, staked: RS.staked, settled: RS.settled, won: RS.won, pnlEur: RS.pnlEur, measured: RS.measured, avgClvPct: RS.avgClvPct, positivePct: RS.positivePct, expectedEur: RS.expectedEur, avgSlipPct: RS.avgSlipPct, okMinPct: RS.okMinPct });
-    const testLine = TS.count ? `<p class="muted" style="opacity:.65;font-size:13px">🧪 Prove prima del 21/11 (non contano): ${TS.count} giocate · ${TS.settled ? signedMoney(TS.pnlEur) : '—'} · valore ${TS.measured ? pct(TS.avgClvPct, 1) : '—'}</p>` : '';
+    const testLine = TS.count ? `<p class="muted" style="opacity:.65;font-size:13px">🧪 Prove prima del 22/11 (non contano): ${TS.count} giocate · ${TS.settled ? signedMoney(TS.pnlEur) : '—'} · valore ${TS.measured ? pct(TS.avgClvPct, 1) : '—'}</p>` : '';
     const sl = { home: '1', draw: 'X', away: '2' };
     const vbox = !V ? '' : `<div class="myval ${V.verdict}"><div class="mvh">🎯 <b>Il tuo valore</b><span>${V.verdict === 'good' ? '🟢 stai battendo il mercato' : V.verdict === 'bad' ? '🔴 stai prendendo quote peggiori del mercato' : V.need ? `🟡 giudizio dopo 20 giocate misurate (ne mancano ${V.need})` : '🟡 ancora incerto'}</span></div>
       <div class="mvbig ${V.measured ? cls(V.avgClvPct) : ''}">${V.measured ? pct(V.avgClvPct, 1) : '—'}</div>
       <p class="muted">${V.measured ? `La quota che hai preso tu contro la chiusura di Pinnacle, su ${V.measured} giocate${V.clvCi95 ? ` · forchetta da ${pct(V.clvCi95[0], 1)} a ${pct(V.clvCi95[1], 1)}` : ''} · positive ${num(V.positivePct, 0)}%` : 'Si misura poco prima del calcio d\'inizio di ogni partita che giochi.'}</p>
       ${V.measured ? `<p class="muted">⭐ Stelle: ${byL('stelle')} · 🅱️ Piano B: ${byL('pianoB')} · 🎈 Svago: ${byL('svago')}</p>
       <p class="muted">👍 ${V.best.map(x => `${esc(shortTeam(x.home))}–${esc(shortTeam(x.away))} ${sl[x.selection] || ''} <b class="pos">${pct(x.clvPct, 1)}</b>`).join(' · ')}<br>👎 ${V.worst.map(x => `${esc(shortTeam(x.home))}–${esc(shortTeam(x.away))} ${sl[x.selection] || ''} <b class="${cls(x.clvPct)}">${pct(x.clvPct, 1)}</b>`).join(' · ')}</p>` : ''}
-      <p class="muted" style="font-size:13px">Più alto è, meglio stai giocando: anche con qualche partita persa, se è positivo stai facendo la cosa giusta. Solo soldi veri, dal 21/11.</p>${testLine}</div>`;
+      <p class="muted" style="font-size:13px">Più alto è, meglio stai giocando: anche con qualche partita persa, se è positivo stai facendo la cosa giusta. Solo soldi veri, dal 22/11.</p>${testLine}</div>`;
     const stl = x => x.pnlEur === null ? 'info' : x.pnlEur >= 0 ? 'ok' : 'bad';
     const dayLabel = t => { const dt = new Date(t), td = new Date(), ymd = z => z.toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), diff = Math.round((Date.parse(ymd(td)) - Date.parse(ymd(dt))) / 86400000);
       return diff === 0 ? 'Oggi' : diff === 1 ? 'Ieri' : diff === -1 ? 'Domani' : dt.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Rome' }); };
@@ -2137,7 +2139,7 @@
     // 4/12 (Christian: "fai ordine"): una riga per tipo, come era la giocata nella banca dati; il primo weekend a parte, in grigio
     const SC = window.__SCAL && window.__SCAL.pnl != null ? window.__SCAL : await getJson('/api/tracker/scalata').catch(() => null);
     const scRow = SC && SC.staked ? `<div class="prow"><span class="sdot info"></span><div><b>🪜 Scalata</b> <span class="muted tnum">puntati ${money(SC.staked)} · saldo ${signedMoney(SC.pnl)} · conto nella pagina Oggi</span></div></div>` : '';
-    const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato <small class="muted">· soldi veri dal 21/11</small></h4>${lrow('ok', '⭐ Stelle', grp('stelle'), 'favorita, vantaggio dal 5%')}${grp('pianoB').n ? lrow('ok', '🅱️ Piano B', grp('pianoB'), '1 € fisso') : ''}${lrow('info', '🎈 Svago', grp('svago'), 'per divertimento')}${scRow}${grp('fuori').n ? lrow('bad', '⚠️ Fuori regola', grp('fuori'), 'giocate fuori da ⭐, 🅱️ e 🎈') : ''}${grp('primo').n ? `<div style="opacity:.6">${lrow('', '🧪 Primo weekend', grp('primo'), 'prima delle regole: non le giudica')}</div>` : ''}</div>`;
+    const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato <small class="muted">· soldi veri dal 22/11</small></h4>${lrow('ok', '⭐ Stelle', grp('stelle'), 'favorita, vantaggio dal 5%')}${grp('pianoB').n ? lrow('ok', '🅱️ Piano B', grp('pianoB'), '1 € fisso') : ''}${lrow('info', '🎈 Svago', grp('svago'), 'per divertimento')}${scRow}${grp('fuori').n ? lrow('bad', '⚠️ Fuori regola', grp('fuori'), 'giocate fuori da ⭐, 🅱️ e 🎈') : ''}${grp('primo').n ? `<div style="opacity:.6">${lrow('', '🧪 Primo weekend', grp('primo'), 'prima delle regole: non le giudica')}</div>` : ''}</div>`;
     const listsBox = L3 ? `<div class="block" style="margin:10px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato</h4>${lrow('ok', '⭐ Le liste del CRM', L3.stelle, 'Justice League, Prova e Coppe')}${lrow('info', '🎈 Svago', L3.svago, 'per divertimento, in media −7%')}${lrow(L3.fuori.n ? 'bad' : 'ok', '⚠️ Fuori lista', L3.fuori, 'in media perdono circa il 9%: meglio lo Svago')}</div>` : '';
     $('playedBox').innerHTML = listsBox2 + `<h3 style="margin-top:14px">Le giocate</h3>` + list
       + (vbox ? `<details class="fold quiet"><summary><span>🎯 Il tuo valore</span><small>${verdictTxt}</small></summary>${vbox}</details>` : '')
@@ -2147,7 +2149,7 @@
         <div><dt>Valore delle tue quote vs chiusura</dt><dd class="${d.measured ? cls(d.avgClvPct) : ''}">${d.measured ? pct(d.avgClvPct) + `, positive ${num(d.positivePct, 0)}%` : 'da misurare'}</dd></div>
         <div><dt>Guadagno atteso (senza fortuna)</dt><dd class="${d.measured ? cls(d.expectedEur) : ''}">${d.measured ? signedMoney(d.expectedEur) : '—'}</dd></div>
         <div><dt>Quota presa rispetto al segnale</dt><dd>${d.avgSlipPct !== null ? pct(d.avgSlipPct) : '—'}${d.okMinPct !== null ? ` · sopra la minima ${num(d.okMinPct, 0)}%` : ''}</dd></div>
-        ${d.skipped && d.skipped.count ? `<div><dt>Non giocate</dt><dd>${d.skipped.count} · ${d.skipped.byReason.map(b => esc(b.label) + ' ' + b.n).join(', ')}${d.skipped.playablePct !== null ? ` · riuscite ${num(d.skipped.playablePct, 0)}%` : ''}</dd></div>` : ''}</dl><p class="muted" style="font-size:13px">Solo soldi veri, dal 21/11.</p>${testLine}</details>`;
+        ${d.skipped && d.skipped.count ? `<div><dt>Non giocate</dt><dd>${d.skipped.count} · ${d.skipped.byReason.map(b => esc(b.label) + ' ' + b.n).join(', ')}${d.skipped.playablePct !== null ? ` · riuscite ${num(d.skipped.playablePct, 0)}%` : ''}</dd></div>` : ''}</dl><p class="muted" style="font-size:13px">Solo soldi veri, dal 22/11.</p>${testLine}</details>`;
   }
   // 🔍 risultato scritto a mano diverso da quello ufficiale: si sceglie quale tenere (il CRM non cambia niente da solo)
   async function fixCheck(id, sc, btn) {

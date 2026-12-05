@@ -7,7 +7,7 @@
  *   🎲 persa per sfortuna (valore >= 0)  ⚠️ persa da evitare (valore < 0), con il perché
  * Solo lettura: non cambia regole ne' puntate. Le lezioni automatiche (parte 2) arriveranno quando il diario e' pieno.
  */
-const REAL_SINCE = '2026-11-21';
+const REAL_SINCE = '2026-11-22T09:30:00Z';   // 5/12: il primo weekend (21-22/11 mattina) erano prove: su 888 c'e' solo la scalata
 const n2 = x => (Math.round(Number(x) * 10) / 10).toFixed(1).replace('.', ',').replace(/^(\d)/, '+$1');
 
 /** Puro: il verdetto di una partita chiusa. r: { result, clv, edge, isFav, isDraw, pDraw, marketDir } */
