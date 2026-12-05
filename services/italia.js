@@ -1254,7 +1254,9 @@ function verdictOf(r, { best = new Set(), budget = {}, bc = {}, nowMs = Date.now
  * Le giocate Svago non consumano i posti delle ⭐ ne' il freno "3 perse oggi" delle ⭐; i soldi contano nel budget come tutti.
  */
 // 4/12 (Christian, "vai"): niente pareggi neanche nello Svago (storico: 182 pareggi, -8,9%). Le partite di prima restano com'erano.
-const SVAGO = { since: '2026-11-16T20:00:00Z', maxOdd: 3.5, noDrawSince: '2026-12-04T15:00:00Z' };
+// 5/12 (Christian: "per divertirmi e che non mi faccia diventare povero"): quota minima 1,50 da oggi. Taglia la fascia 1,40-1,50
+// (-10% in tutti e due i periodi); lo Svago resta lievemente negativo (-2,9% contro -4,1%) ma resta divertimento, con il tetto di 20 € al mese.
+const SVAGO = { since: '2026-11-16T20:00:00Z', maxOdd: 3.5, noDrawSince: '2026-12-04T15:00:00Z', minOdd: 1.5, minOddSince: '2026-12-05T16:00:00Z' };
 const svagoCfg = (env = process.env) => ({ perDay: Number(env.SVAGO_PER_DAY) > 0 ? Number(env.SVAGO_PER_DAY) : 5, monthLossEur: Number(env.SVAGO_MONTH_EUR) > 0 ? Number(env.SVAGO_MONTH_EUR) : 20, on: env.SVAGO_ENABLED !== 'false' });
 function isSvago(r) {
   if ((r.strategy || 'I') !== 'I' || isOceani(r) || isProva(r) || isCoppe(r)) return false;
@@ -1262,6 +1264,7 @@ function isSvago(r) {
   const fav = h <= d && h <= a ? 'home' : a <= d ? 'away' : 'draw';
   const odd = r.play ? r.play.odd : Number(r.odd);
   if (fav === 'draw' && Date.parse(r.commence_time) >= Date.parse(SVAGO.noDrawSince)) return false;
+  if (odd < SVAGO.minOdd && Date.parse(r.commence_time) >= Date.parse(SVAGO.minOddSince)) return false;
   return r.selection === fav && odd <= SVAGO.maxOdd;
 }
 /** Budget Svago del mese (ora italiana). Parte pura. */
