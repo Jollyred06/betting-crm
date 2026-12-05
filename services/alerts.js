@@ -30,7 +30,15 @@ function messageOf(r) {
   };
 }
 
-async function push({ title, message, click, tags = [], priority = 4 }, { env = process.env, http = axios } = {}) {
+// 5/12: prima le notifiche del browser (gratis, iscrizione dalla pagina), poi ntfy se configurato. Basta che arrivi una delle due.
+async function push(msg, { env = process.env, http = axios, pool = null, webpush = null } = {}) {
+  let browser = null;
+  if (pool) { try { browser = await (webpush || require('./webpush')).sendAll(pool, { title: msg.title, message: msg.message, click: msg.click, tag: msg.tag }); } catch (e) { browser = { sent: 0, error: e.message }; } }
+  const nt = await pushNtfy(msg, { env, http });
+  const sent = !!(nt.sent || (browser && browser.sent > 0));
+  return { ...nt, configured: !!(nt.configured || (browser && browser.configured)), sent, ntfy: nt, browser };
+}
+async function pushNtfy({ title, message, click, tags = [], priority = 4 }, { env = process.env, http = axios } = {}) {
   const topic = env.NTFY_TOPIC; if (!topic) return { configured: false, sent: false };
   try {
     // 5/12: ntfy.sh rispondeva 429 (troppe richieste) all'indirizzo di Render, che e' condiviso con tante altre app: con un account
@@ -46,8 +54,9 @@ async function push({ title, message, click, tags = [], priority = 4 }, { env = 
 }
 
 /** Dopo ogni calcolo della pagina Oggi: una notifica per ogni ⭐/🅱️ nuova. Non blocca mai la pagina. */
-async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = Date.now() } = {}) {
-  if (!env.NTFY_TOPIC || !out || !Array.isArray(out.best) || !out.best.length) return 0;
+async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = Date.now(), subs = null } = {}) {
+  if (!out || !Array.isArray(out.best) || !out.best.length) return 0;
+  if (!env.NTFY_TOPIC && !(subs != null ? subs : await require('./webpush').countSubs(pool))) return 0;   // nessun canale: niente da fare
   await ensure(pool);
   const ids = new Set(out.best); let n = 0;
   for (const r of out.recent || []) {
@@ -55,7 +64,7 @@ async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = 
     const key = `${r.event_id}|${r.selection}`;
     const q = await pool.query('INSERT INTO alerts_sent (key) VALUES ($1) ON CONFLICT (key) DO NOTHING', [key]);
     if (!q.rowCount) continue;
-    const res = await push(messageOf(r), { env, http });
+    const res = await push({ ...messageOf(r), tag: key }, { env, http, pool });
     if (res.sent) n++; else await pool.query('DELETE FROM alerts_sent WHERE key = $1', [key]).catch(() => null);   // riprova alla prossima
   }
   return n;
@@ -63,10 +72,10 @@ async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = 
 
 let lastTest = 0;
 /** Prova: una notifica di test (al massimo una ogni 2 minuti). */
-async function test({ env = process.env, http = axios } = {}) {
-  if (Date.now() - lastTest < 120000) return { configured: !!env.NTFY_TOPIC, sent: false, wait: true };
+async function test({ env = process.env, http = axios, pool = null } = {}) {
+  if (Date.now() - lastTest < 60000) return { configured: !!env.NTFY_TOPIC, sent: false, wait: true };
   lastTest = Date.now();
-  return push({ title: '🔔 Prova avvisi Betting CRM', message: 'Funziona! Quando esce una ⭐ o una 🅱️ ti arriva un messaggio come questo.', priority: 3 }, { env, http });
+  return push({ title: '🔔 Prova avvisi Betting CRM', message: 'Funziona! Quando esce una ⭐ o una 🅱️ ti arriva un messaggio come questo.', priority: 3 }, { env, http, pool });
 }
 
 module.exports = { messageOf, push, fromItalia, test };

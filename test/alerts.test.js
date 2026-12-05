@@ -8,7 +8,9 @@ assert.ok(m.message.includes('2 · vince Zrinjski su 888sport a 1,90 (minimo 1,8
 assert.ok(A.messageOf({ ...r, planB: true }).title.startsWith('🅱️') && A.messageOf({ ...r, planB: true }).message.includes('💶 1 €'));
 (async () => {
   // senza canale non manda niente
-  assert.deepStrictEqual(await A.push({ title: 'x', message: 'y' }, { env: {} }), { configured: false, sent: false });
+  { const z = await A.push({ title: 'x', message: 'y' }, { env: {} }); assert.strictEqual(z.configured, false); assert.strictEqual(z.sent, false); }
+  // 5/12: senza ntfy ma con un telefono iscritto alle notifiche del browser, l'avviso parte dal browser
+  { const wp = { sendAll: async () => ({ configured: true, sent: 1 }) }; const z = await A.push({ title: 'x', message: 'y' }, { env: {}, pool: {}, webpush: wp }); assert.strictEqual(z.sent, true); assert.strictEqual(z.configured, true); }
   // con canale: una sola notifica per partita
   const sent = [], db = new Set();
   const pool = { query: async (sql, p) => { if (/INSERT INTO alerts_sent/.test(sql)) { if (db.has(p[0])) return { rowCount: 0 }; db.add(p[0]); return { rowCount: 1 }; } return { rowCount: 0, rows: [] }; } };

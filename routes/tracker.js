@@ -204,7 +204,15 @@ router.get('/basket', async (req, res) => {
   try { res.json(await require('../services/basket').getBasket(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
 router.get('/avvisi-prova', async (req, res) => {
-  try { res.json(await require('../services/alerts').test()); } catch (err) { res.status(500).json({ error: err.message }); }
+  try { res.json(await require('../services/alerts').test({ pool })); } catch (err) { res.status(500).json({ error: err.message }); }
+});
+// 🔔 notifiche del browser (5/12): chiave pubblica libera, iscrizione con la chiave del CRM
+router.get('/push-key', async (req, res) => {
+  try { res.json({ publicKey: await require('../services/webpush').publicKey(pool) }); } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/push-sub', async (req, res) => {
+  if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
+  try { res.json(await require('../services/webpush').subscribe(pool, (req.body || {}).sub, (req.body || {}).label)); } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
 // 🔭 Osservatorio, parte 1: il diario delle partite (30/11, solo lettura)
 router.get('/osservatorio', async (req, res) => {
