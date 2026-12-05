@@ -37,8 +37,12 @@ async function push({ title, message, click, tags = [], priority = 4 }, { env = 
     // gratuito ntfy.sh e il suo token (NTFY_TOKEN su Render) il limite e' quello dell'account, non dell'indirizzo condiviso
     const headers = env.NTFY_TOKEN ? { Authorization: 'Bearer ' + env.NTFY_TOKEN } : {};
     await http.post(env.NTFY_URL || 'https://ntfy.sh/', { topic, title, message, tags, priority, click: click || env.APP_URL || 'https://betting-crm.onrender.com/' }, { timeout: 10000, headers });
-    return { configured: true, sent: true };
-  } catch (e) { console.warn('ntfy:', e.message); return { configured: true, sent: false, error: e.message }; }
+    return { configured: true, sent: true, token: !!env.NTFY_TOKEN };
+  } catch (e) {
+    // 5/12: anche il motivo scritto da ntfy (es. limite raggiunto, token non valido) e se il token c'e' (mai il token stesso)
+    const why = e.response && e.response.data ? (e.response.data.error || JSON.stringify(e.response.data)).toString().slice(0, 200) : null;
+    console.warn('ntfy:', e.message, why || ''); return { configured: true, sent: false, error: e.message, motivo: why, token: !!env.NTFY_TOKEN };
+  }
 }
 
 /** Dopo ogni calcolo della pagina Oggi: una notifica per ogni ⭐/🅱️ nuova. Non blocca mai la pagina. */
