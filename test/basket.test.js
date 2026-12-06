@@ -50,19 +50,19 @@ assert.ok(Math.abs(R.all.pnl - (0.95 - 1)) < 1e-9); assert.ok(Math.abs(R.all.clv
 (async () => {
   const pool = { query: async () => ({ rows: [{ n: 0, last: null }] }) };
   assert.ok(/chiave/.test((await B.maybeScan(pool, {}, { env: {} })).basket));
-  assert.ok(/weekend/.test((await B.maybeScan(pool, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: Date.UTC(2026, 11, 5, 19) })).basket));
-  assert.ok(/17/.test((await B.maybeScan(pool, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: Date.UTC(2026, 11, 2, 10) })).basket));
+  assert.ok(/weekend/.test((await B.maybeScan(pool, {}, { env: { ODSS_BASKET_KEY: 'x', BASKET_RESUME: 'true' }, nowMs: Date.UTC(2026, 11, 5, 19) })).basket));
+  assert.ok(/17/.test((await B.maybeScan(pool, {}, { env: { ODSS_BASKET_KEY: 'x', BASKET_RESUME: 'true' }, nowMs: Date.UTC(2026, 11, 2, 10) })).basket));
   // fasce delle 17 e delle 23 (mercoledi' 2/12, ora italiana = UTC+1)
   let last = null; const pool2 = { query: async q => (/MAX\(at\)/.test(q) ? { rows: [{ last }] } : { rows: [] }) };
   const I = require('../services/italia'); const orig = I.fetchOdds; I.fetchOdds = async () => { last = new Date(clock).toISOString(); return []; };
   let clock = Date.UTC(2026, 11, 2, 16, 5);   // 17:05
-  assert.ok(/letto/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
+  assert.ok(/letto/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x', BASKET_RESUME: 'true' }, nowMs: clock })).basket));
   clock = Date.UTC(2026, 11, 2, 18, 30);       // 19:30: la fascia delle 17 e' gia' fatta
-  assert.ok(/17 già fatta/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
+  assert.ok(/17 già fatta/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x', BASKET_RESUME: 'true' }, nowMs: clock })).basket));
   clock = Date.UTC(2026, 11, 2, 21, 2);        // 22:02: tocca alla lettura delle 22
-  assert.ok(/letto/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
+  assert.ok(/letto/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x', BASKET_RESUME: 'true' }, nowMs: clock })).basket));
   clock = Date.UTC(2026, 11, 2, 21, 40);       // 22:40: gia' fatta
-  assert.ok(/22 già fatta/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: clock })).basket));
+  assert.ok(/22 già fatta/.test((await B.maybeScan(pool2, {}, { env: { ODSS_BASKET_KEY: 'x', BASKET_RESUME: 'true' }, nowMs: clock })).basket));
   I.fetchOdds = orig;
   // il college arriva anche come "NCAA" (non solo "NCAAB"): deve chiudersi con i punteggi NCAAB
   const urls = [], upd = [];
@@ -74,4 +74,12 @@ assert.ok(Math.abs(R.all.pnl - (0.95 - 1)) < 1e-9); assert.ok(Math.abs(R.all.clv
   assert.deepStrictEqual(upd, [[7, 'won', '70-75']], 'Florida State vince fuori casa');
   assert.ok(/1 chiuse/.test(st.basketRisultati));
   console.log('basket sulla carta: ok');
+})().catch(e => { console.error(e); process.exit(1); });
+// 6/12: letture fermate (archivio intatto), e il piano non conta piu' le letture del basket
+(async () => {
+  const B2 = require('../services/basket');
+  assert.ok(B2.STOPPED && B2.activeSlots().length === 0);
+  const r = await B2.maybeScan({ query: async () => { throw new Error('non deve leggere'); } }, {}, { env: { ODSS_BASKET_KEY: 'x' }, nowMs: Date.UTC(2026, 11, 7, 17) });
+  assert.ok(/fermo dal 2026-12-06/.test(r.basket), JSON.stringify(r));
+  console.log('basket fermo: ok');
 })().catch(e => { console.error(e); process.exit(1); });

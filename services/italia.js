@@ -411,7 +411,7 @@ async function planOf(pool, c, rem, nowMs = Date.now()) {
 /** Orari piu' fitti se il conto regge, altrimenti quelli di base (paracadute). Parte pura. */
 const PLUS_MIN_LEFT = 30;
 // 5/12: le letture del basket (feriali) entrano nel conto del piano, prima no: il piano pensava di avere piu' richieste di quelle vere
-function basketPerDay() { try { const B = require('./basket'); return B.SLOTS.length * 5 / 7; } catch (e) { return 0; } }
+function basketPerDay() { try { const B = require('./basket'); return B.activeSlots().length * 5 / 7; } catch (e) { return 0; } }
 function choosePlan(mk, c, { weekendDays = 0, isWeekend = false } = {}) {
   const base = mk(c.scanHours);
   if (!c.scanPlus || !c.scanHours.length || !c.scanHoursPlus.length) return { ...base, plus: false };

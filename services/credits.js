@@ -24,7 +24,7 @@ async function getCredits(pool, env = process.env, nowMs = Date.now()) {
     // 5/12: il conto "17 al giorno x 27 giorni" usava il ritmo del weekend anche per i feriali (falso allarme): conta cosa resta alla ricarica
     const avg = week / 7, enough = plan ? plan.everyMin <= 240 && (plan.leftAtReset == null ? plan.perDay * p.daysLeft <= r : plan.leftAtReset >= 0) : null;
     let closes = null; try { closes = await I.closingStats(pool, { nowMs }); } catch (e) { closes = null; }
-    let basketDay = 0; try { basketDay = require('./basket').SLOTS.length * 5 / 7; } catch (e) { basketDay = 0; }
+    let basketDay = 0; try { basketDay = require('./basket').activeSlots().length * 5 / 7; } catch (e) { basketDay = 0; }
     out.push({ key: 'odss', name: 'odss-api.com (quote italiane)', remaining: r, unit: 'richieste', usedToday: today, perDay: p && p.perDay, avgPerDay: Math.round(avg * 10) / 10, closes,
       resetAt: p && p.resetAt, daysLeft: p && p.daysLeft, plan,
       level: r === null ? 'info' : r <= plan.reserve ? 'bad' : enough === false ? 'warn' : 'ok',

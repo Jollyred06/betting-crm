@@ -83,8 +83,13 @@ async function ensure(pool) {
 /** Lettura del basket nei feriali, alle 17 e alle 22 (1/12, Christian): alle 17 le partite europee della sera e le prime
  *  quote NBA, alle 22 il prezzo di Pinnacle a 3-4 ore dalle partite NBA (e orario comodo per giocare) (valore alla chiusura piu' vero). */
 const SLOTS = [17, 22];
+// 6/12 (Christian: "il basket lo togliamo?" → "ok fai tu"): letture FERMATE. In 6 letture dal 2/12 (~600 partite l'una) un solo
+// segnale (Debreceni 1,28, campionato senza risultati). Archivio intatto.
+const STOPPED = { since: '2026-12-06', why: 'in 6 letture (circa 600 partite l\'una) un solo segnale: i siti italiani copiano subito le quote del basket' };
+const activeSlots = () => STOPPED ? [] : SLOTS;
 async function maybeScan(pool, c, { nowMs = Date.now(), http, env = process.env } = {}) {
   if (!env.ODSS_BASKET_KEY) return { basket: 'chiave basket non impostata' };
+  if (STOPPED && env.BASKET_RESUME !== 'true') return { basket: `fermo dal ${STOPPED.since}` };   // BASKET_RESUME=true su Render per riaccenderlo
   const p = romeParts(nowMs), h = Number(p.hour);
   if (['Sat', 'Sun'].includes(p.weekday)) return { basket: 'weekend: niente basket' };
   const slot = [...SLOTS].reverse().find(x => h >= x);
@@ -155,7 +160,7 @@ async function getBasket(pool) {
   const all = (await pool.query(`SELECT * FROM basket_signals ORDER BY commence_time DESC, id DESC LIMIT 2000`)).rows;
   const rows = all.filter(r => Number(r.rule_v || 1) >= RULE_V);
   let lastRead = null; try { lastRead = await require('./calib').loadState(pool, 'basket_diag'); } catch (e) { /* facoltativo */ }
-  return { ...summarize(rows), oldExcluded: all.length - rows.length, lastRead, rule: RULE, on: !!process.env.ODSS_BASKET_KEY };
+  return { ...summarize(rows), oldExcluded: all.length - rows.length, lastRead, rule: RULE, on: !!process.env.ODSS_BASKET_KEY && !STOPPED, stopped: STOPPED };
 }
 
-module.exports = { SLOTS, fair2, mainOf, diagOf, RULE_V, analyze, fairNow, resultOf, sameTeam, summarize, maybeScan, settle, getBasket, RULE };
+module.exports = { SLOTS, STOPPED, activeSlots, fair2, mainOf, diagOf, RULE_V, analyze, fairNow, resultOf, sameTeam, summarize, maybeScan, settle, getBasket, RULE };
