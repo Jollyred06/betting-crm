@@ -20,11 +20,12 @@ async function ensure(pool) {
   // le notifiche di prima restano senza (NULL): per quelle l'apertura non si sa, non e' "non aperta"
   await pool.query('ALTER TABLE alerts_sent ADD COLUMN IF NOT EXISTS track_open BOOLEAN');
   await pool.query('ALTER TABLE alerts_sent ALTER COLUMN track_open SET DEFAULT TRUE');
+  await pool.query('ALTER TABLE alerts_sent ADD COLUMN IF NOT EXISTS batch TEXT');   // 6/12: piu' segnali in una notifica sola
   ensured = true;
 }
 
 const isoOf = x => x == null ? null : x instanceof Date ? x.toISOString() : String(x);
-const KEY_RE = /^[^|\s]{1,160}\|(home|draw|away)$/;
+const KEY_RE = /^[^|\s]{1,160}\|(home|draw|away)$/, BATCH_RE = /^batch:[0-9a-z]{4,12}[ps]$/;
 /** Ora di invio e di apertura di ogni notifica, per chiave "event_id|selection". */
 async function alertTimes(pool) {
   try { await ensure(pool); return new Map((await pool.query('SELECT key, sent_at, opened_at, track_open FROM alerts_sent')).rows.map(r => [r.key, { sent: isoOf(r.sent_at), opened: isoOf(r.opened_at), tracked: r.track_open === true }])); }
@@ -32,9 +33,10 @@ async function alertTimes(pool) {
 }
 /** Toccata la notifica: si segna la prima apertura (solo per notifiche davvero mandate). */
 async function markOpened(pool, key) {
-  if (typeof key !== 'string' || !KEY_RE.test(key)) return { ok: false, error: 'chiave non valida' };
+  if (typeof key !== 'string' || !(KEY_RE.test(key) || BATCH_RE.test(key))) return { ok: false, error: 'chiave non valida' };
   await ensure(pool);
-  const q = await pool.query('UPDATE alerts_sent SET opened_at = NOW() WHERE key = $1 AND opened_at IS NULL', [key]);
+  const q = BATCH_RE.test(key) ? await pool.query('UPDATE alerts_sent SET opened_at = NOW() WHERE batch = $1 AND opened_at IS NULL', [key])
+    : await pool.query('UPDATE alerts_sent SET opened_at = NOW() WHERE key = $1 AND opened_at IS NULL', [key]);
   return { ok: true, updated: q.rowCount };
 }
 
@@ -76,21 +78,56 @@ async function pushNtfy({ title, message, click, tags = [], priority = 4 }, { en
 }
 
 /** Dopo ogni calcolo della pagina Oggi: una notifica per ogni ⭐/🅱️ nuova. Non blocca mai la pagina. */
+/** Puro: quanto la quota da giocare sta sopra la minima (0,09 = +9%). Piu' e' alto, piu' la ⭐ regge a un ritocco del sito. */
+function cushion(r) {
+  const odd = Number(r && r.play ? r.play.odd : r && r.odd), mn = Number(r && r.min_odd);
+  return odd > 1 && mn > 1 ? odd / mn - 1 : 0;
+}
+const FRAGILE = 0.04;   // 6/12: sotto il +4% sopra la minima, il 6/12 alle 9 sono scese tutte (0 su 7 giocabili)
+const CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
+/** Puro: UNA notifica per piu' segnali della stessa scansione, in ordine di gioco (dalla piu' robusta). */
+function batchMessageOf(rows, { svago = false } = {}) {
+  const L = rows.slice().sort((a, b) => cushion(b) - cushion(a));
+  const first = L[0], who = r => r.pick === '1' ? r.home : r.pick === '2' ? r.away : 'pareggio';
+  const n = L.length, label = svago ? '🎈 Svago' : '⭐ Da giocare';
+  const sites = [...new Set(L.map(r => r.play ? r.play.book : r.book))];
+  const line = (r, i) => `${CIRCLED[i] || (i + 1) + '.'} ${r.pick} ${who(r)} · ${r.play ? r.play.book : r.book} ${n2(r.play ? r.play.odd : r.odd)} (min ${n2(r.min_odd || (r.play ? r.play.odd : r.odd))})${cushion(r) < FRAGILE ? ' 🐢' : ''}`;
+  const shown = L.slice(0, 6).map(line);
+  if (n > 6) shown.push(`…e altre ${n - 6} nella pagina`);
+  return {
+    title: `${label}: ${n} ${svago ? 'partite' : 'segnali'}${sites.length === 1 ? ` su ${sites[0]}` : ''} · inizia da ${who(first)}`,
+    message: `${shown.join('\n')}\n${svago ? '1 € l\'una, per divertimento' : 'Tocca per la lista in ordine: dalla più sicura alla più fragile (🐢)'}`,
+  };
+}
+
 async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = Date.now(), subs = null } = {}) {
   // 5/12 (Christian, "si"): anche lo 🎈 Svago, ma SENZA suono (solo nella tendina): il suono resta delle ⭐ e 🅱️
   const sv = new Set(Array.isArray(out && out.svagoList) ? out.svagoList : []);
   if (!out || ((!Array.isArray(out.best) || !out.best.length) && !sv.size)) return 0;
   if (!env.NTFY_TOPIC && !(subs != null ? subs : await require('./webpush').countSubs(pool))) return 0;   // nessun canale: niente da fare
   await ensure(pool);
-  const ids = new Set([...(out.best || []), ...sv]); let n = 0;
+  const ids = new Set([...(out.best || []), ...sv]), fresh = { play: [], svago: [] };
   for (const r of out.recent || []) {
     if (!ids.has(r.id) || r.played || r.skipped || T(r.commence_time) <= nowMs) continue;
     const key = `${r.event_id}|${r.selection}`;
     const q = await pool.query('INSERT INTO alerts_sent (key) VALUES ($1) ON CONFLICT (key) DO NOTHING', [key]);
     if (!q.rowCount) continue;
-    const svago = sv.has(r.id) && !(out.best || []).includes(r.id);
-    const res = await push({ ...messageOf(svago ? { ...r, svagoPick: true } : r), tag: key, silent: svago, priority: svago ? 2 : 4 }, { env, http, pool });
-    if (res.sent) n++; else await pool.query('DELETE FROM alerts_sent WHERE key = $1', [key]).catch(() => null);   // riprova alla prossima
+    (sv.has(r.id) && !(out.best || []).includes(r.id) ? fresh.svago : fresh.play).push({ r, key });
+  }
+  // 6/12 (Christian: "me ne escono talmente tante che e' difficile giocarle tutte"): una sola notifica per scansione, in ordine di gioco
+  let n = 0;
+  for (const [kind, list] of Object.entries(fresh)) {
+    if (!list.length) continue;
+    const svago = kind === 'svago', keys = list.map(x => x.key);
+    let msg, tag;
+    if (list.length === 1) { msg = messageOf(svago ? { ...list[0].r, svagoPick: true } : list[0].r); tag = keys[0]; }
+    else {
+      msg = batchMessageOf(list.map(x => x.r), { svago });
+      tag = `batch:${Math.floor(nowMs / 1000).toString(36)}${svago ? 's' : 'p'}`;
+      await pool.query('UPDATE alerts_sent SET batch = $1 WHERE key = ANY($2)', [tag, keys]);
+    }
+    const res = await push({ ...msg, tag, silent: svago, priority: svago ? 2 : 4 }, { env, http, pool });
+    if (res.sent) n += list.length; else await pool.query('DELETE FROM alerts_sent WHERE key = ANY($1)', [keys]).catch(() => null);   // riprova alla prossima
   }
   return n;
 }
@@ -103,4 +140,4 @@ async function test({ env = process.env, http = axios, pool = null } = {}) {
   return push({ title: '🔔 Prova avvisi Betting CRM', message: 'Funziona! Quando esce una ⭐ o una 🅱️ ti arriva un messaggio come questo.', priority: 3 }, { env, http, pool });
 }
 
-module.exports = { alertTimes, markOpened, KEY_RE, messageOf, push, fromItalia, test };
+module.exports = { cushion, batchMessageOf, FRAGILE, BATCH_RE, alertTimes, markOpened, KEY_RE, messageOf, push, fromItalia, test };

@@ -317,6 +317,8 @@
 .pgrid>div{display:flex;flex-direction:column;gap:1px;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);min-width:0}
 .pgrid small{font-size:12px;color:var(--muted)}.pgrid b{font-family:var(--display);font-size:25px;line-height:1.05;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pgrid>div.min{border-color:#e0b45a}.pgrid>div.min b{color:#e0b45a}
+.ordn{display:inline-grid;place-items:center;min-width:28px;height:28px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg,#0d1a14);font-size:17px;font-weight:800;vertical-align:middle}
+.fragile{margin:6px 0 2px;padding:6px 10px;border-radius:10px;background:rgba(224,180,90,.12);border:1px dashed #e0b45a;font-size:14px;max-width:340px}
 .ostake.pafter{margin-top:2px;font-size:14.5px}
 .aday summary .jlline.old{font-size:13.5px;opacity:.8}
 .ktri{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 2px}
@@ -1451,6 +1453,8 @@
     const iso = !no && isoChip(r); if (iso) L.push('⚠️ Quota molto più alta degli altri siti: controlla che ci sia ancora');
     return `<div class="whymini">${L.map(x => `<div>${x}</div>`).join('')}</div>`;
   }
+  const cushionOf = r => { const o = Number(r.play ? r.play.odd : r.odd), m = Number(r.min_odd); return o > 1 && m > 1 ? o / m - 1 : 0; };
+  const CIRC = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫'];
   const stakeShown = {};   // id → { book, stake } della scheda ⭐/🅱️/🎈 mostrata
   function oggiRow(r) {
     const t = Date.parse(r.commence_time), hm = x => new Date(x).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
@@ -1461,12 +1465,13 @@
     const book = r.play ? r.play.book : r.book;
     // 6/12 (Christian: "anche cosa devo giocare deve essere ben visibile"): l'esito va nella casella grande in cima, non piu' nella riga verde
     const grid = !no && !r.played && !r.skipped;
-    const head = `<div class="vline ${kind[0]}">${kind[1]}${no ? ` <span>· ${esc(no)}</span>` : grid ? '' : ` <span>· <b>${esc(pickLong(r))}</b></span>`}</div>`;
+    const ord = grid && r.__ord ? `<span class="ordn">${CIRC[r.__ord - 1] || r.__ord}</span>` : '';
+    const head = `<div class="vline ${kind[0]}">${ord}${kind[1]}${no ? ` <span>· ${esc(no)}</span>` : grid ? '' : ` <span>· <b>${esc(pickLong(r))}</b></span>`}</div>`;
     const what = r.pick === '1' ? `vince ${r.home}` : r.pick === '2' ? `vince ${r.away}` : 'pareggio';
     // 6/12 (Christian: "quando gioco vado di fretta: sito, quota, euro devono essere chiarissimi"): le tre cose da fare in tre caselle
     // grandi (quanto, dove, quota minima), sotto il secondo sito e l'orario. La puntata si ricorda per "Ho giocato" (prima era sempre 1 €).
     if (!no && !r.played && !r.skipped) stakeShown[r.id] = { book, stake: stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1 };
-    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div><small>Punta</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div><div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
+    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div><small>Punta</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, full)}</details>`;
     const acts = no && !r.played && !r.skipped ? '' : `${r.played || r.skipped ? '' : bookLink(r)}${playActions(r)}`;
     return `<article class="orow${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
@@ -1485,6 +1490,9 @@
       if (d.budget && Number.isFinite(Number(d.budget.balance))) BANK = Number(d.budget.balance);
       const best = (d.best || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
       favFirst(best);   // 25/11: le ⭐ sull'esito favorito (Pinnacle) in cima
+      // 6/12 (Christian: "ne escono tante, non riesco a giocarle tutte prima che scendano"): in ordine di gioco, dalla piu' robusta
+      // (quota piu' sopra la minima) alla piu' fragile. Il 6/12 alle 9: sopra il +7% giocate tutte, sotto il +4% scese tutte.
+      best.sort((a, b2) => cushionOf(b2) - cushionOf(a)); best.forEach((r, i) => { r.__ord = best.length > 1 ? i + 1 : 0; });
       const todo = P && P.items ? P.items.filter(x => !['won', 'lost', 'void'].includes(x.result) && Date.parse(x.commence_time) < Date.now() - 150 * 60000) : [];
       // le giocate di oggi (anche finite) e quelle delle prossime partite, dalla prima che si gioca
       const romeDay = ms => new Date(ms).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }), today = romeDay(Date.now());
