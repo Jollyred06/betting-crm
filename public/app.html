@@ -2342,7 +2342,7 @@
         <div><dt>Valore delle tue quote vs chiusura</dt><dd class="${d.measured ? cls(d.avgClvPct) : ''}">${d.measured ? pct(d.avgClvPct) + `, positive ${num(d.positivePct, 0)}%` : 'da misurare'}</dd></div>
         <div><dt>Guadagno atteso (senza fortuna)</dt><dd class="${d.measured ? cls(d.expectedEur) : ''}">${d.measured ? signedMoney(d.expectedEur) : '—'}</dd></div>
         <div><dt>Quota presa rispetto al segnale</dt><dd>${d.avgSlipPct !== null ? pct(d.avgSlipPct) : '—'}${d.okMinPct !== null ? ` · sopra la minima ${num(d.okMinPct, 0)}%` : ''}</dd></div>
-        ${d.skipped && d.skipped.count ? `<div><dt>Non giocate</dt><dd>${d.skipped.count} · ${d.skipped.byReason.map(b => esc(b.label) + ' ' + b.n).join(', ')}${d.skipped.playablePct !== null ? ` · riuscite ${num(d.skipped.playablePct, 0)}%` : ''}</dd></div>` : ''}</dl><p class="muted" style="font-size:13px">Solo soldi veri, dal 22/11.</p>${testLine}</details>`;
+        ${d.skipped && d.skipped.count ? `<div><dt>Non giocate</dt><dd>${d.skipped.count} · ${d.skipped.byReason.map(b => esc(b.label) + ' ' + b.n).join(', ')}${d.skipped.playablePct !== null ? ` · <b>prese ${num(d.skipped.playablePct, 0)}%</b> delle tentate${d.skipped.realPlayed !== undefined ? ` (${d.skipped.realPlayed} su ${d.skipped.realPlayed + d.skipped.realSkipped})` : ''}` : ''}</dd></div>` : ''}</dl><p class="muted" style="font-size:13px">Solo soldi veri, dal 22/11.</p>${testLine}</details>`;
   }
   // 🔍 risultato scritto a mano diverso da quello ufficiale: si sceglie quale tenere (il CRM non cambia niente da solo)
   async function fixCheck(id, sc, btn) {

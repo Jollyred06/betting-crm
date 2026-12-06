@@ -164,9 +164,12 @@ async function getPlayed(pool) {
     await ensureSkipped(pool);
     const sk = (await pool.query(`SELECT k.*, s.home, s.away, s.selection, s.commence_time, s.clv_pct FROM skipped_bets k JOIN italia_signals s ON s.id = k.signal_id ORDER BY k.created_at DESC LIMIT 500`)).rows;
     const by = {}; for (const r of sk) by[r.reason] = (by[r.reason] || 0) + 1;
-    // quota di giocabilita': delle giocate tentate, quante sono riuscite
+    // quota di giocabilita': delle giocate tentate, quante sono riuscite. 6/12: solo soldi veri (prima contava anche le 81 prove
+    // di novembre e diceva "riuscite 70%", ma erano 40 giocate su 92 tentate, il 43%)
+    const REAL = Date.parse('2026-11-22T09:30:00Z'), atMs = x => (x instanceof Date ? x.getTime() : Date.parse(x));
+    const realPlayed = (out.items || []).filter(x => atMs(x.at) >= REAL).length, realSk = sk.filter(r => atMs(r.created_at) >= REAL).length;
     out.skipped = { count: sk.length, byReason: Object.entries(by).map(([k, n]) => ({ reason: k, label: SKIP_REASONS[k] || k, n })),
-      playablePct: out.count + sk.length ? 100 * out.count / (out.count + sk.length) : null,
+      playablePct: realPlayed + realSk ? 100 * realPlayed / (realPlayed + realSk) : null, realPlayed, realSkipped: realSk,
       items: sk.slice(0, 20).map(r => ({ id: r.id, signalId: r.signal_id, at: r.created_at, home: r.home, away: r.away, selection: r.selection, reason: r.reason, label: SKIP_REASONS[r.reason] || r.reason, clvPct: r.clv_pct !== null ? Number(r.clv_pct) : null })) };
   } catch (e) { out.skipped = { count: 0, byReason: [], playablePct: null, items: [] }; }
   return out;
