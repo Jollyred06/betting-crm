@@ -296,11 +296,14 @@ async function noteRequest(pool, kind, info) {
 /** Ora italiana (0-23) per decidere se e' il momento di scansionare. */
 /** Puro (6/12): con orari fissi si scansiona una sola volta per ora di calendario (Roma) e mai a meno di 20 minuti dal giro prima. */
 function scanTooSoon(lastOk, nowMs) {
+  // 6/12 (Christian: "parta alle 11"): la lettura di un'ora si fa solo nei primi 20 minuti; se e' saltata, si aspetta l'ora dopo
+  if (romeMinute(nowMs) >= 20) return 'fuori dalla finestra (si legge nei primi 20 minuti dell\'ora)';
   if (!lastOk) return null;
   if (nowMs - lastOk < 3600000 && romeHour(lastOk) === romeHour(nowMs)) return 'gia\' fatta in quest\'ora';
-  if (nowMs - lastOk < 20 * 60000) return 'non ancora';
   return null;
 }
+const ROME_MIN = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', minute: '2-digit' });
+function romeMinute(nowMs) { return Number(ROME_MIN.format(new Date(nowMs))); }
 function romeHour(nowMs) {
   return Number(ROME_HOUR.format(new Date(nowMs))) % 24;
 }

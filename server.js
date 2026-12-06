@@ -85,6 +85,19 @@ app.listen(PORT, () => {
   // 24/11: il server ora resta sveglio (sotto), quindi si riavvia solo dopo una pubblicazione: prepara subito le pagine principali,
   // cosi' la prima apertura dopo un aggiornamento non aspetta 10 secondi. Una volta per avvio, non a ogni risveglio.
   if (process.env.DATABASE_URL && process.env.WARM_ON_BOOT !== 'false') require('./services/cache').warm({ port: PORT, delayMs: 4000, paths: ['/api/tracker/learning', '/api/tracker/italia', '/api/tracker/scalata', '/api/tracker/played', '/api/tracker/books', '/api/tracker/team', '/api/tracker/brain', '/api/tracker/guess', '/api/tracker/strategies', '/api/tracker/training'] });   // 25/11: anche Analisi
+  // 6/12 (Christian: "aggiusta tutto in modo che parta alle 11"): le letture non aspettano piu' la chiamata di cron-job.org
+  // (che arriva ogni 10 minuti circa, a orari irregolari): il server stesso fa il giro al minuto 1 di ogni ora. La scansione
+  // decide da sola se e' un orario di lettura (e una sola volta per ora); le chiamate di cron-job.org restano come riserva.
+  if (process.env.DATABASE_URL && process.env.INTERNAL_TICK !== 'false') {
+    const fmt = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hour12: false });
+    let lastKick = '';
+    setInterval(() => {
+      try {
+        const [h, m] = fmt.format(new Date()).split(':').map(Number), slot = `${new Date().toDateString()} ${h}`;
+        if (m >= 1 && m <= 4 && lastKick !== slot) { lastKick = slot; require('./routes/run').italiaInBackground(); }
+      } catch (e) { /* mai fermare il server */ }
+    }, 30000).unref();
+  }
   const self = process.env.RENDER_EXTERNAL_URL;
   if (self && process.env.KEEP_AWAKE !== 'false') setInterval(() => { try { require(self.startsWith('https') ? 'https' : 'http').get(`${self}/health`, r => r.resume()).on('error', () => {}); } catch (e) { /* mai fermare il server per un ping */ } }, 10 * 60000);
 });

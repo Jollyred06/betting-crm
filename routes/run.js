@@ -71,23 +71,23 @@ router.post('/run-daily-if-missing', async (req, res) => {
 // Cattura la quota di chiusura Pinnacle dei segnali che stanno per iniziare (da chiamare ogni 30 minuti, vedi .github/workflows/chiusura.yml).
 // Senza segnali in finestra non spende nessun credito. Risposta minuscola.
 let closingRunning = false, italiaRunning = false;
+// Strategia I (quote italiane, odss-api.com): parte DOPO la risposta, in background, cosi' cron-job.org non aspetta mai
+// la richiesta al feed. Non usa i crediti di The Odds API, non tocca la strategia A e gira anche se la parte A va in errore.
+const italiaInBackground = () => {   // 6/12: anche dal timer interno del server (hh:01), non solo da cron-job.org
+  if (italiaRunning) return;
+  italiaRunning = true;
+  // 11 novembre 2026: la copia pronta si butta (e si riprepara) solo se i segnali sono davvero cambiati: nuovi, chiusure prese o risultati
+  const finger = async () => { try { const r = (await pool.query(`SELECT COUNT(*) n, COALESCE(MAX(id),0) m, COUNT(close_captured_at) c, COUNT(result) r, COUNT(settled_at) s FROM italia_signals`)).rows[0]; return [r.n, r.m, r.c, r.r, r.s].join('|'); } catch (e) { return null; } };
+  let before = null;
+  finger().then(f => { before = f; return require('../services/italia').tick(pool, { notify: sendTelegramNotification }); })
+    .then(r => { if (r && (r.erroreScansione || r.erroreChiusura || r.errore)) console.error('Strategia I:', JSON.stringify(r)); })
+    .catch(e => console.error('Strategia I:', e.message))
+    .finally(async () => { italiaRunning = false; const after = await finger(); if (before === null || after === null || after !== before) require('../services/cache').clearAndWarm(); });   // solo se qualcosa e' cambiato: via la copia pronta, poi si ripreparano le pagine
+};
 router.post('/capture-closing', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
   if (closingRunning) return res.json({ success: true, giaInCorso: true });
   closingRunning = true;
-  // Strategia I (quote italiane, odss-api.com): parte DOPO la risposta, in background, cosi' cron-job.org non aspetta mai
-  // la richiesta al feed. Non usa i crediti di The Odds API, non tocca la strategia A e gira anche se la parte A va in errore.
-  const italiaInBackground = () => {
-    if (italiaRunning) return;
-    italiaRunning = true;
-    // 11 novembre 2026: la copia pronta si butta (e si riprepara) solo se i segnali sono davvero cambiati: nuovi, chiusure prese o risultati
-    const finger = async () => { try { const r = (await pool.query(`SELECT COUNT(*) n, COALESCE(MAX(id),0) m, COUNT(close_captured_at) c, COUNT(result) r, COUNT(settled_at) s FROM italia_signals`)).rows[0]; return [r.n, r.m, r.c, r.r, r.s].join('|'); } catch (e) { return null; } };
-    let before = null;
-    finger().then(f => { before = f; return require('../services/italia').tick(pool, { notify: sendTelegramNotification }); })
-      .then(r => { if (r && (r.erroreScansione || r.erroreChiusura || r.errore)) console.error('Strategia I:', JSON.stringify(r)); })
-      .catch(e => console.error('Strategia I:', e.message))
-      .finally(async () => { italiaRunning = false; const after = await finger(); if (before === null || after === null || after !== before) require('../services/cache').clearAndWarm(); });   // solo se qualcosa e' cambiato: via la copia pronta, poi si ripreparano le pagine
-  };
   try {
     const cc = require('../services/closingCapture'), odds = require('../services/oddsApi');
     const r = await cc.captureClosing(pool, odds);
@@ -125,3 +125,4 @@ router.post('/notify-chat-id', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.italiaInBackground = italiaInBackground;
