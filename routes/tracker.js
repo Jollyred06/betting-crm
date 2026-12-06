@@ -230,6 +230,10 @@ router.post('/check-odd/:id/played', async (req, res) => {
 router.get('/check-odd', async (req, res) => {
   try { res.json(await require('../services/oddcheck').getChecks(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+// 🏆 6/12: pagella della settimana
+router.get('/pagella', async (req, res) => {
+  try { res.json(await require('../services/pagella').getPagella(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 // 🗓️ 6/12: ⭐ in anticipo sulla carta
 router.get('/anticipo', async (req, res) => {
   try { res.json(await require('../services/anticipo').getAnticipo(pool)); } catch (err) { res.status(500).json({ error: err.message }); }

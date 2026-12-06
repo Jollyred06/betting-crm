@@ -324,6 +324,9 @@
 .ckgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ckgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.ckgrid .ckwide{grid-column:1 / -1}
 .ckgrid input,.ckgrid select{font-size:17px;padding:9px 10px;border-radius:10px}.ckbox>summary{cursor:pointer;list-style:none}
 .ckv{margin-top:12px;padding:10px 12px;border-radius:12px;font-size:17px}.ckv.ok{background:rgba(27,138,75,.16);border:1.5px solid var(--ok)}.ckv.warn{background:rgba(224,180,90,.12);border:1.5px solid #e0b45a}.ckv.bad{background:rgba(229,103,91,.12);border:1.5px solid var(--bad,#e5675b)}
+.pgrow{display:grid;grid-template-columns:28px 1fr auto;gap:2px 8px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}.pgrow .pgic{font-size:18px}.pgrow .pglab{font-size:15px}.pgrow .pgval{font-family:var(--display);font-size:22px;text-align:right}.pgrow .pggoal{grid-column:2 / -1;font-size:12.5px}
+.pgrow.ok .pgval{color:var(--ok)}.pgrow.warn .pgval{color:#e0b45a}.pgrow.bad .pgval{color:var(--bad,#e5675b)}
+.pgtodo{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(224,180,90,.10);border:1.5px solid #e0b45a;font-size:15.5px;line-height:1.4}
 .operiod{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:16px}.operiod b{font-size:18px}
 .ostake.pafter{margin-top:2px;font-size:14.5px}
 .aday summary .jlline.old{font-size:13.5px;opacity:.8}
@@ -1554,6 +1557,7 @@
             : `<div class="oempty">${room ? `Niente adesso · prossimo controllo ${(() => { const h = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false }) * 1, nx = SCAN_HOURS.find(x => x > h); return nx != null ? 'alle ' + nx : 'domattina alle ' + SCAN_HOURS[0]; })()}` : 'Hai già fatto le giocate di oggi.'}</div>`}
         </section>
         ${checkBoxHtml()}
+        <div id="pagellaBox">${window.__PAG || ''}</div>
         ${mine.length ? (() => {
           // 29/11 (Christian): in corso e da giocare sempre aperte; le finite in una riga col conto, si aprono con "vedi". Il giorno dopo restano solo in Giocate.
           const isDone = x => x.result === 'won' || x.result === 'lost' || x.result === 'void', open2 = mine.filter(x => !isDone(x)), dn = mine.filter(isDone);
@@ -1685,6 +1689,7 @@
       const realCash = BC && Number(BC.total) > 0 ? Math.round((Number(BC.total) + (BC.books || []).reduce((a, x) => a + (Number(x.open) || 0), 0)) * 100) / 100 : 0;
       KELLY = realCash || (S.kelly && S.kelly.now > 0 ? S.kelly.now : S.kellyCassa) || null;
       try { cashPaint(realCash, BC); } catch (e) { /* facoltativo */ }
+      loadPagella();   // 6/12: in parallelo, riempie il riquadro quando arriva
       // 24/11: Oggi a volte si disegnava prima di sapere la cassa Kelly ("2 € l'una" invece della puntata Kelly): appena arriva, si ridisegna
       if (KELLY !== kWas || KCAL !== kcWas) setTimeout(() => { try { loadOggi(); } catch (e) { /* facoltativo */ } }, 0);
       const hhmm = x => new Date(x).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
@@ -1799,6 +1804,22 @@
     if (b) { b.disabled = true; b.textContent = '⏳ Salvo…'; }
     try { const r = await postRetry(`/api/tracker/check-odd/${id}/played`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ stake }) });
       if (b) b.textContent = r.ok ? '✅ Segnata: la trovi nel conto dei controlli' : 'Non salvata, riprova'; } catch (e) { if (b) { b.disabled = false; b.textContent = 'Non salvata, riprova'; } }
+  }
+  // 🏆 6/12 (Christian: "il meglio del meglio"): i quattro numeri che dipendono da lui, con un voto e UNA cosa da migliorare.
+  // Il lunedi' si apre da sola sulla settimana appena chiusa; gli altri giorni e' chiusa, con la settimana in corso.
+  async function loadPagella() {
+    let G; try { G = await getJson('/api/tracker/pagella'); } catch (e) { return; }
+    const ic = { ok: '✅', warn: '⚠️', bad: '❌', nd: '·' };
+    const monday = new Date().toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Europe/Rome' }) === 'Mon';
+    const dm = ymd => new Date(ymd + 'T12:00:00Z').toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' });
+    const L = G.last, C = G.current;
+    const rows = L.marks.map(m => `<div class="pgrow ${m.mood}"><span class="pgic">${ic[m.mood]}</span><span class="pglab">${esc(m.label)}</span><b class="pgval">${esc(m.value)}</b><small class="muted pggoal">obiettivo ${esc(m.goal)}</small></div>`).join('');
+    const html = `<details class="block pagella"${monday || window.__PAGOPEN ? ' open' : ''} ontoggle="window.__PAGOPEN = this.open"><summary><h3 style="display:inline">🏆 Pagella della settimana</h3><small class="muted"> · dal ${dm(L.label)}</small></summary>
+      <div class="card3">${rows}
+        <div class="pgtodo">🎯 <b>Da migliorare:</b> ${esc(L.todo)}</div>
+        <p class="muted" style="margin:8px 0 0;font-size:13.5px">Soldi della settimana: ${L.week.n ? `${L.week.won} vinte su ${L.week.n} · <b class="${cls(L.week.pnl)}">${signedMoney(L.week.pnl)}</b>` : 'nessuna giocata chiusa'} · conta il mese, non il giorno.</p>
+        <p class="muted" style="margin:6px 0 0;font-size:13.5px">Settimana in corso: ⭐ prese ${C.proposed ? `${C.caught} su ${C.proposed}` : '–'}${C.fuori ? ` · ⚠️ ${C.fuori} fuori regola` : ''}.</p></div></details>`;
+    window.__PAG = html; const box = $('pagellaBox'); if (box) box.innerHTML = html;
   }
   function periodStats(items, nowMs = Date.now()) {
     const ymd = t => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
