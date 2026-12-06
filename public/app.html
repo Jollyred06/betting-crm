@@ -229,6 +229,7 @@
   .primary.wide { width:100%; margin-top:12px; }
   .notbest { margin-top:8px; font-size:12.5px; color:var(--muted); }
   .oplay { display:flex; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); } .oplay:last-child { border-bottom:0; } .oplay b { display:block; font-weight:600; } .oplay small { color:var(--muted); font-size:13px; } .ores { display:flex; flex-direction:column; align-items:flex-end; gap:4px; text-align:right; white-space:nowrap; } .chip.live { border-color:#2a9df4; color:#2a9df4; }
+  .quickbtn { flex-basis:100%; border:none; border-radius:12px; padding:12px 14px; background:var(--ink); color:var(--bg,#0d1a14); font-size:16px; font-weight:700; text-align:left; cursor:pointer; } .quickbtn b { font-weight:800; }
   .pact { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; } .pact .playbtn { margin-top:0; } .pact .playform { flex-basis:100%; }
   .chipbtn { border:1.5px solid var(--line); background:var(--surface); border-radius:999px; padding:7px 12px; font-weight:600; font-size:13.5px; cursor:pointer; color:var(--ink); } .skipr { flex-wrap:wrap; gap:8px; }
   details.tdet { border:0; padding:0; margin-top:6px; } details.tdet > summary { min-height:0; padding:4px 0; font-size:13px; font-weight:600; color:var(--muted); list-style:none; } details.tdet > summary::before { content:'▸ '; } details.tdet[open] > summary::before { content:'▾ '; }
@@ -1152,12 +1153,17 @@
   function bookLink(r) {
     const b = r && r.play && r.play.book, url = b && BOOK_URL[b]; if (!url) return '';
     const team = shortTeam(r.selection === 'away' ? r.away : r.home);
-    return `<a class="booklink" href="${url}" target="_blank" rel="noopener" onclick="copyTeam(${JSON.stringify(team).replace(/"/g, '&quot;')}, this)">Apri ${esc(b)} ↗ <small>e cerca ${esc(team)}</small></a>`;
+    return `<a class="booklink" href="${url}" target="_blank" rel="noopener" onclick="copyTeam(${JSON.stringify(team).replace(/"/g, '&quot;')}, this)">Apri ${esc(b)} ↗ <small>📋 copia «${esc(team)}» da incollare nella ricerca</small></a>`;
   }
   // 8 novembre 2026: il nome da cercare sui siti italiani ("Internazionale" li' e' "Inter")
   const TEAM_NICK = { 'internazionale': 'Inter', 'fc internazionale milano': 'Inter', 'inter milan': 'Inter', 'ac milan': 'Milan', 'as roma': 'Roma', 'ss lazio': 'Lazio', 'ssc napoli': 'Napoli', 'juventus fc': 'Juventus', 'hellas verona': 'Verona', 'atalanta bc': 'Atalanta', 'acf fiorentina': 'Fiorentina', 'paris saint germain': 'PSG', 'paris saint-germain': 'PSG', 'manchester united': 'Manchester Utd', 'bayern munich': 'Bayern', 'fc bayern munchen': 'Bayern' };
-  const shortTeam = t => TEAM_NICK[String(t || '').toLowerCase().trim()] || t;
-  function copyTeam(t, el) { try { navigator.clipboard && navigator.clipboard.writeText(t); const s = el.querySelector('small'); if (s) s.textContent = '“' + t + '” copiato: incollalo nella ricerca'; } catch (e) { /* facoltativo */ } rememberSpot && rememberSpot(); }
+  // 6/12: sui siti italiani i nomi cambiano ("Notaresco Calcio" e' "Notaresco"): si copia la parola piu' distintiva (la piu' lunga,
+  // senza Calcio, FC, Real, ASD...), che la ricerca trova sempre
+  const TEAM_GENERIC = new Set('calcio football futbol club fc cf ac as us ss ssc ssd asd sd cd ud sc fk sk afc rc ca real sporting sport sports united city town de di del della la le los las el il lo the and vis polisportiva societa sportiva unione'.split(' '));
+  const shortTeam = t => { const raw = String(t || '').trim(), nick = TEAM_NICK[raw.toLowerCase()]; if (nick) return nick;
+    const words = raw.split(/[\s\-–.]+/).filter(w => w.length >= 3 && !TEAM_GENERIC.has(w.toLowerCase()) && !/^\d+$/.test(w));
+    return words.length ? words.reduce((a, w) => w.length > a.length ? w : a, '') : raw; };
+  function copyTeam(t, el) { try { navigator.clipboard && navigator.clipboard.writeText(t); const s = el.querySelector('small'); if (s) s.textContent = '✅ «' + t + '» copiato: incollalo nella ricerca'; } catch (e) { /* facoltativo */ } rememberSpot && rememberSpot(); }
   // 🦸 SUPEREROI (3 novembre 2026): nomi Marvel e DC come etichette delle strategie, con emoji a tema (nessun disegno dei personaggi)
   const HERO = {"coppe": {"n": "Coppe", "e": "🏆", "p": "Partite di coppa a quota 2,00–3,50 con vantaggio dal 2%: escono soprattutto in settimana"}, "prova": {"n": "Prova", "e": "🧪", "p": "Solo simulata: coppe e quote 3,50–4,00 nei mercati liquidi. Non dimostrata, serve a fare esercizio e a misurare"}, "oceani": {"n": "Justice League", "e": "🦸", "p": "La formazione titolare (dal 23/11): solo partite con vantaggio dal 5%, quote da 1,60 a 4, qualsiasi campionato. È l'unica cosa che regge nei dati: +5,3% contro la chiusura"}, "fascia": {"n": "Capitan America", "e": "🛡️", "p": "Disciplinato: gioca solo secondo le regole e scarta i favoriti fragili"}, "oceano": {"n": "Aquaman", "e": "🔱", "p": "Il re degli oceani: colpisce nei mercati grandi, dove il prezzo di Pinnacle è affidabile"}, "muro": {"n": "Superman", "e": "🏙️", "p": "Il protettore della sua città: niente trasferte nei campionati minori"}, "coro": {"n": "Avengers", "e": "🤝", "p": "Quando tutta la squadra (4+ siti) è d'accordo, si va"}, "guardalinee": {"n": "Loki", "e": "🐍", "p": "L'ingannatore: quota troppo bella, controlla che ci sia ancora"}, "saracinesca": {"n": "Hulk", "e": "💪", "p": "Forte e sicuro: vince quasi sempre, poco alla volta"}, "bomber": {"n": "Thor", "e": "⚡", "p": "Il martello che travolge: il forte contro il debole, piovono gol"}, "mago": {"n": "Batman", "e": "🦇", "p": "Il detective: dalla quota del pareggio deduce quanti gol ci saranno"}, "rapace": {"n": "Spider-Man", "e": "🕸️", "p": "Tesse la tela dei gol: Over/Under dal 12 novembre"}, "flash": {"n": "Flash", "e": "🏃", "p": "Il più veloce: prende le quote liquide ore prima, quando ancora non sono scese"}, "strange": {"n": "Doctor Strange", "e": "🔮", "p": "Vede tutti i futuri possibili, anche quello in cui nessuno vince: il pareggio"}, "quicksilver": {"n": "Quicksilver", "e": "⚡", "p": "Il più veloce: gioca quando Pinnacle si è appena mosso e il sito italiano non ha ancora aggiornato la quota. Sulla carta dall'8 novembre"}, "wolverine": {"n": "Wolverine", "e": "🐺", "p": "La veterana della squadra (selezione F del 17 ottobre): non muore mai"}, "ironman": {"n": "Iron Man", "e": "⚙️", "p": "L'armatura su cui è nato tutto: le F2+ (vantaggio dal 4%, entro 3 ore). Oggi in archivio, le ⭐ sono della Justice League"}, "panther": {"n": "Black Panther", "e": "🐾", "p": "Prudente: solo le F2+ che Pinnacle dà vincenti almeno 5 volte su 10"}, "hawkeye": {"n": "Occhio di Falco", "e": "🎯", "p": "Il tiratore: la seconda candidata del 18 ottobre"}, "antman": {"n": "Ant-Man", "e": "🐜", "p": "Piccolo ma preciso: i favoriti con valore, quote basse da 1,30 a 1,60"}, "autogol": {"n": "Joker", "e": "🃏", "p": "Il cattivo: gioca al contrario e perde il 10%"}};
   const heroImg = (k, size = 44) => { const h = HERO[k]; if (!h) return ''; return `<span class="eemo" style="font-size:${Math.round(size * 0.78)}px;width:${size}px;height:${size}px" role="img" aria-label="${h.n}">${h.e}</span>`; };
@@ -1285,9 +1291,12 @@
     const order = [['oceani', '🏆 formazione titolare'], ['fascia', '✅ consigliate'], ['oceano', '💧 liquide'], ['muro', '🏠 fattore campo'], ['coro', '👥 consenso dei siti'], ['guardalinee', '⚠️ quota isolata'], ['saracinesca', '🔒 7 su 10'], ['bomber', '💥 Valanga'], ['mago', '📐 formula del pareggio'], ['flash', '💧 liquide in anticipo'], ['strange', '⚖️ il pareggio'], ['quicksilver', '⚡ Pinnacle si muove, il sito no'], ['prova', '🧪 prova simulata'], ['wolverine', '🧓 la veterana F'], ['rapace', '⭐ gol Over/Under'], ['autogol', '🚫 al contrario (bocciata)']];
     return `<details class="fold"><summary><span>🦸 La squadra dei supereroi</span><small>chi fa cosa, in una riga</small></summary><div class="list">${order.map(([k, w]) => `<div class="hrow">${heroImg(k, 34)}<div><b>${esc(HERO[k].n)}</b> <small class="muted">${w}</small><span class="muted">${esc(HERO[k].p)}</span></div></div>`).join('')}</div></details>`;
   }
-  function playActions(r) {
+  function playActions(r, { quick = false } = {}) {
     if (r.played) return `<div class="played">✅ Giocata a <b>${num(r.played.odd, 2)}</b> su ${esc(r.played.book)}</div>`;
     if (r.skipped) return `<div class="played no">🚫 Non giocata: ${esc(r.skipped.label)} <button class="linkbtn" onclick="undoSkip(${Number(r.skipped.id)})">annulla</button></div>`;
+    // 6/12 (Christian: "devo muovermi il piu' velocemente possibile"): sulla scheda da giocare un tocco solo, con puntata e quota della scheda
+    const sh = quick && stakeShown[r.id];
+    if (sh && sh.odd > 1) return `<div class="pact"><button class="quickbtn" onclick="quickPlay(${Number(r.id)}, this)">✅ Fatto: <b>${num(sh.stake, sh.stake % 1 ? 2 : 0)} €</b> a <b>${num(sh.odd, 2)}</b> su ${esc(sh.book)}</button><button class="playbtn" onclick="openPlay(${Number(r.id)}, this)">✍️ A un'altra quota</button><button class="playbtn skipbtn" onclick="openSkip(${Number(r.id)}, this)">🚫 Non giocata</button><div class="playform"></div></div>`;
     return `<div class="pact"><button class="playbtn" onclick="openPlay(${Number(r.id)}, this)">✍️ Ho giocato</button><button class="playbtn skipbtn" onclick="openSkip(${Number(r.id)}, this)">🚫 Non giocata</button><div class="playform"></div></div>`;
   }
   // 👥 consenso dei siti: quanti pagano sopra il giusto; ⚠️ quota isolata se la tua quota supera dell'8% la mediana degli altri
@@ -1470,10 +1479,10 @@
     const what = r.pick === '1' ? `vince ${r.home}` : r.pick === '2' ? `vince ${r.away}` : 'pareggio';
     // 6/12 (Christian: "quando gioco vado di fretta: sito, quota, euro devono essere chiarissimi"): le tre cose da fare in tre caselle
     // grandi (quanto, dove, quota minima), sotto il secondo sito e l'orario. La puntata si ricorda per "Ho giocato" (prima era sempre 1 €).
-    if (!no && !r.played && !r.skipped) stakeShown[r.id] = { book, stake: stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1 };
+    if (!no && !r.played && !r.skipped) stakeShown[r.id] = { book, odd: Number(r.play ? r.play.odd : r.odd), stake: stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1 };
     const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div><small>Punta</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, full)}</details>`;
-    const acts = no && !r.played && !r.skipped ? '' : `${r.played || r.skipped ? '' : bookLink(r)}${playActions(r)}`;
+    const acts = no && !r.played && !r.skipped ? '' : `${r.played || r.skipped ? '' : bookLink(r)}${playActions(r, { quick: true })}`;
     return `<article class="orow${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
       <div class="ot"><b>${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
       <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${head}${play}${acts}${why}</div>
@@ -2036,6 +2045,16 @@
       <label>Quota presa<input class="f-odd" type="number" inputmode="decimal" step="0.01" value="${odd}" oninput="edgeHint(${id}, this)"></label><div class="f-edge" style="font-size:14px;margin:2px 0 6px">${edgeText(r, odd)}</div>
       <label>Puntata (€)<input class="f-stake" type="number" inputmode="decimal" step="0.1" value="${Number(st0) > 0 ? Math.round(Number(st0) * 100) / 100 : 1}"></label>
       <div class="pfb"><button class="primary" onclick="savePlay(${id}, this)">Salva</button><button class="linkbtn" onclick="this.closest('.playform').innerHTML=''">Annulla</button></div><div class="muted f-msg"></div></div>`;
+  }
+  // 6/12: "✅ Fatto" = il modulo di "Ho giocato" riempito con sito, quota e puntata della scheda, e salvato subito
+  function quickPlay(id, el) {
+    const sh = stakeShown[id], box = formOf(el); if (!sh || !box) return openPlay(id, el);
+    box.innerHTML = ''; box.dataset.kind = ''; openPlay(id, el);
+    const sel = box.querySelector('.f-book');
+    if (!sel || ![...sel.options].some(o => o.value === sh.book)) return;   // sito non tra i tuoi: resta il modulo aperto
+    sel.value = sh.book; box.querySelector('.f-odd').value = sh.odd; box.querySelector('.f-stake').value = sh.stake;
+    el.disabled = true; el.innerHTML = '⏳ Salvo…';
+    savePlay(id, box.querySelector('.primary'));
   }
   // 1/12 (Christian): nel momento della giocata, gli aiuti che contano (analisi del backup: 3 pareggi giocati, tutti persi;
   // 7 giocate su 38 a una quota piu' bassa del segnale, in media -3,2%)
