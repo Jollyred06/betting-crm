@@ -321,6 +321,10 @@
 .pgrid>div.min{border-color:#e0b45a}.pgrid>div.min b{color:#e0b45a}
 .ordn{display:inline-grid;place-items:center;min-width:28px;height:28px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg,#0d1a14);font-size:17px;font-weight:800;vertical-align:middle}
 .fragile{margin:6px 0 2px;padding:6px 10px;border-radius:10px;background:rgba(224,180,90,.12);border:1px dashed #e0b45a;font-size:14px;max-width:340px}
+.ckgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ckgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.ckgrid .ckwide{grid-column:1 / -1}
+.ckgrid input,.ckgrid select{font-size:17px;padding:9px 10px;border-radius:10px}.ckbox>summary{cursor:pointer;list-style:none}
+.ckv{margin-top:12px;padding:10px 12px;border-radius:12px;font-size:17px}.ckv.ok{background:rgba(27,138,75,.16);border:1.5px solid var(--ok)}.ckv.warn{background:rgba(224,180,90,.12);border:1.5px solid #e0b45a}.ckv.bad{background:rgba(229,103,91,.12);border:1.5px solid var(--bad,#e5675b)}
+.operiod{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:16px}.operiod b{font-size:18px}
 .ostake.pafter{margin-top:2px;font-size:14.5px}
 .aday summary .jlline.old{font-size:13.5px;opacity:.8}
 .ktri{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 2px}
@@ -1538,6 +1542,7 @@
             const dayP = ((P && P.items) || []).filter(x => x.at && romeD(x.at) === td).reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0);
             return `<div class="orow1"><div class="omoney num">${money(b.balance)}</div><div class="odelta ${cls(b.pnl)}">${signedMoney(b.pnl)}<small class="muted"> · versati ${money(b.start)}</small></div></div>
           <div class="ometa1 tnum">oggi <b class="${cls(dayP)}">${signedMoney(dayP)}</b>${b.dayCap ? ` · in gioco <b>${money(b.stakedToday || 0)}</b> su ${money(b.dayCap)}` : b.open ? ` · in gioco ${money(b.open)}` : ''}</div>
+          ${periodLine(P)}
           <div class="ostop"><div class="ostopbar"><i style="width:${pos}%"></i></div><span>stop a ${money(b.stop)}</span></div>
           ${b.real && b.balance >= 150 ? `<div class="ometa1">🎉 <b>Sui siti hai ${money(b.balance)}</b>: si può passare la scalata alla puntata fissa da 3 €. Dimmelo e la cambio.</div>` : ''}`; })()}
         </section>
@@ -1548,6 +1553,7 @@
             : best.length ? best.map(oggiRow).join('')
             : `<div class="oempty">${room ? `Niente adesso · prossimo controllo ${(() => { const h = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false }) * 1, nx = SCAN_HOURS.find(x => x > h); return nx != null ? 'alle ' + nx : 'domattina alle ' + SCAN_HOURS[0]; })()}` : 'Hai già fatto le giocate di oggi.'}</div>`}
         </section>
+        ${checkBoxHtml()}
         ${mine.length ? (() => {
           // 29/11 (Christian): in corso e da giocare sempre aperte; le finite in una riga col conto, si aprono con "vedi". Il giorno dopo restano solo in Giocate.
           const isDone = x => x.result === 'won' || x.result === 'lost' || x.result === 'void', open2 = mine.filter(x => !isDone(x)), dn = mine.filter(isDone);
@@ -1755,6 +1761,61 @@
     if (isLearn(r)) t.push(`🧠 <b>scelta dall'IA</b> (tra le ⭐ quelle che rendono di più)`);
     if (isFav(r)) t.push(`🎯 <b>favorita</b> · ${r.guess.ai && r.guess.ai.pick === r.pick ? 'Pinnacle e IA d\'accordo' : 'per Pinnacle'}`);
     return t.length ? `<div class="favtag">${t.join('<br>')}</div>` : '';
+  }
+  // 6/12 (Christian: "voglio guadagnare ogni giorno"): il numero che conta e' la settimana e il mese, non il giorno.
+  // Soldi veri (dal 22/11), giocate chiuse; la settimana parte dal lunedi' (ora di Roma).
+  // 🔍 6/12 (Christian: "una soluzione per i giorni feriali"): controlla una quota maggiorata contro il prezzo di Pinnacle
+  function checkBoxHtml() {
+    const books = [['snai', 'Snai'], ['888sport_it', '888sport'], ['eurobet', 'Eurobet'], ['goldbet', 'Goldbet']];
+    const V = window.__CKV || {}, val = k => V[k] !== undefined ? ` value="${esc(V[k])}"` : '', sel = (k, v) => V[k] === v ? ' selected' : '';   // Oggi si ridisegna: i campi restano
+    return `<details class="block ckbox"${window.__CKOPEN ? ' open' : ''} ontoggle="window.__CKOPEN = this.open"><summary><h3 style="display:inline">🔍 Controlla una quota maggiorata</h3><small class="muted"> · il CRM ti dice se conviene</small></summary>
+      <div class="card3"><p class="muted" style="margin:0 0 8px">Scrivi la partita, l'esito e la quota che ti offre il sito. Solo <b>1, X o 2</b> (niente over, combinate o marcatori). Ogni controllo usa 1 credito; per 20 minuti i controlli successivi sono gratis.</p>
+      <div class="ckgrid"><label class="ckwide">Partita<input id="ck_q" type="text" placeholder="es. Inter Barcellona" autocomplete="off"${val('q')} oninput="ckKeep()"></label>
+      <label>Esito<select id="ck_p" onchange="ckKeep()">${['1', 'X', '2'].map(x => `<option${sel('p', x)}>${x}</option>`).join('')}</select></label>
+      <label>Quota<input id="ck_o" type="number" inputmode="decimal" step="0.01" placeholder="2,60"${val('o')} oninput="ckKeep()"></label>
+      <label>Sito<select id="ck_b" onchange="ckKeep()">${books.map(([k, n]) => `<option value="${k}"${sel('b', k)}>${n}</option>`).join('')}</select></label>
+      <label>Tetto promo (€)<input id="ck_m" type="number" inputmode="decimal" step="1" placeholder="se c'è"${val('m')} oninput="ckKeep()"></label></div>
+      <button class="quickbtn" style="margin-top:10px" onclick="runCheck()">🔍 Controlla</button><div id="ck_out">${window.__CKOUT || ''}</div></div></details>`;
+  }
+  function ckKeep() { window.__CKV = { q: $('ck_q').value, p: $('ck_p').value, o: $('ck_o').value, b: $('ck_b').value, m: $('ck_m').value }; }
+  async function runCheck(eventId) {
+    const out0 = $('ck_out'); if (!out0) return; ckKeep();
+    const out = { set innerHTML(h) { window.__CKOUT = h; const o = $('ck_out'); if (o) o.innerHTML = h; } };
+    const body = { query: $('ck_q').value, pick: $('ck_p').value, odd: $('ck_o').value, book: $('ck_b').value, maxStake: $('ck_m').value, cassa: KELLY || 0, eventId: eventId || undefined };
+    if (!(await ensureKey())) return;
+    out.innerHTML = '<p class="muted">⏳ Leggo il prezzo di Pinnacle…</p>';
+    let j; try { const r = await postRetry('/api/tracker/check-odd', { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); j = await r.json().catch(() => ({})); }
+    catch (e) { out.innerHTML = `<p class="neg">Non riesco a controllare adesso: ${esc(e.message)}</p>`; return; }
+    if (j.choose && j.choose.length) { out.innerHTML = `<p style="margin:10px 0 6px"><b>Quale partita?</b></p>${j.choose.map(c => `<button class="playbtn" style="display:block;width:100%;text-align:left;margin:4px 0" onclick="runCheck('${esc(c.eventId)}')">${esc(c.home)} – ${esc(c.away)} <small class="muted">· ${esc(c.league || '')} · ${dt(c.at, { weekday: 'short', day: 'numeric' })} ${new Date(c.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}</small></button>`).join('')}`; return; }
+    if (j.error) { out.innerHTML = `<p class="neg" style="margin-top:10px">${esc(j.error)}</p>`; return; }
+    const head = j.verdict === 'gioca' ? `<div class="ckv ok">✅ <b>GIOCALA</b>: vantaggio <b>+${num(j.edge, 1)}%</b> · punta <b>${money(j.stake)}</b></div>`
+      : j.verdict === 'poco' ? `<div class="ckv warn">🤏 <b>Vantaggio piccolo</b> (+${num(j.edge, 1)}%): sotto il 3% non vale il rischio</div>`
+      : `<div class="ckv bad">⛔ <b>NON CONVIENE</b>: ${num(j.edge, 1)}% sotto il prezzo giusto</div>`;
+    out.innerHTML = `${head}<p class="muted" style="margin:6px 0">${esc(j.home)} – ${esc(j.away)} · ${esc(j.league || '')} · <b>${esc(j.pick)}</b> a ${num(j.odd, 2)} · prezzo giusto (Pinnacle) <b>${num(j.fairOdd, 2)}</b> · conviene da <b>${num(j.minOdd, 2)}</b> in su${j.reused ? ' · controllo gratis (stessa lettura)' : ''}</p>
+      ${j.verdict === 'gioca' ? `<button class="quickbtn" id="ck_play" onclick="checkPlayed(${Number(j.id)}, ${Number(j.stake)})">✅ L'ho giocata: ${money(j.stake)}</button>` : ''}`;
+  }
+  async function checkPlayed(id, stake) {
+    const b = $('ck_play'); if (!(await ensureKey())) return;
+    if (b) { b.disabled = true; b.textContent = '⏳ Salvo…'; }
+    try { const r = await postRetry(`/api/tracker/check-odd/${id}/played`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ stake }) });
+      if (b) b.textContent = r.ok ? '✅ Segnata: la trovi nel conto dei controlli' : 'Non salvata, riprova'; } catch (e) { if (b) { b.disabled = false; b.textContent = 'Non salvata, riprova'; } }
+  }
+  function periodStats(items, nowMs = Date.now()) {
+    const ymd = t => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+    const today = ymd(nowMs), wd = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7;   // 0 = lunedi'
+    const monday = new Date(Date.parse(today + 'T12:00:00Z') - wd * 86400000).toISOString().slice(0, 10), month = today.slice(0, 7);
+    const real = (items || []).filter(x => String(x.at || '') >= REAL_SINCE && (x.result === 'won' || x.result === 'lost'));
+    const sum = L => ({ n: L.length, won: L.filter(x => x.result === 'won').length, pnl: L.reduce((a, x) => a + Number(x.pnlEur || 0), 0) });
+    const week = sum(real.filter(x => ymd(x.at) >= monday)), mon = sum(real.filter(x => ymd(x.at).slice(0, 7) === month));
+    const days = new Set(real.filter(x => ymd(x.at).slice(0, 7) === month).map(x => ymd(x.at))).size;
+    return { week, month: mon, monthName: new Date(nowMs).toLocaleDateString('it-IT', { month: 'long', timeZone: 'Europe/Rome' }), perDay: days ? mon.pnl / days : 0, days };
+  }
+  function periodLine(P) {
+    try {
+      const S = periodStats(P && P.items);
+      if (!S.week.n && !S.month.n) return '';
+      return `<div class="operiod tnum"><span>settimana <b class="${cls(S.week.pnl)}">${signedMoney(S.week.pnl)}</b> <small class="muted">(${S.week.won} su ${S.week.n})</small></span><span>${esc(S.monthName)} <b class="${cls(S.month.pnl)}">${signedMoney(S.month.pnl)}</b> <small class="muted">(${S.month.won} su ${S.month.n})</small></span>${S.days ? `<span class="muted">media ${signedMoney(S.perDay)} al giorno giocato</span>` : ''}</div>`;
+    } catch (e) { return ''; }
   }
   function thermoHtml() {
     // 25/11 sera: i soldi veri si contano dai SALDI DEI SITI (quello che vedi sui siti, scalata compresa), non dalle giocate
