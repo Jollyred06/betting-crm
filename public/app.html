@@ -216,6 +216,7 @@
   .alertline { display:block; margin-top:4px; font-size:13.5px; color:var(--ink); opacity:.85; }
   .vwhy { margin-top:5px; font-size:15.5px; font-weight:600; color:var(--ink); line-height:1.35; }
   .pday { border-bottom:1px solid var(--line); } .pday > summary { list-style:none; cursor:pointer; padding:12px 2px; font-size:15px; } .pday > summary::-webkit-details-marker { display:none; } .pday > summary::before { content:'▸ '; color:var(--muted); } .pday[open] > summary::before { content:'▾ '; } .pday .pdin { padding-bottom:6px; } .pday.ptest > summary { opacity:.6; } .pday.ptest > summary span { color:inherit !important; }
+  #cashBanner { margin:0 0 12px; padding:12px 14px; border:1.5px solid var(--ok); border-radius:14px; background:rgba(27,138,75,.12); font-size:15px; line-height:1.45; } #cashBanner button { margin-top:8px; }
   #pushBanner { margin:0 0 12px; padding:12px 14px; border:1.5px solid #e0b45a; border-radius:14px; background:rgba(224,180,90,.10); font-size:15px; line-height:1.4; } #pushBanner button { margin-top:8px; }
   .pmore.nogo { margin:6px 0 10px; } .pmore.nogo > summary { font-size:15px; font-weight:700; opacity:1; color:var(--ink); padding:12px 14px; border:1px dashed var(--line); border-radius:14px; } .pmore.nogo > summary::before { content:'▸ '; } .pmore.nogo[open] > summary::before { content:'▾ '; } .pmore.nogo[open] > summary { margin-bottom:10px; }
   .vbadge.sm { font-size:13px; padding:2px 8px; margin:0 4px 0 0; border-width:1px; } .vno { margin-top:7px; font-size:15px; line-height:1.5; color:var(--ink); }
@@ -346,6 +347,7 @@
   <!-- HOME -->
   <main id="pane-home">
     <div id="pushBanner" hidden></div>
+    <div id="cashBanner" hidden></div>
     <div id="oggi"><div class="sk l1"></div><div class="sk box"></div><div class="sk box"></div></div>
   </main>
 
@@ -1013,7 +1015,7 @@
     const li = (e, t) => `<div class="prow"><span style="width:22px;text-align:center">${e}</span><div>${t}</div></div>`;
     return `<section class="block"><h3>📏 Le regole di adesso</h3><div class="card3">
       ${li('⭐', '<b>Canone</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata Kelly ¼ sulla cassa vera, con il vantaggio contato per quanto ne resta di solito alla chiusura (ricalcolato ogni settimana, dal 3/12); sopra il 12% di vantaggio 1 € fisso.')}
-      ${li('🅱️', '<b>Piano B</b>: favorita, vantaggio 3–5%, quota 1,60–3. Sempre 1 €, fino a 4 al giorno (dal 29/11).')}
+      ${li('🅱️', '<b>Piano B fermato il 6/12</b>: il vantaggio 3–5% ha reso +0% su 161 partite. Resta registrato solo sulla carta.')}
       ${li('🎈', '<b>Svago</b>: per divertimento, il risultato più probabile ma mai il pareggio (dal 4/12), quota da 1,60 in su come le ⭐ (dal 5/12); 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
       ${li('🪜', '<b>Scalata</b>: Paroli 1 → 2 → 4 € (sale dopo una vinta, torna a 1 dopo una persa), favorita ma mai il pareggio, vantaggio dal 3%, quota 2–4.')}
       ${li('🛡️', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate in euro interi su 888, ai 5 centesimi sugli altri.')}
@@ -1093,7 +1095,7 @@
         ${row('Vantaggio sopra il 12%', g('Vantaggio 12%+'), 'a 1 € fisso: spesso quote sbagliate')}
         ${siteRows ? `<details class="pmore" style="margin-top:8px"><summary>🏪 Valore per sito (si decide a 50 partite)</summary>${siteRows}</details>` : ''}
         <h4 style="margin:12px 0 4px">✅ Già decise</h4>
-        ${row('🅱️ Piano B', g('🅱️ Piano B'), 'deciso il 2/12: resta a 1 € (valore alla chiusura positivo); si torna indietro se va sotto zero')}
+        ${row('🅱️ Piano B', g('🅱️ Piano B'), 'fermato il 6/12: +0% su 161 partite (vince quanto dice Pinnacle); resta solo sulla carta')}
       </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide solo a 100 partite, e solo se reggono in tutti e due i periodi.</p></section>`;
       ['bivioBox', 'concordiBox', 'miglioriBox', 'sicureBox'].forEach(id => { const el = $(id); if (el && !el.hidden) box.appendChild(el); });
     } catch (e) { box.innerHTML = '<p class="muted">Non disponibile adesso: riprova tra poco.</p>'; }
@@ -1664,6 +1666,7 @@
       // 27/11 (Christian): Kelly sulla cassa VERA (saldi dei siti + giocate aperte), non sulla cassa dichiarata di 250 €
       const realCash = BC && Number(BC.total) > 0 ? Math.round((Number(BC.total) + (BC.books || []).reduce((a, x) => a + (Number(x.open) || 0), 0)) * 100) / 100 : 0;
       KELLY = realCash || (S.kelly && S.kelly.now > 0 ? S.kelly.now : S.kellyCassa) || null;
+      try { cashPaint(realCash, BC); } catch (e) { /* facoltativo */ }
       // 24/11: Oggi a volte si disegnava prima di sapere la cassa Kelly ("2 € l'una" invece della puntata Kelly): appena arriva, si ridisegna
       if (KELLY !== kWas || KCAL !== kcWas) setTimeout(() => { try { loadOggi(); } catch (e) { /* facoltativo */ } }, 0);
       const hhmm = x => new Date(x).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
@@ -2048,6 +2051,25 @@
       <div class="pfb"><button class="primary" onclick="savePlay(${id}, this)">Salva</button><button class="linkbtn" onclick="this.closest('.playform').innerHTML=''">Annulla</button></div><div class="muted f-msg"></div></div>`;
   }
   // 6/12: "✅ Fatto" = il modulo di "Ho giocato" riempito con sito, quota e puntata della scheda, e salvato subito
+  // 6/12 (Christian: "abbiamo strutturato questo CRM per aumentare la cassa"): sopra i 200 € il CRM consiglia di prelevare meta' del
+  // guadagno vero (soldi tolti dal rischio di limiti e chiusure dei siti). "Fatto" lo nasconde fino a +50 € di cassa in piu'.
+  const CASH_ALERT = 200;
+  function cashAdvice(total, deposited) {
+    const t = Number(total) || 0, gain = t - (Number(deposited) || 0);
+    if (t < CASH_ALERT || gain <= 0) return null;
+    return { total: t, gain, take: Math.max(1, Math.floor(gain / 2)) };
+  }
+  function cashPaint(total, BC) {
+    const bn = $('cashBanner'); if (!bn) return;
+    const a = BC ? cashAdvice(total, BC.deposited) : null;
+    let hideAt = 0; try { hideAt = Number(localStorage.getItem('cashHideAt')) || 0; } catch (e) { /* facoltativo */ }
+    if (!a || (hideAt && a.total < hideAt + 50)) { bn.hidden = true; return; }
+    const top = (BC.books || []).slice().sort((x, y) => (Number(y.saldo) || 0) - (Number(x.saldo) || 0))[0];
+    bn.hidden = false;
+    bn.innerHTML = `💰 <b>La cassa ha superato i ${CASH_ALERT} €</b> (${money(a.total)}). Guadagno vero: <b class="pos">+${money(a.gain)}</b>.<br>
+      Consiglio: <b>preleva ${money(a.take)}</b>, metà del guadagno${top ? `, da ${esc(top.name)} (il sito con più saldo)` : ''}. Dopo il prelievo, nella cassa di quel sito scrivi <b>-${num(a.take, 0)}</b> nella casella "hai versato, ricevuto un bonus o prelevato?": il guadagno resta giusto e le puntate si adattano da sole.<br>
+      <button class="ghost" onclick="try { localStorage.setItem('cashHideAt', String(${Math.round(a.total)})) } catch (e) {} ; $('cashBanner').hidden = true">✅ Fatto / ricordamelo più avanti</button>`;
+  }
   function quickPlay(id, el) {
     const sh = stakeShown[id], box = formOf(el); if (!sh || !box) return openPlay(id, el);
     box.innerHTML = ''; box.dataset.kind = ''; openPlay(id, el);

@@ -59,7 +59,7 @@ function snapshot(r, { best = new Set(), cup = false, nowMs = Date.now() } = {})
     ai_pick: ai ? ai.pick : null, ai_prob: ai ? ai.prob : null, is_fav: g.pick ? g.pick === r.pick : null, is_draw: r.pick === 'X',
     agree_ai: ai ? ai.pick === r.pick : null, agree_pin: g.pick ? g.pick === r.pick : null, cup: !!cup, market_dir: r.market ? r.market.dir || null : null,
     my_books: r.alt ? Object.keys(r.alt).length : null, canon: !!(g.pick && g.pick === r.pick && r.pick !== 'X' && odd <= 3 && Number(r.edge_pct) >= 5),
-    plan_b: !!r.planB, best: best.has(r.id), svago: !!r.svago };
+    plan_b: !!(r.planB || r.planBPaper), best: best.has(r.id), svago: !!r.svago };
 }
 
 /** Registra le schede nuove (una volta per partita ed esito, prima del calcio d'inizio). Non blocca mai la pagina. */

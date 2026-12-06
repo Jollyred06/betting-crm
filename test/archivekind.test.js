@@ -29,3 +29,7 @@ assert.strictEqual(g.mine.count, 6); assert.strictEqual(g.mine.settled, 5); asse
 const g2 = I.archiveGroups([{ kind: 'stella', odd: 2.2, result: 'won', played: { odd: 2.1, stake: 3 } }]);
 assert.strictEqual(Math.round(g2.mine.pnlEur * 100), 330); assert.strictEqual(Math.round(g2.stella.pnlEur * 100), 120);   // a 1 € con la quota del segnale
 console.log('archivio ⭐/🅱️/🎈: ok');
+// 6/12: piano B fermato: plan_b senza best e' solo sulla carta
+assert.strictEqual(I.kindOfArchive({ plan_b: true }), null);
+assert.ok(I.CANON.planB.stopped);
+console.log('piano B solo sulla carta: ok');

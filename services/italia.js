@@ -1142,7 +1142,7 @@ function choosePlay(alt, minOdd, { cash = {}, nowMs = Date.now() } = {}) {
 }
 
 /** 27/11: il canone delle ⭐ (favorita di Pinnacle alla prima lettura, non pareggio, quota fino a 3). Puro, testato. */
-const CANON = { maxOdd: 3, planB: { minEdge: 3, maxEdge: 5, minOdd: 1.6, perDay: 4, nearHours: 0 } };   // 29/11 sera (Christian): sempre attivo, fino a 4 al giorno
+const CANON = { maxOdd: 3, planB: { minEdge: 3, maxEdge: 5, minOdd: 1.6, perDay: 4, nearHours: 0, stopped: '2026-12-06' } };   // 29/11 sera (Christian): sempre attivo, fino a 4 al giorno
 function isCanon(r) {
   const odd = r.play ? Number(r.play.odd) : Number(r.odd);
   return !!(r.guess && r.guess.pick && r.guess.pick === r.pick && r.pick !== 'X' && odd <= CANON.maxOdd);
@@ -1254,6 +1254,7 @@ function verdictOf(r, { best = new Set(), budget = {}, bc = {}, nowMs = Date.now
   if (budget.playedToday >= budget.maxPerDay) return { play: 'no', text: 'Hai già fatto le giocate di oggi' };
   // 29/11 (Christian: "perché non me ne fa giocare altre?"): il motivo vero, non una frase generica
   if (budget.dayCap && Number(budget.dayCapLeft) < 1) return { play: 'no', text: `Tetto di oggi raggiunto: hai già in gioco ${n2(budget.stakedToday)} € su ${n2(budget.dayCap)} € (10% della cassa)` };
+  if (CANON.planB.stopped && Number(r.edge_pct) < OCEANI.minEdge) return { play: 'no', text: `Vantaggio ${n2(r.edge_pct)}%: sotto il 5% non rende (161 partite: vince quanto dice Pinnacle, +0%)` };
   if (Number(r.edge_pct) < CANON.planB.minEdge) return { play: 'no', text: `Vantaggio troppo basso (${n2(r.edge_pct)}%): servono almeno il 5% per le ⭐ o il 3% per il piano B` };
   if (Number(r.edge_pct) < OCEANI.minEdge) return { play: 'no', text: `Vantaggio ${n2(r.edge_pct)}%: da piano B, ma oggi il piano B è già pieno (${CANON.planB.perDay} al giorno)` };
   return { play: 'no', text: 'C\'è già una giocata migliore su questa partita o oggi la lista è piena' };
@@ -1426,7 +1427,7 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
 /** Puro: il gruppo di una partita dell'archivio dai flag della banca dati IA (null = solo segnale, non proposto). */
 function kindOfArchive(f, played = false) {
   if (!f) return null;
-  if (f.plan_b) return 'pianoB';
+  if (f.plan_b && f.best) return 'pianoB';   // 6/12: dal piano B fermato, plan_b senza best = solo sulla carta
   if (f.best || (played && f.canon)) return 'stella';
   if (f.svago) return 'svago';
   return null;
@@ -1639,7 +1640,11 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 1° novembre 2026: su ogni scheda un verdetto chiaro, GIOCALA o NON GIOCARE con il motivo (solo partite non ancora iniziate)
     // 🅱️ PIANO B (27/11, allargato il 29/11 sera): sempre attivo, al massimo 4 al giorno, sempre 1 €:
     // favorita non pareggio, vantaggio 3-5%, quota 1,60-3 (archivio: -5% su 127, valore alla chiusura +2,2%).
-    out.planB = budget.stopped ? [] : pickPlanB(out.recent.filter(r => !scalEv.has(r.event_id)), { best: out.best });
+    // 6/12 (Christian, "si"): 🅱️ FERMATO. Banca dati: vantaggio 3-5% = +0,2% su 161 partite (75 vinte, 77,6 attese): non rende e
+    // toglie tempo alle ⭐. Resta SULLA CARTA: si calcola come prima e si registra nella banca dati IA (plan_b), ma niente schede ne' notifiche.
+    const planBPaper = pickPlanB(out.recent.filter(r => !scalEv.has(r.event_id)), { best: out.best });
+    for (const r of out.recent) if (planBPaper.includes(r.id)) r.planBPaper = true;
+    out.planB = CANON.planB.stopped ? [] : planBPaper;
     for (const r of out.recent) if (out.planB.includes(r.id)) r.planB = true;
     out.best = [...out.best, ...out.planB];
     const bestSet = new Set(out.best), nowV = Date.now();
