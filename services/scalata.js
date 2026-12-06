@@ -30,7 +30,7 @@
 // Con 150 € sui siti si valuta la piatta 3 € (tipico +41 €, calo -49 €). STEP resta per compatibilita'.
 const PAROLI = [1, 2, 4];
 const BASE = 1, STEP = 0.5, STOP = PAROLI.length, MIN_ODD = 2, MAX_ODD = 4,   // 22/11 sera: da 3,50 a 4 (+12% di partite, stesso guadagno sullo storico)
-    MIN_EDGE = 3,   // 24/11 (Christian: regole piu' morbide): sui suoi siti, quota 2-4, dal 3% = 7,7 partite al giorno, +5,0% alla chiusura (dal 5%: 4,2 e +6,4%)
+    MIN_EDGE = 5,   // 6/12 (Christian, "si"): dal 5% come le ⭐ (banca dati: vantaggio 3-5% = +0% su 161 partite)   // 24/11 (Christian: regole piu' morbide): sui suoi siti, quota 2-4, dal 3% = 7,7 partite al giorno, +5,0% alla chiusura (dal 5%: 4,2 e +6,4%)
     SINCE = '2026-11-22T00:00:00Z';
 const PICK = { home: '1', draw: 'X', away: '2' };
 // puntata minima per sito (21/11, verificati da Christian): sotto 1 euro si puo' giocare solo su 888sport
