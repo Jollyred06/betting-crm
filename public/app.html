@@ -992,6 +992,7 @@
       // 29/11 (Christian): Analisi risponde a "il metodo funziona?". In alto 3 numeri e le regole di adesso; il resto chiuso sotto.
       $('italia').innerHTML = `<div id="anNow"><div class="sk box"></div></div>` + rulesNowCard()
         + `<details class="fold" ontoggle="if (this.open) loadOss()"><summary><span>🔭 Osservatorio</span><small>il diario delle partite: sfortuna o scelta da evitare?</small></summary><div id="anOss"><p class="muted">Carico…</p></div></details>`
+        + `<details class="fold" ontoggle="if (this.open) loadAnticipo()"><summary><span>🗓️ ⭐ in anticipo</span><small>le partite del weekend lette nei feriali, sulla carta, dal 7/12</small></summary><div id="anAnticipo"><p class="muted">Carico…</p></div></details>`
         + `<details class="fold" ontoggle="if (this.open) loadBasket()"><summary><span>🏀 Basket sulla carta</span><small>vincente contro Pinnacle, dal 2/12 · fermato il 6/12</small></summary><div id="anBasket"><p class="muted">Carico…</p></div></details>`
         + `<details class="fold" ontoggle="if (this.open) loadWatch()"><summary><span>🔬 In osservazione</span><small>le idee che si misurano verso le 100 partite</small></summary><div id="anWatch"><p class="muted">Carico…</p></div></details>`
         // 5/12 (Christian): tolto l'Archivio vecchio (pagella dei supereroi, giocate simulate, Strategia A: regole non piu' usate, quasi meta' pagina).
@@ -1062,6 +1063,17 @@
   }
 
   // 1/12 (Christian): basket sulla carta. Stesso metodo delle ⭐, 2 esiti; letture la sera dei feriali, risultati da The Odds API
+  // 6/12 (Christian: "una soluzione per guadagnare anche dal lunedi' al venerdi'"): le ⭐ del weekend trovate gia' nei feriali
+  async function loadAnticipo() {
+    const box = $('anAnticipo'); if (!box) return;
+    let A; try { A = await getJson('/api/tracker/anticipo'); } catch (e) { box.innerHTML = '<p class="muted">Non disponibile adesso.</p>'; return; }
+    const pct = v => v === null || v === undefined ? '–' : `${v >= 0 ? '+' : ''}${num(v, 1)}%`;
+    const verdict = A.withClose >= 50 ? (A.clv > 0 ? '✅ valore alla chiusura positivo: si può passare ai soldi veri' : '❌ valore alla chiusura negativo: il vantaggio era solo apparente') : `si decide a 50 partite con la quota di chiusura (ora ${A.withClose})`;
+    const rows = (A.list || []).slice(0, 15).map(r => `<div class="prow"><span class="sdot ${r.result === 'won' ? 'ok' : r.result === 'lost' ? 'bad' : 'info'}"></span><div><b>${esc(r.home)} – ${esc(r.away)}</b><br><small class="muted">${esc(r.league || '')} · ${dt(r.commence_time, { weekday: 'short', day: 'numeric' })} · ${({ home: '1', draw: 'X', away: '2' })[r.selection]} su ${esc(({ '888sport_it': '888sport', eurobet: 'Eurobet', goldbet: 'Goldbet', snai: 'Snai' })[r.book] || r.book)} a ${num(Number(r.odd), 2)} · vantaggio ${pct(Number(r.edge_pct))}${r.clv !== null ? ` · alla chiusura <b class="${r.clv >= 0 ? 'pos' : 'neg'}">${pct(r.clv)}</b>` : ''}${r.result ? ` · ${r.result === 'won' ? 'vinta' : 'persa'} ${esc(r.score || '')}` : ''}</small></div></div>`).join('');
+    box.innerHTML = `<p class="muted" style="margin:0 0 8px">Nei feriali alle 19 il CRM legge le partite di sabato e domenica e segna le ⭐ con la stessa regola (favorita, quota 1,60–3, vantaggio dal 5%, sui tuoi 4 siti). <b>Solo sulla carta</b>: con giorni di anticipo Pinnacle è meno precisa, il giudice è il suo prezzo all'ultima lettura prima della partita.</p>
+      <p style="margin:0 0 8px"><b>${A.n}</b> ⭐ in anticipo · con chiusura ${A.withClose} · valore alla chiusura <b>${pct(A.clv)}</b> · chiuse ${A.settled}${A.settled ? `, vinte ${A.won} (attese ${num(A.expected, 1)}) · a 1 € <b class="${A.pnl >= 0 ? 'pos' : 'neg'}">${signedMoney(A.pnl)}</b>` : ''}</p>
+      <p class="muted" style="margin:0 0 8px">${verdict}</p>${rows || '<p class="muted">La prima lettura è lunedì alle 19.</p>'}`;
+  }
   async function loadBasket() {
     const box = $('anBasket'); if (!box) return;
     try {

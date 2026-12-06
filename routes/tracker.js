@@ -218,6 +218,10 @@ router.post('/push-sub', async (req, res) => {
 router.post('/push-open', async (req, res) => {
   try { const r = await require('../services/alerts').markOpened(pool, (req.body || {}).tag); res.status(r.ok ? 200 : 400).json(r); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+// 🗓️ 6/12: ⭐ in anticipo sulla carta
+router.get('/anticipo', async (req, res) => {
+  try { res.json(await require('../services/anticipo').getAnticipo(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 // 🔭 Osservatorio, parte 1: il diario delle partite (30/11, solo lettura)
 router.get('/osservatorio', async (req, res) => {
   try { res.json(await require('../services/osservatorio').getOsservatorio(pool)); } catch (err) { res.status(500).json({ error: err.message }); }

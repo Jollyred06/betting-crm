@@ -411,7 +411,7 @@ async function planOf(pool, c, rem, nowMs = Date.now()) {
 /** Orari piu' fitti se il conto regge, altrimenti quelli di base (paracadute). Parte pura. */
 const PLUS_MIN_LEFT = 30;
 // 5/12: le letture del basket (feriali) entrano nel conto del piano, prima no: il piano pensava di avere piu' richieste di quelle vere
-function basketPerDay() { try { const B = require('./basket'); return B.activeSlots().length * 5 / 7; } catch (e) { return 0; } }
+function basketPerDay() { let n = 0; try { n += require('./basket').activeSlots().length * 5 / 7; } catch (e) { /* facoltativo */ } try { n += require('./anticipo').perDay(); } catch (e) { /* facoltativo */ } return n; }   // 6/12: + la lettura in anticipo dei feriali
 function choosePlan(mk, c, { weekendDays = 0, isWeekend = false } = {}) {
   const base = mk(c.scanHours);
   if (!c.scanPlus || !c.scanHours.length || !c.scanHoursPlus.length) return { ...base, plus: false };
@@ -620,6 +620,8 @@ async function tick(pool, { env = process.env, nowMs = Date.now(), http, notify,
   // 🏀 1/12: basket sulla carta (chiave ODSS_BASKET_KEY, al massimo 2 letture nei feriali dalle 17) e risultati una volta al giorno
   try { Object.assign(out, await require('./basket').maybeScan(pool, c, { nowMs, http, env })); } catch (e) { out.erroreBasket = e.message; }
   try { Object.assign(out, await require('./basket').settle(pool, { nowMs, env })); } catch (e) { out.erroreBasketRisultati = e.message; }
+  // 🗓️ 6/12: ⭐ in anticipo sulla carta (nei feriali alle 19, le partite del weekend): 1 credito al giorno
+  try { Object.assign(out, await require('./anticipo').maybeScan(pool, c, { nowMs, http, env })); } catch (e) { out.erroreAnticipo = e.message; }
   try { Object.assign(out, await require('./autoplay').runAutoplay(pool, { env, nowMs })); } catch (e) { out.erroreSimulate = e.message; }
   // 22/11 sera: Doppia chance sulla carta spenta (0 segnali in un mese: 1 richiesta al giorno sprecata)
   try { await require('./bivio').settle(pool); } catch (e) { /* facoltativo */ }
