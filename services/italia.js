@@ -294,6 +294,13 @@ async function noteRequest(pool, kind, info) {
 }
 
 /** Ora italiana (0-23) per decidere se e' il momento di scansionare. */
+/** Puro (6/12): con orari fissi si scansiona una sola volta per ora di calendario (Roma) e mai a meno di 20 minuti dal giro prima. */
+function scanTooSoon(lastOk, nowMs) {
+  if (!lastOk) return null;
+  if (nowMs - lastOk < 3600000 && romeHour(lastOk) === romeHour(nowMs)) return 'gia\' fatta in quest\'ora';
+  if (nowMs - lastOk < 20 * 60000) return 'non ancora';
+  return null;
+}
 function romeHour(nowMs) {
   return Number(ROME_HOUR.format(new Date(nowMs))) % 24;
 }
@@ -438,7 +445,10 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   let every = plan ? Math.min(plan.everyMin, Math.max(c.scanEveryMin, 240)) : c.scanEveryMin;
   // orari fissi: basta evitare un doppio giro nella stessa ora (16/11: con gli orari ogni 2 ore il limite e' la distanza minima tra due orari, meno 10 minuti)
   if (hours.length) { const hs = [...hours].sort((a, b) => a - b), gap = hs.length > 1 ? Math.min(...hs.slice(1).map((x, i) => x - hs[i])) : 3; every = Math.min(every, gap * 60 - 10); }
-  if (nowMs - lastOk < every * 60000 - 5 * 60000) return { scan: 'non ancora' };   // 5 minuti di tolleranza: il giro passa ogni 10
+  // 6/12: con gli orari ogni ora (weekend) il limite "distanza meno 10 minuti" (50') faceva un SECONDO giro nella stessa ora
+  // (9:03 e 9:50: crediti in piu') e spostava i successivi (le 10 diventavano le 10:40). Con gli orari fissi: un giro per ora.
+  if (hours.length) { const why = scanTooSoon(lastOk, nowMs); if (why) return { scan: why }; }
+  else if (nowMs - lastOk < every * 60000 - 5 * 60000) return { scan: 'non ancora' };   // 5 minuti di tolleranza: il giro passa ogni 10
   if (lastKo > lastOk && nowMs - lastKo < 30 * 60000) return { scan: 'in pausa dopo un errore' };    // chiave sbagliata o servizio giu': non insistere ogni 10 minuti
   if (await usedThisMonth(pool) >= c.monthlyCap - c.closeReserve) return { scan: 'tetto mensile' };
   const probe = resetProbe(nowMs, c.resetDay, (await pool.query(`SELECT COUNT(*)::int AS n FROM italia_requests WHERE ok AND quota_remaining IS NOT NULL AND at >= date_trunc('day', NOW() AT TIME ZONE 'Europe/Rome') AT TIME ZONE 'Europe/Rome'`)).rows[0].n);   // giorno di ricarica: una lettura per scoprire i crediti nuovi
@@ -1703,4 +1713,4 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   return out;
 }
 
-module.exports = { kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
+module.exports = { scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
