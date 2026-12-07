@@ -2157,7 +2157,9 @@
     // gli altri segnali non si giocano: nascosti finche' non li chiedi (meno confusione)
     // 5/12 (Christian: "una volta iniziate dovrebbero sparire?"): "Da giocare" mostra solo cio' che si puo' ancora giocare. Le giocate/segnalate
     // vanno in un riquadro chiuso in fondo; quelle gia' iniziate e non giocate escono (le ritrovi nell'Archivio a fine partita).
-    const mineList = it ? list.filter(r => r.played || r.skipped) : [];
+    // 7/12 (Christian: "se e' stata giocata e sono le 20 passate perche' esce ancora in Da giocare?"): qui solo quelle che devono
+    // ancora iniziare. Iniziate o finite stanno in Oggi ("Le tue giocate", in corso) e nell'Archivio.
+    const mineList = it ? list.filter(r => (r.played || r.skipped) && Date.parse(r.commence_time) > Date.now()) : [];
     const mineBox = mineList.length ? `<details class="pmore nogo mine"><summary>✍️ Già giocate o segnalate (${mineList.length})</summary>${mineList.map(r => ticket(r, chip)).join('')}</details>` : '';
     const playable = it ? list.filter(r => !r.played && !r.skipped && Date.parse(r.commence_time) > now) : list;
     if (it && !showOthers) {
