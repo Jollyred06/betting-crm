@@ -333,6 +333,9 @@
 .dchip{flex:none;display:flex;flex-direction:column;align-items:center;min-width:48px;padding:6px 8px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
 .dchip small{font-size:11.5px;color:var(--muted);text-transform:none}.dchip b{font-family:var(--display);font-size:22px;line-height:1.05;color:var(--ink)}.dchip.on{border-color:var(--ink);background:var(--ink)}.dchip.on b,.dchip.on small{color:var(--bg,#0d1a14)}
 .dchip .dot{width:9px;height:9px;border-radius:50%;margin-top:3px;background:transparent}.dchip .dot.pos{background:var(--ok)}.dchip .dot.neg{background:var(--bad,#e5675b)}.dchip .dot.zero{background:var(--muted)}
+.dcard{padding:10px 0;border-top:1px solid var(--line)}.dtop{display:flex;gap:10px;align-items:center}.dtop small{display:block}
+.dcsign{flex:none;display:inline-grid;place-items:center;min-width:46px;height:40px;padding:0 6px;border-radius:10px;background:#8fb3ff;color:#0d1a14;font-family:var(--display);font-size:22px}
+.dcodd{display:flex;flex-direction:column;font-size:12.5px;color:var(--muted);gap:2px}.dcodd input{font-size:17px;padding:8px 10px;border-radius:10px;width:110px}
 .colp h3{margin:0 0 8px}.ctop{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:6px 0 8px}.ctop>div{display:flex;flex-direction:column;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
 .ctop b{font-family:var(--display);font-size:22px;color:var(--ink)}.ctop .win{border-color:#e0b45a}.ctop .win b{color:#e0b45a}
 .cleg{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.ccopy{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 7px;font-size:15px;cursor:pointer}.cleg .cq{font-family:var(--display);font-size:20px}.sign.sm{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--ok);color:#fff;font-weight:800}
@@ -1605,6 +1608,7 @@
           return `<details class="fold quiet svago"><summary><span>🎈 Svago</span><small>per divertimento, 1 € l'una · oggi ${sb.playedToday} su ${sb.perDay}</small></summary>
             <p class="muted" style="font-size:13.5px;margin:2px 0 6px;">Il risultato più probabile, non giocate di valore: in media si perde circa il 7%. Questo mese ${signedMoney(sb.pnlMonth)}, perdita massima ${money(sb.monthLossEur)} (restano ${money(left)}).</p>
             ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : sv.length ? sv.map(oggiRow).join('') : `<div class="oempty">Niente Svago adesso: compaiono con le prossime scansioni (${scanTxt()}).</div>`}</details>`; })()}
+        ${doppieHtml(d.doppie)}
         ${todo.length ? `<section class="block"><h3>✏️ Da segnare</h3><div class="card3">${todo.slice(0, 6).map(x => `<div class="otodo">${esc(x.home)} – ${esc(x.away)}<small>${esc(x.book)} ${num(x.odd, 2)}</small></div>`).join('')}<button class="primary wide" onclick="show('bankroll')">Segna i risultati</button></div><p class="muted">Quelle delle serie maggiori si chiudono da sole entro domattina.</p></section>` : ''}
         ${(d.checks || []).filter(x => !checksDone.has(x.id)).length ? `<section class="block"><h3>🔍 Risultati da ricontrollare</h3><div class="card3">${d.checks.filter(x => !checksDone.has(x.id)).map(x => `<div class="ocheck"><b>${esc(x.match)}</b><small>Hai scritto <b>${esc(x.mine)}</b>, per ${esc(x.src || 'la fonte ufficiale')} è <b>${esc(x.official)}</b> (90 minuti). <a class="tlink" href="${resUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener">🔎 verifica</a></small>
             <div class="pact"><button class="playbtn" onclick="fixCheck(${x.id}, '${esc(x.official)}', this)">Usa ${esc(x.official)}</button><button class="playbtn skipbtn" onclick="keepCheck(${x.id}, this)">Il mio è giusto</button></div></div>`).join('')}</div></section>` : ''}
@@ -1797,6 +1801,33 @@
   }
   // 6/12 (Christian: "voglio guadagnare ogni giorno"): il numero che conta e' la settimana e il mese, non il giorno.
   // Soldi veri (dal 22/11), giocate chiuse; la settimana parte dal lunedi' (ora di Roma).
+  // 🛡️ 7/12 (Christian: doppie chance "da almeno 1,50 ma probabili", singole, 1 €): sotto lo Svago, come lo Svago.
+  // La quota e' una STIMA dalle quote 1X2 del sito: si gioca solo se sul sito e' davvero almeno 1,50.
+  function doppieHtml(D) {
+    if (!D) return '';
+    const S = D.stats || {}, nm = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'una delle due, niente pareggio' };
+    const card = x => `<article class="dcard"><div class="dtop"><span class="dcsign">${esc(x.dc)}</span><div><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted">${esc(nm[x.dc])} · ${esc(x.league || '')} · ${new Date(x.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })} ${dt(x.commence_time, { weekday: 'short', day: 'numeric' })}</small></div></div>
+      <div class="pgrid"><div><small>Su</small><b>${esc(x.bookName)}</b></div><div class="min"><small>Gioca solo da</small><b>1,50</b></div></div>
+      <p class="muted" style="margin:4px 0 6px;font-size:13.5px">Esce circa <b>${num(x.prob * 10, 1)} volte su 10</b> · quota stimata ${num(x.est, 2)} · 1 €</p>
+      <div class="pact">${bookLink({ play: { book: x.bookName }, home: x.home, away: x.away, selection: x.dc === 'X2' ? 'away' : 'home' })}
+        <label class="dcodd">Quota trovata<input id="dco_${x.id}" type="number" inputmode="decimal" step="0.01" placeholder="1,52"></label>
+        <button class="quickbtn" onclick="dcPlayed(${Number(x.id)}, this)">✅ Fatto: 1 €</button><button class="playbtn skipbtn" onclick="dcSkip(${Number(x.id)}, this)">🚫 Non c'era a 1,50</button></div></article>`;
+    const mine = (D.mine || []).map(x => `<div class="prow2"><span class="pi">${x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : '🕒'}</span><div class="pm"><b>${esc(x.dc)} ${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${esc(x.bookName)} ${num(x.played_odd, 2)} · 1 €</small></div></div>`).join('');
+    return `<details class="fold quiet doppie"${D.list.length ? ' open' : ''}><summary><span>🛡️ Doppia chance</span><small>svago: esce almeno 2 volte su 3, da 1,50 · 1 € l'una</small></summary>
+      <p class="muted" style="font-size:13.5px;margin:2px 0 6px">La quota del sito è <b>stimata</b>: controlla quella vera, e giocala solo se è almeno <b>1,50</b>. Dentro il tetto dello Svago.${S.played ? ` Giocate ${S.played}${S.settled ? `, vinte ${S.won} su ${S.settled} · <b class="${cls(S.pnl)}">${signedMoney(S.pnl)}</b>` : ''}.` : ''}${S.paper && S.paper.n ? ` Sulla carta: ${S.paper.won} uscite su ${S.paper.n} (attese ${num(S.paper.expected, 1)}).` : ''}</p>
+      ${D.stopped ? '<div class="oempty">Svago fermo: niente doppie chance fino a domani o al mese prossimo.</div>' : D.list.length ? D.list.map(card).join('') : '<div class="oempty">Nessuna doppia chance che esca almeno 2 volte su 3 a 1,50: compaiono con le prossime letture.</div>'}
+      ${mine ? `<div class="card3" style="margin-top:8px">${mine}</div>` : ''}</details>`;
+  }
+  async function dcPlayed(id, b) {
+    const o = ($('dco_' + id) || {}).value; if (!o) { alert('Scrivi la quota che hai trovato sul sito'); return; }
+    if (!(await ensureKey())) return; b.disabled = true; b.textContent = '⏳ Salvo…';
+    try { const r = await postRetry(`/api/tracker/doppia/${id}/played`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ odd: o }) });
+      const j = await r.json().catch(() => ({})); if (r.ok) { b.textContent = '✅ Segnata'; softRefresh(); } else { b.disabled = false; b.textContent = j.error || 'Non salvata, riprova'; } } catch (e) { b.disabled = false; b.textContent = 'Non salvata, riprova'; }
+  }
+  async function dcSkip(id, b) {
+    if (!(await ensureKey())) return; b.disabled = true;
+    try { await postRetry(`/api/tracker/doppia/${id}/skip`, { method: 'POST', headers: { 'x-run-key': key } }); softRefresh(); } catch (e) { b.disabled = false; }
+  }
   // 🎰 7/12 (Christian: "vorrei fare anche delle vincite pazze" → "si strutturiamolo"): una multipla di 3 ⭐ di gironi diversi,
   // stesso sito, 1 €, solo nel weekend, tetto 8 € al mese. Sotto le ⭐ (prima le ⭐, poi il colpaccio).
   function colpaccioHtml(C) {

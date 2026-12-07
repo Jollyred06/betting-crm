@@ -484,6 +484,8 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   try { golOut.bivioCarta = await require('./bivio').record(pool, mergedAll, c.myBooks, nowMs); } catch (e) { golOut.erroreBivio = e.message; }
   // 🪜 la scalata (21/11): la giocata del giorno, fissata alla prima scansione che la trova
   try { golOut.scalata = await require('./scalata').record(pool, mergedAll, c.myBooks, nowMs); } catch (e) { golOut.erroreScalata = e.message; }
+  // 🛡️ 7/12: svago doppia chance (stimata dalle quote 1X2 dei 4 siti): nessun credito in piu', usa questa lettura
+  try { Object.assign(golOut, await require('./doppia').record(pool, mergedAll.filter(ev => !isNoise(ev)), nowMs)); } catch (e) { golOut.erroreDoppie = e.message; }
   const found = findSignals(records, c, nowMs), diagI = lastDiag;
   const foundB = c.bEnabled ? findSignals(records, cfgFor(c, 'B'), nowMs) : [];
   const foundT = c.tEnabled ? findSignals(records, cfgFor(c, 'T'), nowMs) : [];
@@ -1625,6 +1627,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
       for (const r of out.recent) { if (r.played || !r.alt || !r.min_odd) continue; const p = choosePlay(r.alt, Number(r.min_odd), { cash }); if (p) { r.play = { book: p.book, odd: p.odd }; if (p.bonus) r.snaiBonus = true; } } }
     const sc = svagoCfg(env), sb = svagoBudget((playedSum && playedSum.items) || [], sc);
     out.svagoBudget = sb;
+    try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12
     try { const remS = await pre.rem; const pl = remS !== null ? await planOf(pool, c, remS) : null; out.scanHours = pl && pl.hours ? pl.hours : c.scanHours; } catch (e) { out.scanHours = c.scanHours; }
     out.budget = budget;
     const bc = budgetCfg(env);

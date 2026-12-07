@@ -230,6 +230,15 @@ router.post('/check-odd/:id/played', async (req, res) => {
 router.get('/check-odd', async (req, res) => {
   try { res.json(await require('../services/oddcheck').getChecks(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+// 🛡️ 7/12: svago doppia chance
+router.post('/doppia/:id/played', async (req, res) => {
+  if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
+  try { const r = await require('../services/doppia').markPlayed(pool, req.params.id, (req.body || {}).odd); res.status(r.error ? 400 : 200).json(r); } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/doppia/:id/skip', async (req, res) => {
+  if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
+  try { res.json(await require('../services/doppia').markSkipped(pool, req.params.id)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 // 🎰 7/12: colpaccio del weekend
 router.post('/colpaccio/:id/played', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
