@@ -327,6 +327,12 @@
 .pgrow{display:grid;grid-template-columns:28px 1fr auto;gap:2px 8px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}.pgrow .pgic{font-size:18px}.pgrow .pglab{font-size:15px}.pgrow .pgval{font-family:var(--display);font-size:22px;text-align:right}.pgrow .pggoal{grid-column:2 / -1;font-size:12.5px}
 .pgrow.ok .pgval{color:var(--ok)}.pgrow.warn .pgval{color:#e0b45a}.pgrow.bad .pgval{color:var(--bad,#e5675b)}
 .pgtodo{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(224,180,90,.10);border:1.5px solid #e0b45a;font-size:15.5px;line-height:1.4}
+.rings{display:flex;align-items:center;justify-content:flex-start;gap:10px;margin:8px 0 6px}.ring{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}.ring small{font-size:12px;line-height:1.2}
+.ringgap{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:64px}.ringgap b{font-family:var(--display);font-size:24px}.ringgap small{font-size:11.5px;color:var(--muted);line-height:1.15}
+.daystrip{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:8px 2px;margin:0 0 4px;background:var(--bg,#0d1a14);scrollbar-width:none}.daystrip::-webkit-scrollbar{display:none}
+.dchip{flex:none;display:flex;flex-direction:column;align-items:center;min-width:48px;padding:6px 8px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.dchip small{font-size:11.5px;color:var(--muted);text-transform:none}.dchip b{font-family:var(--display);font-size:22px;line-height:1.05;color:var(--ink)}.dchip.on{border-color:var(--ink);background:var(--ink)}.dchip.on b,.dchip.on small{color:var(--bg,#0d1a14)}
+.dchip .dot{width:9px;height:9px;border-radius:50%;margin-top:3px;background:transparent}.dchip .dot.pos{background:var(--ok)}.dchip .dot.neg{background:var(--bad,#e5675b)}.dchip .dot.zero{background:var(--muted)}
 .operiod{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:16px}.operiod b{font-size:18px}
 .ostake.pafter{margin-top:2px;font-size:14.5px}
 .aday summary .jlline.old{font-size:13.5px;opacity:.8}
@@ -1469,16 +1475,34 @@
     return null;
   }
   // 29/11 (Christian: "troppe informazioni"): il perché in 3-4 righe semplici, senza riquadri ne' etichette
+  // 7/12 (Christian: idea presa da un'app di pronostici, "si"): due cerchi = il vantaggio a colpo d'occhio.
+  // Sinistra: quante volte vince davvero (Pinnacle senza margine). Destra: come la paga il sito (1/quota). Differenza = vantaggio.
+  function ring(pct, color, label) {
+    const C = 2 * Math.PI * 26, v = Math.max(0, Math.min(1, pct));
+    return `<div class="ring"><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="var(--line)" stroke-width="6"/>
+      <circle cx="32" cy="32" r="26" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(C * v).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/>
+      <text x="32" y="37" text-anchor="middle" font-size="15" font-weight="800" fill="currentColor">${Math.round(v * 100)}%</text></svg><small>${label}</small></div>`;
+  }
+  function edgeRings(r) {
+    const p = Number(r.win_prob), odd = Number(r.play ? r.play.odd : r.odd), site = (r.play && r.play.book) || r.book || 'il sito';
+    if (!(p > 0 && p < 1 && odd > 1)) return '';
+    const q = 1 / odd, edge = (p * odd - 1) * 100;   // lo stesso "vantaggio" del resto del CRM (quota × probabilita' vera − 1)
+    return `<div class="rings">${ring(p, 'var(--ok)', 'vince davvero<br><span class="muted">(Pinnacle)</span>')}
+      <div class="ringgap ${edge > 0 ? 'pos' : 'neg'}"><b>${edge > 0 ? '+' : ''}${num(edge, 1)}%</b><small>il tuo<br>vantaggio</small></div>
+      ${ring(q, '#8fb3ff', `${esc(BOOKS_SHORT[site] || site)} la paga<br><span class="muted">come se fosse</span>`)}</div>`;
+  }
+  const BOOKS_SHORT = { '888sport_it': '888sport', eurobet: 'Eurobet', goldbet: 'Goldbet', snai: 'Snai', netwin: 'Netwin' };
   function whyMini(r, full, { no = false } = {}) {
     const L = [], p = Number(r.win_prob), m = r.market;
-    if (p > 0 && p < 1) L.push(`📊 Vince circa <b>${num(p * 10, 0)} volte su 10</b> · vantaggio <b>${pct(r.edge_pct)}</b>${m && m.dir === 'contro' ? ' · <b class="neg">📉 mercato contro</b>' : m && m.dir === 'con' ? ' · <b class="pos">📈 mercato con noi</b>' : ''}`);
+    const ringsOn = !no && !!edgeRings(r);   // 7/12: con i cerchi il vantaggio e' quello sulla quota da giocare: niente secondo numero diverso
+    if (p > 0 && p < 1) L.push(`📊 Vince circa <b>${num(p * 10, 0)} volte su 10</b>${ringsOn ? '' : ` · vantaggio <b>${pct(r.edge_pct)}</b>`}${m && m.dir === 'contro' ? ' · <b class="neg">📉 mercato contro</b>' : m && m.dir === 'con' ? ' · <b class="pos">📈 mercato con noi</b>' : ''}`);
     if (!no && r.selection !== 'draw' && Number(r.draw_prob) >= 0.28) L.push(`⚠️ Pareggio ${num(r.draw_prob * 100, 0)}%: con un pari perdi`);
     if (r.guess) { const ai = r.guess.ai ? r.guess.ai.pick : r.guess.pick, pin = r.guess.pick;
       L.push(ai === pin && pin === r.pick ? `🤝 IA e Pinnacle d'accordo` : `🤖 IA dice <b>${esc(ai)}</b>, Pinnacle <b>${esc(pin)}</b>`); }
     const k = /<small[^>]*>([\s\S]*?)<\/small>/.exec(full || ''), st = /Punta <b>([\d.,]+) €/.exec(full || '');
     if (k && st) L.push(`💶 ${st[1]} €: ${String(k[1]).replace(/<[^>]+>/g, '').replace(/\s*\([^)]*\)\s*$/, '').trim()}`);
     const iso = !no && isoChip(r); if (iso) L.push('⚠️ Quota molto più alta degli altri siti: controlla che ci sia ancora');
-    return `<div class="whymini">${L.map(x => `<div>${x}</div>`).join('')}</div>`;
+    return `${no ? '' : edgeRings(r)}<div class="whymini">${L.map(x => `<div>${x}</div>`).join('')}</div>`;
   }
   const cushionOf = r => { const o = Number(r.play ? r.play.odd : r.odd), m = Number(r.min_odd); return o > 1 && m > 1 ? o / m - 1 : 0; };
   const CIRC = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫'];
@@ -2412,7 +2436,7 @@
           <span class="mineline">${M.count ? `✍️ Le tue giocate: <b>${M.count}</b>${M.settled ? ` · vinte ${M.won} su ${M.settled} · <b class="${cls(M.pnlEur)}">${signedMoney(M.pnlEur)}</b>` : ''}` : '✍️ Nessuna giocata'}</span>`;
         const sumOld = `${(() => { const j = g.jl; if (!j) return ''; if (!j.count) return '<span class="jlline">🗂️ Regola di allora (Justice League): nessuna partita</span>';
             return `<span class="jlline old">🗂️ Regola di allora (Justice League): <b>${j.count} ${j.count === 1 ? 'partita' : 'partite'}</b>${j.settled ? ` · <b>${j.won} ${j.won === 1 ? 'vinta' : 'vinte'} su ${j.settled}</b> · <span class="${cls(j.pnlEur)}">${signedMoney(j.pnlEur)}</span>` : ''} · 💎 ${j.top ? `${j.top}${j.topSettled ? ` (${j.topWon} su ${j.topSettled})` : ''}` : '0'}</span>`; })()}`;
-        return `<details class="aday"${reset && i === 0 ? ' open' : ''}><summary><b>${esc(dayName(g.day))}</b>${g.tracked ? sumNew : sumOld}<small class="muted allline">tutti i segnali: ${items.length}${g.avgClvPct !== null ? ` · <span class="${cls(g.avgClvPct)}">${pct(g.avgClvPct, 1)}</span> vs chiusura` : ''}${res}</small></summary>
+        return `<details class="aday" data-day="${esc(g.day)}" data-mine="${G.mine && G.mine.settled ? (G.mine.pnlEur > 0 ? 'pos' : G.mine.pnlEur < 0 ? 'neg' : 'zero') : ''}"${reset && i === 0 ? ' open' : ''}><summary><b>${esc(dayName(g.day))}</b>${g.tracked ? sumNew : sumOld}<small class="muted allline">tutti i segnali: ${items.length}${g.avgClvPct !== null ? ` · <span class="${cls(g.avgClvPct)}">${pct(g.avgClvPct, 1)}</span> vs chiusura` : ''}${res}</small></summary>
           ${top.map(rowOf).join('')}${rest.length ? `<details class="pmore aother"><summary>Altri segnali, non proposti (${rest.length})</summary>${rest.map(rowOf).join('')}</details>` : ''}</details>`;
       }).join('');
       const todoN = d.days.reduce((n, g) => n + g.items.filter(r => needsResult(r) && (r.final4 || r.played)).length, 0);
@@ -2421,9 +2445,27 @@
         : reset ? `<p class="muted sub">${todoN ? `<button class="linkbtn" onclick="toggleTodo()">✏️ ${todoN} risultati importanti da scrivere</button> · ` : ''}Tutte le partite già giocate, dalla più recente. Niente viene cancellato: servono alle misure e all'IA che impara. Il sito indicato è quello con la quota più alta in quel momento, anche se non hai il conto. A destra l'esito della puntata, sotto chi aveva ragione e il valore alla chiusura.</p>` : '';
       const more = d.more ? `<button class="sixbtn" id="archMore" onclick="loadArchive(false)">Mostra i 7 giorni prima</button>` : '';
       archNext = d.next;
-      if (reset) { const st2 = had ? captureForms(el) : st; el.innerHTML = intro + (html || '<div class="empty">Nessuna partita in archivio con questi filtri.</div>') + more; if (had) restoreForms(el, st2); }
+      if (reset) { const st2 = had ? captureForms(el) : st; el.innerHTML = intro + '<div class="daystrip" id="dayStrip"></div>' + (html || '<div class="empty">Nessuna partita in archivio con questi filtri.</div>') + more; if (had) restoreForms(el, st2); }
       else { const b = $('archMore'); if (b) b.remove(); el.insertAdjacentHTML('beforeend', html + more); }
+      paintDayStrip(el);
     } catch (e) { el.innerHTML = '<div class="empty">Non riesco a caricare l\'archivio: ' + esc(e.message) + '</div>'; }
+  }
+  // 7/12 (Christian: idea presa da un'app, "si"): la striscia dei giorni in cima all'Archivio. Un tocco apre quel giorno (e chiude
+  // gli altri); il pallino dice com'e' andata con i tuoi soldi (verde in attivo, rosso in perdita).
+  function paintDayStrip(el) {
+    const bar = el.querySelector('#dayStrip'); if (!bar) return;
+    const ds = [...el.querySelectorAll('details.aday')];
+    if (ds.length < 2) { bar.hidden = true; return; }
+    bar.hidden = false;
+    ds.forEach(d => { if (!d.__ds) { d.__ds = 1; d.addEventListener('toggle', () => { clearTimeout(window.__dsT); window.__dsT = setTimeout(() => paintDayStrip(el), 50); }); } });
+    bar.innerHTML = ds.map((d, i) => { const day = d.dataset.day || '', dt0 = new Date(day + 'T12:00:00Z');
+      const wd = dt0.toLocaleDateString('it-IT', { weekday: 'short', timeZone: 'Europe/Rome' }).replace('.', ''), n = dt0.getUTCDate();
+      return `<button class="dchip${d.open ? ' on' : ''}" onclick="jumpDay(${i})"><small>${esc(wd)}</small><b>${n}</b><i class="dot ${d.dataset.mine || ''}"></i></button>`; }).join('');
+  }
+  function jumpDay(i) {
+    const el = $('signals'); if (!el) return;
+    const ds = [...el.querySelectorAll('details.aday')]; ds.forEach((d, k) => { d.open = k === i; });
+    paintDayStrip(el); if (ds[i]) ds[i].scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   async function loadSignals() {
     const el = $('signals');
