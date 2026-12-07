@@ -1107,6 +1107,7 @@
         <h4 style="margin:2px 0 4px">🎯 Vicine alla decisione</h4>
         ${row('⭐ Favorita a quota 2,50–3', g('⭐ Favorita a quota 2,50–3'), 'favorita, vantaggio dal 3%: candidata a più peso (dal 2/12)')}
         ${row('⭐ Favorita 8–12%', g('⭐ Favorita 8–12%'), 'favorita, quota 1,60–3, mai pareggio: candidata a più peso (dal 5/12 contano solo queste)')}
+        ${row('⭐ 4ª e oltre dello stesso girone', g('⭐ 4ª e oltre dello stesso girone'), 'stesso girone, stesso giorno: se Pinnacle sbaglia un girone sbagliano tutte? (dal 7/12; prime 3: ' + (g('⭐ Prime 3 del girone') ? (g('⭐ Prime 3 del girone').roiPct > 0 ? '+' : '') + num(g('⭐ Prime 3 del girone').roiPct, 0) + '%' : '–') + ')')}
         <h4 style="margin:12px 0 4px">🧪 Altre idee</h4>
         ${row('🤝 IA e Pinnacle d\'accordo', g('🤝 IA e Pinnacle d\'accordo'), 'schede complete dal 28/11')}
         ${row('👥 5+ siti sopra Pinnacle', g('👥 5+ siti sopra Pinnacle'), 'Pinnacle poi si corregge? (dal 29/11)')}
@@ -1181,7 +1182,7 @@
   const TEAM_NICK = { 'internazionale': 'Inter', 'fc internazionale milano': 'Inter', 'inter milan': 'Inter', 'ac milan': 'Milan', 'as roma': 'Roma', 'ss lazio': 'Lazio', 'ssc napoli': 'Napoli', 'juventus fc': 'Juventus', 'hellas verona': 'Verona', 'atalanta bc': 'Atalanta', 'acf fiorentina': 'Fiorentina', 'paris saint germain': 'PSG', 'paris saint-germain': 'PSG', 'manchester united': 'Manchester Utd', 'bayern munich': 'Bayern', 'fc bayern munchen': 'Bayern' };
   // 6/12: sui siti italiani i nomi cambiano ("Notaresco Calcio" e' "Notaresco"): si copia la parola piu' distintiva (la piu' lunga,
   // senza Calcio, FC, Real, ASD...), che la ricerca trova sempre
-  const TEAM_GENERIC = new Set('calcio football futbol club fc cf ac as us ss ssc ssd asd sd cd ud sc fk sk afc rc ca real sporting sport sports united city town de di del della la le los las el il lo the and vis polisportiva societa sportiva unione'.split(' '));
+  const TEAM_GENERIC = new Set('calcio football futbol club fc cf ac as us ss ssc ssd asd sd cd ud sc fk sk afc rc ca real sporting sport sports united city town de di del della la le los las el il lo the and vis polisportiva societa sportiva unione atletico atletic athletic deportivo sportivo racing union olympique olympic dinamo dynamo independiente universidad'.split(' '));
   const shortTeam = t => { const raw = String(t || '').trim(), nick = TEAM_NICK[raw.toLowerCase()]; if (nick) return nick;
     const words = raw.split(/[\s\-–.]+/).filter(w => w.length >= 3 && !TEAM_GENERIC.has(w.toLowerCase()) && !/^\d+$/.test(w));
     return words.length ? words.reduce((a, w) => w.length > a.length ? w : a, '') : raw; };
@@ -1502,7 +1503,7 @@
     // 6/12 (Christian: "quando gioco vado di fretta: sito, quota, euro devono essere chiarissimi"): le tre cose da fare in tre caselle
     // grandi (quanto, dove, quota minima), sotto il secondo sito e l'orario. La puntata si ricorda per "Ho giocato" (prima era sempre 1 €).
     if (!no && !r.played && !r.skipped) stakeShown[r.id] = { book, odd: Number(r.play ? r.play.odd : r.odd), stake: stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1 };
-    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div><small>Punta</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
+    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div><small>Punta</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${r.__gr > 3 ? `<div class="fragile">🔬 ${r.__gr}ª ⭐ di ${esc(r.league || 'questo girone')} oggi: in coda e in osservazione (dalla 4ª dello stesso girone hanno reso meno), giocala dopo le altre</div>` : ''}${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, full)}</details>`;
     const acts = no && !r.played && !r.skipped ? '' : `${r.played || r.skipped ? '' : bookLink(r)}${playActions(r, { quick: true })}`;
     return `<article class="orow${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
@@ -1523,7 +1524,11 @@
       favFirst(best);   // 25/11: le ⭐ sull'esito favorito (Pinnacle) in cima
       // 6/12 (Christian: "ne escono tante, non riesco a giocarle tutte prima che scendano"): in ordine di gioco, dalla piu' robusta
       // (quota piu' sopra la minima) alla piu' fragile. Il 6/12 alle 9: sopra il +7% giocate tutte, sotto il +4% scese tutte.
-      best.sort((a, b2) => cushionOf(b2) - cushionOf(a)); best.forEach((r, i) => { r.__ord = best.length > 1 ? i + 1 : 0; });
+      best.sort((a, b2) => cushionOf(b2) - cushionOf(a));
+      // 7/12 (Christian, "si"): dalla 4ª ⭐ dello stesso girone in poi, in coda (restano giocabili): gli 8 minuti prima ai gironi diversi
+      { const cnt = {}; for (const r of best) { const k = String(r.league || '') + '|' + new Date(r.commence_time).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); cnt[k] = (cnt[k] || 0) + 1; r.__gr = cnt[k]; }
+        best.sort((a, b2) => (a.__gr > 3) - (b2.__gr > 3)); }
+      best.forEach((r, i) => { r.__ord = best.length > 1 ? i + 1 : 0; });
       const todo = P && P.items ? P.items.filter(x => !['won', 'lost', 'void'].includes(x.result) && Date.parse(x.commence_time) < Date.now() - 150 * 60000) : [];
       // le giocate di oggi (anche finite) e quelle delle prossime partite, dalla prima che si gioca
       const romeDay = ms => new Date(ms).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }), today = romeDay(Date.now());

@@ -91,6 +91,12 @@ const resultOf = (sel, score) => { const m = /^(\d+)-(\d+)$/.exec(String(score |
 /** Puro: profilo delle partite buone (valore alla chiusura > 0) e ottime (buone e vinte), per caratteristica. */
 function summarize(rows) {
   const all = rows.map(r => ({ ...r, odd: Number(r.odd), edge: Number(r.edge_pct), p: Number(r.win_prob) || null, clv: r.clv_pct == null ? null : Number(r.clv_pct), h: Number(r.hours_before), ba: r.books_above == null ? null : Number(r.books_above) }));
+  // 7/12 (Christian, "si"): quante ⭐ dello stesso girone nello stesso giorno. Il 15/11 e il 6/12 (Serie D girone I, 5 e 8 ⭐):
+  // dalla 4ª in poi 5 vinte su 13 (6,4 attese), -17%. Se Pinnacle sbaglia un girone, sbagliano tutte: si misura verso le 100.
+  const isStar = r => r.is_fav === true && !r.is_draw && r.edge >= 5 && r.odd >= 1.6 && r.odd <= 3;
+  const byGroup = {};
+  for (const r of all) if (isStar(r)) { const k = `${new Date(r.commence_time).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' })}|${r.league}`; (byGroup[k] = byGroup[k] || []).push(r); }
+  for (const g of Object.values(byGroup)) g.sort((a, b) => b.edge - a.edge).forEach((r, i) => { r.grRank = i + 1; });
   const done = all.filter(r => r.result === 'won' || r.result === 'lost');
   const grp = (label, f) => {
     const a = all.filter(f), d = done.filter(f), c = a.filter(r => r.clv !== null), w = d.filter(r => r.result === 'won').length;
@@ -120,6 +126,8 @@ function summarize(rows) {
     // 5/12 (backup): la proposta e' dare piu' peso SOLO alle favorite 8-12% (quota 1,60-3, mai pareggio): "Vantaggio 8-12%" contava
     // anche pareggi e sfavorite (93 contro 35 favorite). Si misura questa, verso le 100
     ['⭐ Favorita 8–12%', r => r.is_fav === true && !r.is_draw && r.edge >= 8 && r.edge < 12 && r.odd >= 1.6 && r.odd <= 3],
+    // 7/12: la 4ª ⭐ e oltre dello stesso girone nello stesso giorno (in ordine di vantaggio), contro le prime 3
+    ['⭐ 4ª e oltre dello stesso girone', r => r.grRank >= 4], ['⭐ Prime 3 del girone', r => r.grRank >= 1 && r.grRank <= 3],
     // 5/12: i dati nuovi (si leggono nella tabella della Banca dati IA)
     ['⏱️ Quota ancora buona alla chiusura', r => r.close_ok === true],
     ['⏱️ Quota già scesa alla chiusura', r => r.close_ok === false],
