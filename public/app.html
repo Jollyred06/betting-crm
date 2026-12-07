@@ -385,12 +385,7 @@
       <h3>Analisi</h3>
       <div id="italia"></div>
     </section>
-    <details class="fold" hidden><summary><span>🧪 Sulla carta</span><small>il Bivio e le Più sicure: si misurano, non si giocano</small></summary>
-    <section class="block bivio" id="bivioBox" hidden></section>
-    <section class="block bivio" id="concordiBox" hidden></section>
-    <section class="block migliori" id="miglioriBox" hidden></section>
-    <section class="block sicure" id="sicureBox" hidden></section>
-    </details>
+    <!-- 7/12 (Christian, "si"): tolta la sezione nascosta "Sulla carta" (Bivio, Tutti d'accordo, Più sicure): si caricava a ogni apertura senza essere vista. I dati restano nel database. -->
     <details class="fold" id="aidbFold" ontoggle="if (this.open) loadAidb()"><summary><span>🧬 Banca dati IA</span><small>come sono fatte le partite buone e ottime</small></summary>
     <section class="block" id="aidbBox"><p class="muted">Carico…</p></section>
     </details>
@@ -1863,20 +1858,6 @@
     } catch (e) { return ''; }
   }
   // 🤝 TUTTI D'ACCORDO (25/11): giocata = Pinnacle = IA, quota da 1,60; sulla carta a 1 € per 2-3 settimane
-  async function loadConcordi() {
-    const box = $('concordiBox'); if (!box) return;
-    try {
-      const C = await getJson('/api/tracker/concordi');
-      const hhmm = x => new Date(x).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
-      const next = (C.next || []).map(x => `<div class="prow"><span class="sdot ok"></span><div><b>${esc(x.home)} – ${esc(x.away)}</b> <span class="muted tnum">· ${hhmm(x.at)}</span><br><span class="tnum">🤝 <b>${x.pick}</b> a ${num(x.odd, 2)} su ${esc(x.book)}</span></div></div>`).join('');
-      const last = (C.recent || []).map(x => `<div class="prow"><span class="sdot ${x.result === 'won' ? 'ok' : 'bad'}"></span><div>${esc(x.home)} – ${esc(x.away)} <span class="muted tnum">· <b>${x.pick}</b> a ${num(x.odd, 2)} · ${x.result === 'won' ? '✅' : '❌'} ${esc(x.score || '')}</span></div></div>`).join('');
-      box.innerHTML = `<h3>🤝 Tutti d'accordo <small class="muted">· prova sulla carta, 1 € l'una</small></h3>
-        <p class="muted" style="font-size:14px;margin:4px 0 8px;">Partite dove la giocata, Pinnacle e l'IA dicono la stessa cosa, a quota da 1,60. Sull'archivio rendevano di più (+4,8% contro la chiusura, le altre +2,6%): qui si verifica dal vivo. Non si giocano: se in 2–3 settimane reggono, diventano ⭐.</p>
-        <div class="prow" style="margin:0 0 8px"><span class="sdot ${paperDot(C.settled, C.pnlEur)}"></span><div><b>Dal 25/11</b> <span class="muted tnum">${C.settled ? `vinte ${C.won} su ${C.settled}, attese ${num(C.expected, 1)} · saldo ${signedMoney(C.pnlEur)}` : `${C.n} registrate, ancora nessuna chiusa`}${C.measured ? ` · valore alla chiusura ${pct(C.avgClvPct, 1)} su ${C.measured}` : ''}</span></div></div>
-        <div class="list">${next || '<p class="muted">Nessuna partita "tutti d\'accordo" in arrivo adesso: le cerca a ogni scansione.</p>'}</div>${last ? `<details class="pmore"><summary>ultime chiuse</summary>${last}</details>` : ''}`;
-      box.hidden = false;
-    } catch (e) { box.hidden = true; }
-  }
   // 🧬 BANCA DATI IA (28/11, Christian): una scheda per partita, poi risultato e valore alla chiusura. Buone = valore > 0, ottime = buone e vinte.
   async function loadAidb() {
     const box = $('aidbBox'); if (!box) return;
@@ -1894,21 +1875,6 @@
     } catch (e) { box.innerHTML = '<p class="muted">Banca dati non disponibile adesso: riprova tra poco.</p>'; }
   }
   // 🧭 IL BIVIO (22/11): per ogni partita il CRM dice cosa giocare (1, X o 2), scegliendo tra probabilita' e quota quella che fa crescere di piu' la cassa
-  async function loadBivio() {
-    const box = $('bivioBox'); if (!box) return;
-    try {
-      const B = await getJson('/api/tracker/bivio'), a = B.all || {};
-      const hhmm = x => new Date(x).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
-      const line = (lab, t) => `<div class="prow" style="margin:0 0 6px"><span class="sdot ${paperDot(t.settled, t.pnl)}"></span><div><b>${lab}</b> <span class="muted tnum">${t.settled ? `vinte ${t.won} su ${t.settled} (${num(100 * t.won / t.settled, 0)}%, attese ${num(100 * t.expected / t.settled, 0)}%) · saldo ${signedMoney(t.pnl)} (${pct(t.roiPct, 1)}) · quota media ${num(t.avgOdd, 2)}` : t.n ? `${t.n} registrate, nessuna ancora finita` : 'ancora nessuna'}</span></div></div>`;
-      const rows = (B.next || []).map(x => { const st = KELLY ? Math.max(0.1, KELLY * x.kelly) : 2;
-        return `<div class="prow"><span class="sdot ok"></span><div><b>${esc(x.home)} – ${esc(x.away)}</b> <span class="muted tnum">· ${hhmm(x.at)}</span><br><span class="tnum">${x.kind === 'prob' ? '🔒' : '🎯'} Gioca <b>${x.pick}</b> a ${num(x.odd, 2)} su ${esc(x.book)} · vince il ${num(100 * x.prob, 0)}% · paga ${pct(x.edgePct, 1)} più del giusto · punta ${num(st, 2)} €</span></div></div>`; }).join('');
-      box.innerHTML = `<h3>🧭 Il Bivio <small class="muted">· cosa giocare in ogni partita, prova sulla carta</small></h3>
-        <p class="muted" style="font-size:14px;margin:4px 0 8px;">Per ogni partita il CRM guarda 1, X e 2 sui tuoi siti e ti dice cosa giocare: quella che fa crescere di più la cassa. 🔒 = quota sotto 2, si vince spesso (serve valore dal 4%) · 🎯 = quota 2–4, paga di più (valore dal 2%). Qualsiasi campionato (dal 23/11: il margine di Pinnacle non cambia il valore). Sullo storico di 14 anni: vinte 41% contro 37% e cassa cresciuta il doppio della regola di oggi. Si registrano da sole a 2 €: se in 2–3 settimane battono le ⭐, diventano la lista da giocare.</p>
-        ${line('🧭 Tutte', a)}${line('🔒 Probabilità', B.prob || {})}${line('🎯 Quota', B.quota || {})}
-        <div class="list">${rows || '<p class="muted">Nessuna giocata che conviene nelle prossime 24 ore: le cerca a ogni scansione.</p>'}</div>`;
-      box.hidden = false;
-    } catch (e) { box.hidden = true; }
-  }
   async function loadMigliori() {
     const box = $('miglioriBox'); if (!box) return;
     try {
@@ -1926,22 +1892,8 @@
       box.hidden = false;
     } catch (e) { box.hidden = true; }
   }
-  async function loadSicure() {
-    const box = $('sicureBox'); if (!box) return;
-    try {
-      const S = await getJson('/api/tracker/sicure'), SP = null;   // 22/11 sera: la prova sulla carta e' tolta (vince spesso ma perde) const T = Object.fromEntries((S.tiers || []).map(t => [t.key, t]));
-      const st = k => T[k] && T[k].n ? `${num(T[k].pct, 0)}% (${T[k].hit} su ${T[k].n})` : '—';
-      const hhmm = t => new Date(t).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
-      const rows = (S.list || []).map(x => `<div class="prow"><span class="sdot ${x.tier === 'top' ? 'ok' : 'info'}"></span><div><b>${esc(x.home)} – ${esc(x.away)}</b> <span class="muted tnum">${x.src === 'ia' ? '🤖' : ''} <b>${x.pick}</b> al ${num(100 * x.prob, 0)}% · quota giusta ${num(x.fair, 2)} · ${hhmm(x.at)} · ${esc(x.league || '')}</span></div></div>`).join('');
-      box.innerHTML = `<h3>🔒 Le più sicure <small class="muted">· prossime 24 ore, pronostico IA sopra il 65%</small></h3>
-        <p class="muted" style="font-size:14px;margin:4px 0 8px;">Nel nostro database (${num(S.settled, 0)} partite chiuse) il pronostico è stato giusto: <b>sopra il 75% → ${st('top')}</b> · 65–75% → ${st('alta')} · 55–65% → ${st('media')} · 45–55% → ${st('bassa')} · sotto il 45% → ${st('aperta')}. Sono pronostici per indovinare, non giocate di valore: le quote sono basse e di solito pagano meno del giusto. Se ne giochi una, usa lo Svago.</p>
-        ${SP ? `<div class="prow" style="margin:2px 0 8px"><span class="sdot ${paperDot(SP.settled, SP.pnl)}"></span><div><b>🧪 Prova sulla carta</b> <span class="muted tnum">${SP.count ? `tutte quelle sopra il 70%, 2 € l'una sul sito che paga di più · ${SP.count} registrate${SP.settled ? ` · vinte ${SP.won} su ${SP.settled} (${num(100 * SP.won / SP.settled, 0)}%) · saldo ${signedMoney(SP.pnl)} (${pct(SP.roiPct, 1)})` : ', nessuna ancora finita'}${SP.avgOdd ? ` · quota media ${num(SP.avgOdd, 2)}` : ''}` : `parte con le scansioni dal ${liveDay(SP.since)}: tutte quelle sopra il 70%, 2 € l'una, senza soldi veri`}</span></div></div>` : ''}
-        <div class="list">${rows || '<p class="muted">Nessuna partita sopra il 65% nelle prossime 24 ore.</p>'}</div>`;
-      box.hidden = false;
-    } catch (e) { box.hidden = true; }
-  }
   async function loadHome() {
-    loadOggi(); loadContano(); loadScalata(); loadBivio(); loadConcordi(); loadSicure();   /* 22/11 sera: Migliori sulla carta tolte (c'e' il Bivio) */ loadAdvice(); loadToday(); loadCredits();
+    loadOggi(); loadContano(); loadScalata();   /* 7/12: Bivio, Tutti d'accordo e Più sicure tolti (sezione nascosta) */ loadAdvice(); loadToday(); loadCredits();
     // 22/11: niente piu' richieste per la strategia A (verdetto, tappe, bankroll di carta: nascosti dal 21/11) -> 3 richieste in meno all'apertura
     try {
       const h = await getJson('/api/tracker/health');
