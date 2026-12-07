@@ -2523,9 +2523,13 @@
     if (ds.length < 2) { bar.hidden = true; return; }
     bar.hidden = false;
     ds.forEach(d => { if (!d.__ds) { d.__ds = 1; d.addEventListener('toggle', () => { clearTimeout(window.__dsT); window.__dsT = setTimeout(() => paintDayStrip(el), 50); }); } });
+    // 7/12 (Christian: "inverti i numeri da sinistra a destra"): dal piu' vecchio a sinistra a oggi a destra, come un calendario;
+    // la striscia parte gia' scorsa in fondo, su oggi
     bar.innerHTML = ds.map((d, i) => { const day = d.dataset.day || '', dt0 = new Date(day + 'T12:00:00Z');
       const wd = dt0.toLocaleDateString('it-IT', { weekday: 'short', timeZone: 'Europe/Rome' }).replace('.', ''), n = dt0.getUTCDate();
-      return `<button class="dchip${d.open ? ' on' : ''}" onclick="jumpDay(${i})"><small>${esc(wd)}</small><b>${n}</b><i class="dot ${d.dataset.mine || ''}"></i></button>`; }).join('');
+      return `<button class="dchip${d.open ? ' on' : ''}" onclick="jumpDay(${i})"><small>${esc(wd)}</small><b>${n}</b><i class="dot ${d.dataset.mine || ''}"></i></button>`; }).reverse().join('');
+    const on = bar.querySelector('.dchip.on');
+    requestAnimationFrame(() => { try { if (on) bar.scrollLeft = on.offsetLeft - bar.clientWidth + on.offsetWidth + 8; else bar.scrollLeft = bar.scrollWidth; } catch (e) { /* facoltativo */ } });
   }
   function jumpDay(i) {
     const el = $('signals'); if (!el) return;
