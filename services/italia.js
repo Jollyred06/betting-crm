@@ -1650,6 +1650,8 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     for (const r of out.recent) if (out.planB.includes(r.id)) r.planB = true;
     out.best = [...out.best, ...out.planB];
     const bestSet = new Set(out.best), nowV = Date.now();
+    // 🎰 7/12: il colpaccio del weekend (multipla di 3 ⭐ di gironi diversi sullo stesso sito, 1 €, tetto 8 € al mese)
+    try { out.colpaccio = budget.stopped ? null : await require('./colpaccio').forItalia(pool, out, { nowMs: nowV }); } catch (e) { out.colpaccio = null; out.erroreColpaccio = e.message; }
     for (const r of out.recent) r.verdict = verdictOf(r, { best: bestSet, budget, bc, nowMs: nowV, toHour: c.toHour });
     for (const r of out.recent) if (r.inScalata && !r.played) r.verdict = { play: 'scalata', text: r.scalPlayed ? `già giocata a ${String(r.scalPlayed.odd.toFixed(2)).replace('.', ',')}` : 'segnala la quota dalla pagina Oggi, nella scheda della scalata' };   // 29/11 (Christian): non "NON GIOCARE" in rosso
     // 🎈 Svago: le prossime partite (al massimo 5 in lista), solo se giocabili sui tuoi siti e non gia' nelle ⭐

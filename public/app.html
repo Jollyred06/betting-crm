@@ -333,6 +333,9 @@
 .dchip{flex:none;display:flex;flex-direction:column;align-items:center;min-width:48px;padding:6px 8px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
 .dchip small{font-size:11.5px;color:var(--muted);text-transform:none}.dchip b{font-family:var(--display);font-size:22px;line-height:1.05;color:var(--ink)}.dchip.on{border-color:var(--ink);background:var(--ink)}.dchip.on b,.dchip.on small{color:var(--bg,#0d1a14)}
 .dchip .dot{width:9px;height:9px;border-radius:50%;margin-top:3px;background:transparent}.dchip .dot.pos{background:var(--ok)}.dchip .dot.neg{background:var(--bad,#e5675b)}.dchip .dot.zero{background:var(--muted)}
+.colp h3{margin:0 0 8px}.ctop{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:6px 0 8px}.ctop>div{display:flex;flex-direction:column;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.ctop b{font-family:var(--display);font-size:22px;color:var(--ink)}.ctop .win{border-color:#e0b45a}.ctop .win b{color:#e0b45a}
+.cleg{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.ccopy{border:1px solid var(--line);background:none;border-radius:8px;padding:4px 7px;font-size:15px;cursor:pointer}.cleg .cq{font-family:var(--display);font-size:20px}.sign.sm{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--ok);color:#fff;font-weight:800}
 .operiod{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:16px}.operiod b{font-size:18px}
 .ostake.pafter{margin-top:2px;font-size:14.5px}
 .aday summary .jlline.old{font-size:13.5px;opacity:.8}
@@ -1187,7 +1190,7 @@
   const shortTeam = t => { const raw = String(t || '').trim(), nick = TEAM_NICK[raw.toLowerCase()]; if (nick) return nick;
     const words = raw.split(/[\s\-–.]+/).filter(w => w.length >= 3 && !TEAM_GENERIC.has(w.toLowerCase()) && !/^\d+$/.test(w));
     return words.length ? words.reduce((a, w) => w.length > a.length ? w : a, '') : raw; };
-  function copyTeam(t, el) { try { navigator.clipboard && navigator.clipboard.writeText(t); const s = el.querySelector('small'); if (s) s.textContent = '✅ «' + t + '» copiato: incollalo nella ricerca'; } catch (e) { /* facoltativo */ } rememberSpot && rememberSpot(); }
+  function copyTeam(t, el) { try { navigator.clipboard && navigator.clipboard.writeText(t); const s = el.querySelector('small'); if (!s && el.classList.contains('ccopy')) el.textContent = '✅'; if (s) s.textContent = '✅ «' + t + '» copiato: incollalo nella ricerca'; } catch (e) { /* facoltativo */ } rememberSpot && rememberSpot(); }
   // 🦸 SUPEREROI (3 novembre 2026): nomi Marvel e DC come etichette delle strategie, con emoji a tema (nessun disegno dei personaggi)
   const HERO = {"coppe": {"n": "Coppe", "e": "🏆", "p": "Partite di coppa a quota 2,00–3,50 con vantaggio dal 2%: escono soprattutto in settimana"}, "prova": {"n": "Prova", "e": "🧪", "p": "Solo simulata: coppe e quote 3,50–4,00 nei mercati liquidi. Non dimostrata, serve a fare esercizio e a misurare"}, "oceani": {"n": "Justice League", "e": "🦸", "p": "La formazione titolare (dal 23/11): solo partite con vantaggio dal 5%, quote da 1,60 a 4, qualsiasi campionato. È l'unica cosa che regge nei dati: +5,3% contro la chiusura"}, "fascia": {"n": "Capitan America", "e": "🛡️", "p": "Disciplinato: gioca solo secondo le regole e scarta i favoriti fragili"}, "oceano": {"n": "Aquaman", "e": "🔱", "p": "Il re degli oceani: colpisce nei mercati grandi, dove il prezzo di Pinnacle è affidabile"}, "muro": {"n": "Superman", "e": "🏙️", "p": "Il protettore della sua città: niente trasferte nei campionati minori"}, "coro": {"n": "Avengers", "e": "🤝", "p": "Quando tutta la squadra (4+ siti) è d'accordo, si va"}, "guardalinee": {"n": "Loki", "e": "🐍", "p": "L'ingannatore: quota troppo bella, controlla che ci sia ancora"}, "saracinesca": {"n": "Hulk", "e": "💪", "p": "Forte e sicuro: vince quasi sempre, poco alla volta"}, "bomber": {"n": "Thor", "e": "⚡", "p": "Il martello che travolge: il forte contro il debole, piovono gol"}, "mago": {"n": "Batman", "e": "🦇", "p": "Il detective: dalla quota del pareggio deduce quanti gol ci saranno"}, "rapace": {"n": "Spider-Man", "e": "🕸️", "p": "Tesse la tela dei gol: Over/Under dal 12 novembre"}, "flash": {"n": "Flash", "e": "🏃", "p": "Il più veloce: prende le quote liquide ore prima, quando ancora non sono scese"}, "strange": {"n": "Doctor Strange", "e": "🔮", "p": "Vede tutti i futuri possibili, anche quello in cui nessuno vince: il pareggio"}, "quicksilver": {"n": "Quicksilver", "e": "⚡", "p": "Il più veloce: gioca quando Pinnacle si è appena mosso e il sito italiano non ha ancora aggiornato la quota. Sulla carta dall'8 novembre"}, "wolverine": {"n": "Wolverine", "e": "🐺", "p": "La veterana della squadra (selezione F del 17 ottobre): non muore mai"}, "ironman": {"n": "Iron Man", "e": "⚙️", "p": "L'armatura su cui è nato tutto: le F2+ (vantaggio dal 4%, entro 3 ore). Oggi in archivio, le ⭐ sono della Justice League"}, "panther": {"n": "Black Panther", "e": "🐾", "p": "Prudente: solo le F2+ che Pinnacle dà vincenti almeno 5 volte su 10"}, "hawkeye": {"n": "Occhio di Falco", "e": "🎯", "p": "Il tiratore: la seconda candidata del 18 ottobre"}, "antman": {"n": "Ant-Man", "e": "🐜", "p": "Piccolo ma preciso: i favoriti con valore, quote basse da 1,30 a 1,60"}, "autogol": {"n": "Joker", "e": "🃏", "p": "Il cattivo: gioca al contrario e perde il 10%"}};
   const heroImg = (k, size = 44) => { const h = HERO[k]; if (!h) return ''; return `<span class="eemo" style="font-size:${Math.round(size * 0.78)}px;width:${size}px;height:${size}px" role="img" aria-label="${h.n}">${h.e}</span>`; };
@@ -1580,6 +1583,7 @@
             : best.length ? best.map(oggiRow).join('')
             : `<div class="oempty">${room ? `Niente adesso · prossimo controllo ${(() => { const h = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false }) * 1, nx = SCAN_HOURS.find(x => x > h); return nx != null ? 'alle ' + nx : 'domattina alle ' + SCAN_HOURS[0]; })()}` : 'Hai già fatto le giocate di oggi.'}</div>`}
         </section>
+        ${colpaccioHtml(d.colpaccio)}
         ${checkBoxHtml()}
         <div id="pagellaBox">${window.__PAG || ''}</div>
         ${mine.length ? (() => {
@@ -1793,6 +1797,36 @@
   }
   // 6/12 (Christian: "voglio guadagnare ogni giorno"): il numero che conta e' la settimana e il mese, non il giorno.
   // Soldi veri (dal 22/11), giocate chiuse; la settimana parte dal lunedi' (ora di Roma).
+  // 🎰 7/12 (Christian: "vorrei fare anche delle vincite pazze" → "si strutturiamolo"): una multipla di 3 ⭐ di gironi diversi,
+  // stesso sito, 1 €, solo nel weekend, tetto 8 € al mese. Sotto le ⭐ (prima le ⭐, poi il colpaccio).
+  function colpaccioHtml(C) {
+    if (!C) return '';
+    const T0 = C.today, H = C.history || {};
+    const hist = H.n ? `<p class="muted" style="margin:8px 0 0;font-size:13.5px">Colpacci giocati: ${H.n}${H.settled ? ` · vinti ${H.won} su ${H.settled} · <b class="${cls(H.pnl)}">${signedMoney(H.pnl)}</b>` : ''} · rimasti questo mese: ${money(C.capLeft)} su ${money(C.cap)}</p>` : `<p class="muted" style="margin:8px 0 0;font-size:13.5px">Tetto del mese: ${money(C.capLeft)} su ${money(C.cap)}.</p>`;
+    if (!T0) return C.weekend ? `<section class="block colp"><h3>🎰 Colpaccio del weekend</h3><p class="muted" style="margin:4px 0 0">Oggi ancora niente: serve almeno una ⭐ in 3 gironi diversi, sullo stesso sito. Il CRM ci riprova a ogni lettura.</p>${hist}</section>` : '';
+    const started = T0.legs.some(l => Date.parse(l.commence_time) <= Date.now());
+    const legs = T0.legs.map(l => `<div class="cleg"><span class="sign sm">${esc(l.pick)}</span><div><b>${esc(l.pick === '1' ? l.home : l.pick === '2' ? l.away : 'pareggio')}</b> <small class="muted">${esc(l.home)} – ${esc(l.away)} · ${new Date(l.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })} · min ${num(l.min_odd, 2)}</small></div><b class="cq">${num(l.odd, 2)}</b>${!l.result ? `<button class="ccopy" title="copia per la ricerca" onclick="copyTeam(${JSON.stringify(shortTeam(l.selection === 'away' ? l.away : l.home)).replace(/"/g, '&quot;')}, this)">📋</button>` : ''}${l.result ? `<span class="cres">${l.result === 'won' ? '✅' : '❌'}</span>` : ''}</div>`).join('');
+    const one = Math.max(1, Math.round(1 / T0.prob));
+    const head = T0.result ? (T0.result === 'won' ? `<div class="ckv ok">🎉 <b>COLPACCIO VINTO</b>${T0.played_stake ? `: +${money((T0.odd - 1) * T0.played_stake)}` : ' (non giocato)'}</div>` : `<div class="ckv bad">❌ Colpaccio perso${T0.played_stake ? `: −${money(T0.played_stake)}` : ' (non giocato)'}</div>`) : '';
+    const acts = T0.played_stake ? `<p style="margin:10px 0 0">✅ <b>Giocato: ${money(T0.played_stake)}</b> → possibile vincita <b>${money(T0.odd * T0.played_stake)}</b></p>`
+      : T0.skipped ? '<p class="muted" style="margin:10px 0 0">🚫 Non giocato.</p>'
+      : started || C.capLeft < 1 ? `<p class="muted" style="margin:10px 0 0">${started ? 'Una partita è già iniziata: per oggi è tardi.' : 'Tetto del mese raggiunto: il prossimo il mese prossimo.'}</p>`
+      : `<div class="pact" style="margin-top:10px">${bookLink({ book: T0.book, play: { book: T0.book }, home: T0.legs[0].home, away: T0.legs[0].away, selection: T0.legs[0].selection })}<button class="quickbtn" onclick="colpPlayed(${Number(T0.id)}, this)">✅ Fatto: 1 € su ${esc(T0.book)}</button><button class="playbtn skipbtn" onclick="colpSkip(${Number(T0.id)}, this)">🚫 Non lo gioco</button></div>`;
+    return `<section class="block colp"><h3>🎰 Colpaccio del weekend</h3>${head}
+      <div class="ctop"><div><small class="muted">Multipla su</small><b>${esc(T0.book)}</b></div><div><small class="muted">Quota totale</small><b>${num(T0.odd, 2)}</b></div><div class="win"><small class="muted">1 € diventa</small><b>${money(T0.odd)}</b></div></div>
+      ${legs}
+      <p class="muted" style="margin:8px 0 0;font-size:13.5px">Esce circa <b>1 volta su ${one}</b> · vantaggio della multipla <b class="pos">+${num(T0.ev * 100, 0)}%</b> · 3 ⭐ di gironi diversi. Perderai quasi sempre: è giusto così, conta quando esce. Mai aumentare dopo una persa.</p>
+      ${acts}${hist}</section>`;
+  }
+  async function colpPlayed(id, b) {
+    if (!(await ensureKey())) return; b.disabled = true; b.textContent = '⏳ Salvo…';
+    try { const r = await postRetry(`/api/tracker/colpaccio/${id}/played`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ stake: 1 }) });
+      b.textContent = r.ok ? '✅ Segnato: in bocca al lupo!' : 'Non salvato, riprova'; if (r.ok) softRefresh(); else b.disabled = false; } catch (e) { b.disabled = false; b.textContent = 'Non salvato, riprova'; }
+  }
+  async function colpSkip(id, b) {
+    if (!(await ensureKey())) return; b.disabled = true;
+    try { await postRetry(`/api/tracker/colpaccio/${id}/skip`, { method: 'POST', headers: { 'x-run-key': key } }); softRefresh(); } catch (e) { b.disabled = false; }
+  }
   // 🔍 6/12 (Christian: "una soluzione per i giorni feriali"): controlla una quota maggiorata contro il prezzo di Pinnacle
   function checkBoxHtml() {
     const books = [['snai', 'Snai'], ['888sport_it', '888sport'], ['eurobet', 'Eurobet'], ['goldbet', 'Goldbet']];

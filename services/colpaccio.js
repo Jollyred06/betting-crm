@@ -1,0 +1,90 @@
+/**
+ * 🎰 COLPACCIO DEL WEEKEND (7 dicembre 2026, Christian: "vorrei fare anche delle vincite pazze" → "si strutturiamolo").
+ *
+ * Una multipla di partite a caso moltiplica il margine del bookmaker; una multipla di sole ⭐ (gia' pagate piu' del dovuto)
+ * moltiplica il vantaggio: tre ⭐ a +10% fanno ~+33%. Regole:
+ *   - solo sabato e domenica, una al giorno, congelata alla prima proposta (non cambia a ogni lettura);
+ *   - 3 ⭐ di GIRONI DIVERSI (una giornata storta di un girone non le affonda tutte), tutte sullo STESSO sito (la multipla si
+ *     fa su un sito solo) e ognuna sopra la sua quota minima su quel sito; si sceglie il sito con il vantaggio totale migliore;
+ *   - puntata fissa 1 €, tetto 8 € al mese (conto a parte, come lo Svago); mai aumentare dopo una persa.
+ */
+const LEGS = 3, STAKE = 1, MONTH_CAP = 8;
+const T = x => (x instanceof Date ? x.getTime() : Date.parse(x));
+const romeDay = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+const isWeekend = ms => ['Sat', 'Sun'].includes(new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Europe/Rome' }));
+
+/** Puro: la multipla migliore (o null). rows = le ⭐ di Oggi con alt {sito: quota}, min_odd, win_prob. */
+function pick(rows, { nowMs = Date.now() } = {}) {
+  const stars = rows.filter(r => !r.played && !r.skipped && T(r.commence_time) > nowMs + 10 * 60000 && r.alt && Number(r.min_odd) > 1 && Number(r.win_prob) > 0 && r.selection !== 'draw');
+  const books = [...new Set(stars.flatMap(r => Object.keys(r.alt)))];
+  let best = null;
+  for (const book of books) {
+    const ok = stars.map(r => ({ r, odd: Number(r.alt[book]), p: Number(r.win_prob) })).filter(x => x.odd >= Number(x.r.min_odd))
+      .sort((a, b) => b.p * b.odd - a.p * a.odd);
+    const legs = [], leagues = new Set();
+    for (const x of ok) { const lg = String(x.r.league || x.r.event_id); if (leagues.has(lg)) continue; leagues.add(lg); legs.push(x); if (legs.length === LEGS) break; }
+    if (legs.length < LEGS) continue;
+    const odd = legs.reduce((a, x) => a * x.odd, 1), prob = legs.reduce((a, x) => a * x.p, 1), ev = prob * odd - 1;
+    if (ev > 0 && (!best || ev > best.ev)) best = { book, odd, prob, ev, legs };
+  }
+  if (!best) return null;
+  const sign = { home: '1', draw: 'X', away: '2' };
+  return { book: best.book, odd: best.odd, prob: best.prob, ev: best.ev, stake: STAKE,
+    legs: best.legs.map(({ r, odd, p }) => ({ id: r.id, event_id: r.event_id, selection: r.selection, pick: sign[r.selection], home: r.home, away: r.away, league: r.league, odd, prob: p, min_odd: Number(r.min_odd), commence_time: r.commence_time })) };
+}
+
+/** Puro: esito della multipla dagli esiti delle partite. */
+function outcome(results) {
+  if (results.some(r => r === 'lost')) return 'lost';
+  if (results.length && results.every(r => r === 'won')) return 'won';
+  return null;
+}
+
+let ensured = false;
+async function ensure(pool) {
+  if (ensured) return;
+  await pool.query(`CREATE TABLE IF NOT EXISTS colpaccio (id SERIAL PRIMARY KEY, day TEXT UNIQUE NOT NULL, book TEXT, legs JSONB, odd NUMERIC(10,3), prob NUMERIC(10,6),
+    ev NUMERIC(10,4), stake NUMERIC(8,2), created_at TIMESTAMPTZ DEFAULT NOW(), played_stake NUMERIC(8,2), played_at TIMESTAMPTZ, skipped BOOLEAN DEFAULT FALSE)`);
+  ensured = true;
+}
+
+async function withResults(pool, rows) {
+  const ids = [...new Set(rows.flatMap(r => (r.legs || []).map(l => Number(l.id))))];
+  const res = ids.length ? new Map((await pool.query('SELECT id, result, result_score FROM italia_signals WHERE id = ANY($1)', [ids])).rows.map(x => [Number(x.id), x])) : new Map();
+  return rows.map(r => { const legs = (r.legs || []).map(l => ({ ...l, result: (res.get(Number(l.id)) || {}).result || null, score: (res.get(Number(l.id)) || {}).result_score || null }));
+    return { ...r, odd: Number(r.odd), prob: Number(r.prob), ev: Number(r.ev), stake: Number(r.stake), played_stake: r.played_stake == null ? null : Number(r.played_stake), legs, result: outcome(legs.map(l => l.result)) }; });
+}
+
+/** In getItalia: la proposta di oggi (congelata), lo storico e quanto resta del tetto del mese. */
+async function forItalia(pool, out, { nowMs = Date.now() } = {}) {
+  await ensure(pool);
+  const day = romeDay(nowMs);
+  let today = (await pool.query('SELECT * FROM colpaccio WHERE day = $1', [day])).rows[0] || null;
+  if (!today && isWeekend(nowMs)) {
+    const ids = new Set(out.best || []), planB = new Set(out.planB || []);
+    const p = pick((out.recent || []).filter(r => ids.has(r.id) && !planB.has(r.id)), { nowMs });
+    if (p) today = (await pool.query(`INSERT INTO colpaccio (day, book, legs, odd, prob, ev, stake) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (day) DO NOTHING RETURNING *`,
+      [day, p.book, JSON.stringify(p.legs), p.odd, p.prob, p.ev, p.stake])).rows[0] || (await pool.query('SELECT * FROM colpaccio WHERE day = $1', [day])).rows[0];
+  }
+  const hist = await withResults(pool, (await pool.query('SELECT * FROM colpaccio ORDER BY day DESC LIMIT 60')).rows);
+  const month = day.slice(0, 7), usedMonth = hist.filter(h => h.day.slice(0, 7) === month).reduce((a, h) => a + (h.played_stake || 0), 0);
+  const played = hist.filter(h => h.played_stake > 0), done = played.filter(h => h.result);
+  return { today: today ? hist.find(h => h.day === day) || (await withResults(pool, [today]))[0] : null, capLeft: Math.max(0, MONTH_CAP - usedMonth), cap: MONTH_CAP,
+    history: { n: played.length, settled: done.length, won: done.filter(h => h.result === 'won').length,
+      pnl: done.reduce((a, h) => a + (h.result === 'won' ? (h.odd - 1) * h.played_stake : -h.played_stake), 0) }, weekend: isWeekend(nowMs) };
+}
+
+async function markPlayed(pool, id, stake) {
+  await ensure(pool);
+  const st = Number(String(stake || STAKE).replace(',', '.'));
+  if (!(st > 0 && st <= 5)) return { error: 'puntata non valida (massimo 5 €)' };
+  const q = await pool.query('UPDATE colpaccio SET played_stake = $2, played_at = NOW(), skipped = FALSE WHERE id = $1', [Number(id), st]);
+  return { ok: q.rowCount === 1 };
+}
+async function markSkipped(pool, id) {
+  await ensure(pool);
+  const q = await pool.query('UPDATE colpaccio SET skipped = TRUE WHERE id = $1 AND played_stake IS NULL', [Number(id)]);
+  return { ok: q.rowCount === 1 };
+}
+
+module.exports = { pick, outcome, forItalia, markPlayed, markSkipped, isWeekend, LEGS, STAKE, MONTH_CAP };
