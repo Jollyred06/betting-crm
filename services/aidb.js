@@ -7,6 +7,9 @@
  * Non cambia nessuna puntata: solo raccolta e lettura. Lo storico prima del 28/11 viene ricostruito dai segnali (senza IA,
  * perché il pronostico dell'IA di allora non era salvato).
  */
+// 7/12: un solo nome per sito (il feed scrive la chiave, le schede il nome)
+const BOOK_KEYS = { snai: 'snai', '888sport': '888sport_it', '888sport_it': '888sport_it', eurobet: 'eurobet', goldbet: 'goldbet', netwin: 'netwin' };
+function bookKey(b) { const k = String(b || '').toLowerCase().trim(); return BOOK_KEYS[k] || k || null; }
 const T = x => Date.parse(x) || 0;
 const PICK = { home: '1', draw: 'X', away: '2' };
 const SEL = { 1: 'home', X: 'draw', 2: 'away' };
@@ -54,7 +57,7 @@ async function backfill(pool) {
 function snapshot(r, { best = new Set(), cup = false, nowMs = Date.now() } = {}) {
   const g = r.guess || {}, ai = g.ai || null, odd = r.play ? Number(r.play.odd) : Number(r.odd), sel = r.selection || SEL[r.pick];
   return { event_id: r.event_id, selection: sel, signal_id: r.id, league: r.league, home: r.home, away: r.away, commence_time: r.commence_time,
-    hours_before: (T(r.commence_time) - nowMs) / 36e5, book: r.play ? r.play.book : r.book, odd, min_odd: r.min_odd == null ? null : Number(r.min_odd),
+    hours_before: (T(r.commence_time) - nowMs) / 36e5, book: bookKey(r.play ? r.play.book : r.book), odd, min_odd: r.min_odd == null ? null : Number(r.min_odd),
     edge_pct: r.edge_pct == null ? null : Number(r.edge_pct), win_prob: r.win_prob == null ? null : Number(r.win_prob), pin_pick: g.pick || null,
     ai_pick: ai ? ai.pick : null, ai_prob: ai ? ai.prob : null, is_fav: g.pick ? g.pick === r.pick : null, is_draw: r.pick === 'X',
     agree_ai: ai ? ai.pick === r.pick : null, agree_pin: g.pick ? g.pick === r.pick : null, cup: !!cup, market_dir: r.market ? r.market.dir || null : null,
@@ -94,6 +97,7 @@ function summarize(rows) {
   // 7/12 (Christian, "si"): quante ⭐ dello stesso girone nello stesso giorno. Il 15/11 e il 6/12 (Serie D girone I, 5 e 8 ⭐):
   // dalla 4ª in poi 5 vinte su 13 (6,4 attese), -17%. Se Pinnacle sbaglia un girone, sbagliano tutte: si misura verso le 100.
   const isStar = r => r.is_fav === true && !r.is_draw && r.edge >= 5 && r.odd >= 1.6 && r.odd <= 3;
+  for (const r of all) r.bk = bookKey(r.book);   // 7/12: "Snai" e "snai" erano due siti diversi nei conti
   const byGroup = {};
   for (const r of all) if (isStar(r)) { const k = `${new Date(r.commence_time).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' })}|${r.league}`; (byGroup[k] = byGroup[k] || []).push(r); }
   for (const g of Object.values(byGroup)) g.sort((a, b) => b.edge - a.edge).forEach((r, i) => { r.grRank = i + 1; });
@@ -128,6 +132,10 @@ function summarize(rows) {
     ['⭐ Favorita 8–12%', r => r.is_fav === true && !r.is_draw && r.edge >= 8 && r.edge < 12 && r.odd >= 1.6 && r.odd <= 3],
     // 7/12: la 4ª ⭐ e oltre dello stesso girone nello stesso giorno (in ordine di vantaggio), contro le prime 3
     ['⭐ 4ª e oltre dello stesso girone', r => r.grRank >= 4], ['⭐ Prime 3 del girone', r => r.grRank >= 1 && r.grRank <= 3],
+    // 7/12 (Christian, "si"): quando la ⭐ e' trovata (meno di 2 ore dal via: 13 vinte su 37, 18,4 attese, -21%) e su che sito
+    ['⭐ trovata a meno di 2 ore dal via', r => isStar(r) && r.h < 2], ['⭐ trovata da 2 ore in su', r => isStar(r) && r.h >= 2],
+    ['⭐ su 888sport', r => isStar(r) && r.bk === '888sport_it'], ['⭐ su Snai', r => isStar(r) && r.bk === 'snai'],
+    ['⭐ su Eurobet', r => isStar(r) && r.bk === 'eurobet'], ['⭐ su Goldbet', r => isStar(r) && r.bk === 'goldbet'],
     // 5/12: i dati nuovi (si leggono nella tabella della Banca dati IA)
     ['⏱️ Quota ancora buona alla chiusura', r => r.close_ok === true],
     ['⏱️ Quota già scesa alla chiusura', r => r.close_ok === false],
@@ -203,4 +211,4 @@ async function fillExtra(pool) {
   for (const m of miss) { const ok = closeOk(m.close_quotes, m.selection, m.min_odd); if (ok !== null) await pool.query('UPDATE ai_db SET close_ok = $2 WHERE id = $1', [m.id, ok]); }
 }
 
-module.exports = { ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };
+module.exports = { bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };

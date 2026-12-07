@@ -1140,7 +1140,8 @@ function choosePlay(alt, minOdd, { cash = {}, nowMs = Date.now() } = {}) {
   if (!c.length) return null;
   if (nowMs < T(SNAI_BONUS_UNTIL)) { const sn = c.find(x => /^snai$/i.test(x.book)); if (sn) return { ...sn, bonus: true }; }
   // 5/12 (Christian, "si"): a parita' di quota (entro l'1%) Goldbet va per ultimo: il suo valore alla chiusura e' +1,5% contro ~+5% degli altri
-  const gb = x => (/^goldbet$/i.test(x.book) ? 1 : 0);
+  // 7/12 (Christian, "si"): finito il bonus Snai, a parita' di quota anche Snai dopo gli altri (⭐ su Snai -7% su 39, su 888 +31% su 70)
+  const gb = x => (/^goldbet$/i.test(x.book) ? 2 : /^snai$/i.test(x.book) ? 1 : 0);
   const near = c.filter(x => x.odd >= c[0].odd * 0.99).sort((a, b) => gb(a) - gb(b) || (cash[b.book] || 0) - (cash[a.book] || 0) || b.odd - a.odd);
   return near[0];
 }
