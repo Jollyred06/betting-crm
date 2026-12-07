@@ -318,7 +318,7 @@
 .pgrid .wt{font-family:var(--body);font-size:18px;font-weight:800;line-height:1.2}
 .pgrid>div{display:flex;flex-direction:column;gap:1px;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);min-width:0}
 .pgrid small{font-size:12px;color:var(--muted)}.pgrid b{font-family:var(--display);font-size:25px;line-height:1.05;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pgrid>div.min{border-color:#e0b45a}.pgrid>div.min b{color:#e0b45a}
+.pgrid>div.boost{border-color:var(--ok)}.pgrid>div.boost small{color:var(--ok)}.pgrid>div.min{border-color:#e0b45a}.pgrid>div.min b{color:#e0b45a}
 .ordn{display:inline-grid;place-items:center;min-width:28px;height:28px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg,#0d1a14);font-size:17px;font-weight:800;vertical-align:middle}
 .fragile{margin:6px 0 2px;padding:6px 10px;border-radius:10px;background:rgba(224,180,90,.12);border:1px dashed #e0b45a;font-size:14px;max-width:340px}
 .ckgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ckgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.ckgrid .ckwide{grid-column:1 / -1}
@@ -627,16 +627,19 @@
   // in memoria, anche se hanno piu' di 30 secondi, invece di aspettare il server; quelli nuovi arrivano dopo da soli
   // ... e mai una richiesta ancora in viaggio (dopo una scansione il server ci mette qualche secondo): l'ultima risposta arrivata
   let preferStale = false; const lastOk = new Map();
+  // 7/12: dai dati di Italia si legge se la fascia 2,50–3 e' confermata (puntata +25%)
+  let BOOST2530 = null;
+  const seeData = (url, d) => { try { if (url === '/api/tracker/italia' && d) BOOST2530 = d.boost2530 || null; } catch (e) { /* facoltativo */ } return d; };
   function getJson(url) {
     if (preferStale && lastOk.has(url)) return Promise.resolve(lastOk.get(url));
     const hit = memo.get(url);
     if (hit && Date.now() - hit.at < MEMO_MS) return hit.p;
-    const net = fetchRaw(url).then(({ d, raw }) => { swrPut(url, d, raw); lastOk.set(url, d); return { d, raw }; });
+    const net = fetchRaw(url).then(({ d, raw }) => { seeData(url, d); swrPut(url, d, raw); lastOk.set(url, d); return { d, raw }; });
     const old = !swrServed.has(url) && /^\/api\/tracker\//.test(url) ? swrGet(url) : null;
     if (old) {
       // prima volta in questa visita: si mostra la copia del telefono, poi quella nuova (ridisegno solo se e' cambiata)
       swrServed.add(url);
-      const od = JSON.parse(old.raw), p = Promise.resolve(od); memo.set(url, { at: Date.now(), p }); if (!lastOk.has(url)) lastOk.set(url, od);
+      const od = seeData(url, JSON.parse(old.raw)), p = Promise.resolve(od); memo.set(url, { at: Date.now(), p }); if (!lastOk.has(url)) lastOk.set(url, od);
       net.then(({ d, raw }) => { memo.set(url, { at: Date.now(), p: Promise.resolve(d) }); if (raw !== old.raw) redraw(); }).catch(() => {});
       return p;
     }
@@ -1112,7 +1115,7 @@
         return `<div class="prow"><span class="sdot ${lv}"></span><div><b>${esc(name)}</b> <small class="muted">${esc(note)}</small><br><span class="muted tnum">${n}/100 partite · resa ${x.roiPct == null ? '–' : (x.roiPct > 0 ? '+' : '') + num(x.roiPct, 0) + '%'} · valore ${x.avgClvPct == null ? '–' : (x.avgClvPct > 0 ? '+' : '') + num(x.avgClvPct, 1) + '%'}${/siti sopra/.test(name) && x.movePts != null ? ` · Pinnacle dopo ${x.movePts > 0 ? '+' : '−'}${num(Math.abs(x.movePts), 1)} punti` : ''}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${pc}%"></i></div></div></div>`; };
       box.innerHTML = `<section class="block"><div class="card3">
         <h4 style="margin:2px 0 4px">🎯 Vicine alla decisione</h4>
-        ${row('⭐ Favorita a quota 2,50–3', g('⭐ Favorita a quota 2,50–3'), 'favorita, vantaggio dal 3%: candidata a più peso (dal 2/12)')}
+        ${row('⭐ Favorita a quota 2,50–3', g('⭐ Favorita a quota 2,50–3'), 'favorita, vantaggio dal 3%: a 100 partite, se resa e chiusura restano positive, le ⭐ di questa fascia puntano +25% da sole (dal 7/12)')}
         ${row('⭐ Favorita 8–12%', g('⭐ Favorita 8–12%'), 'favorita, quota 1,60–3, mai pareggio: candidata a più peso (dal 5/12 contano solo queste)')}
         ${row('⭐ trovata a meno di 2 ore dal via', g('⭐ trovata a meno di 2 ore dal via'), 'a ridosso del via Pinnacle e i siti si muovono per notizie e formazioni (dal 7/12; da 2 ore in su: ' + (g('⭐ trovata da 2 ore in su') ? (g('⭐ trovata da 2 ore in su').roiPct > 0 ? '+' : '') + num(g('⭐ trovata da 2 ore in su').roiPct, 0) + '%' : '–') + ')')}
         ${['888sport', 'Snai', 'Eurobet', 'Goldbet'].map(b => row('⭐ su ' + b, g('⭐ su ' + b), b === 'Snai' ? 'il sito dove giochi di più: le sue quote "sopra Pinnacle" sono errori o sa qualcosa? (dal 7/12)' : 'resa delle ⭐ giocabili su questo sito (dal 7/12)')).join('')}
@@ -1346,11 +1349,14 @@
   // puntata minima per sito (21/11: Eurobet 1 euro, detto da Christian; gli altri quando li sappiamo)
   const BOOK_MIN = { eurobet: 1, goldbet: 1, '888sport': 1, '888sport_it': 1, snai: 1 };   // 23/11 Snai da 1 €   // 22/11: anche 888sport da 1 €   // 21/11 da Christian, verificati sui siti
   let BANK = null, KELLY = null, KCAL = null;   // KCAL (3/12): quanto vantaggio resta alla chiusura per fascia, dai dati   // KELLY: la cassa dichiarata per Kelly (21/11); se c'e', comanda lei
-  function stakeOf(odd, p, bank = BANK) {
+  // 7/12 (Christian: "puntare di piu' dove si puo'" → "voglio solo quest'ultimo"): ⭐ a quota 2,50–3 +25% quando la fascia e' confermata
+  // a 100 partite (resa e valore alla chiusura positivi). Lo decide il server (d.boost2530.active); il tetto del 2% della cassa resta.
+  const boostOf = (r, odd) => (BOOST2530 && BOOST2530.active && r && r.best && !r.planB && !r.svago && Number(odd) >= 2.5 && Number(odd) <= 3 ? BOOST2530.factor : 1);
+  function stakeOf(odd, p, bank = BANK, boost = 1) {
     odd = Number(odd); p = Number(p);
     // 21/11 sera (backup): il valore annunciato al 2-4% alla chiusura vale ~1,8% -> Kelly lo conta al 60%; dal 4% in su all'85%
     // 3/12 (Christian, "2"): i fattori arrivano dai dati per fascia (sotto 4, 4-8, 8-12, 12+), ricalcolati ogni settimana; senza dati restano 60/85
-    if (KELLY) { const e = odd * p - 1, eCal = e * kFactor(e), k = eCal / (odd - 1); return k > 0 ? Math.max(0.1, Math.min(KELLY * k / 4, KELLY * 0.02)) : 0; }
+    if (KELLY) { const e = odd * p - 1, eCal = e * kFactor(e), k = eCal / (odd - 1); return k > 0 ? Math.max(0.1, Math.min(KELLY * k / 4 * boost, KELLY * 0.02)) : 0; }
     if (!(odd > 1 && p > 0 && bank > 0)) return 2;
     if (bank < 300) return 2;
     const k = (odd * p - 1) / (odd - 1); if (!(k > 0)) return 2;
@@ -1376,7 +1382,7 @@
   function stakeLine0(r) {
     // 22/11: la probabilita' e' quella di adesso (la stessa di "Vince il X%"), non quella del momento del segnale: con la quota scesa
     // Kelly dava 0 e la scheda diceva "punta 0,01 €"
-    const odd = r.play ? r.play.odd : r.odd, pNow = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : r.fair_prob, s = stakeOf(odd, pNow);
+    const odd = r.play ? r.play.odd : r.odd, pNow = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : r.fair_prob, bf = boostOf(r, odd), s = stakeOf(odd, pNow, BANK, bf);
     if (KELLY) { const bk = String(r.play ? r.play.book : r.book || ''), mn = BOOK_MIN[bk.toLowerCase()];
       if (!(s > 0)) return `<div class="stakebox warnbox">💶 Kelly: <b>niente valore adesso</b> a ${num(odd, 2)}: non giocarla</div>`;
       // 26/11: 888sport accetta solo euro interi; Goldbet, Eurobet e Snai i multipli di 5 centesimi (minimo 1 €)
@@ -1389,7 +1395,7 @@
       if (r.best && Number(r.edge_pct) > 12) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">vantaggio ${num(r.edge_pct, 1)}%: sopra il 12% spesso è una quota sbagliata, quindi 1 € fisso (Kelly direbbe ${num(s, 2)} €)</small></div>`;
       if (r.planB) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">🅱️ piano B: sempre 1 € (fino a 4 al giorno)</small></div>`;
       if (r.best && (!isFav(r) || draw)) return `<div class="stakebox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${draw ? 'pareggio' : 'non favorita'}: puntata minima (Kelly direbbe ${num(s, 2)} €)</small></div>`;
-      return `<div class="stakebox">💶 Punta <b>${num(st, st % 1 ? 2 : 0)} €</b><small class="muted tnum">¼ Kelly sulla cassa di ${num(KELLY, 0)} €, massimo 2%${Math.abs(st - s) > 0.004 ? ` (Kelly dice ${num(s, 2)} €, ${whole ? 'su 888 solo euro interi' : 'arrotondato ai 5 centesimi'})` : ''}${mn && s < mn ? ` · Kelly dice ${num(s, 2)} €, su ${esc(bk)} il minimo è ${num(mn, mn < 1 ? 2 : 0)} €` : ''}</small>${cashWarn(bk, st)}</div>`; }
+      return `<div class="stakebox">💶 Punta <b>${num(st, st % 1 ? 2 : 0)} €</b>${bf > 1 ? `<small class="pos" style="display:block">💪 fascia 2,50–3 confermata: +${num((bf - 1) * 100, 0)}%</small>` : ''}<small class="muted tnum">¼ Kelly sulla cassa di ${num(KELLY, 0)} €, massimo 2%${Math.abs(st - s) > 0.004 ? ` (Kelly dice ${num(s, 2)} €, ${whole ? 'su 888 solo euro interi' : 'arrotondato ai 5 centesimi'})` : ''}${mn && s < mn ? ` · Kelly dice ${num(s, 2)} €, su ${esc(bk)} il minimo è ${num(mn, mn < 1 ? 2 : 0)} €` : ''}</small>${cashWarn(bk, st)}</div>`; }
     return `<small class="muted tnum" style="display:block;margin-top:2px">💶 Punta <b>${num(Math.max(1, Math.round(s)), 0)} €</b> · ${BANK && BANK >= 300 ? '¼ Kelly sulla cassa di ' + num(BANK, 0) + ' €, massimo 2%' : '2 € fissi finché la cassa è sotto i 300 €' + (BANK ? ' (ora ' + num(BANK, 0) + ' €)' : '')}</small>`;
   }
   function probLine(r) {
@@ -1434,7 +1440,7 @@
   function stakeFor(r, bk, odd) {
     const mn = BOOK_MIN[String(bk || '').toLowerCase()] || 1, draw = r.selection === 'draw' || r.pick === 'X';
     if (!KELLY || r.planB || r.svago || (r.best && Number(r.edge_pct) > 12) || (r.best && (!isFav(r) || draw))) return mn;
-    const pNow = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : r.fair_prob, k = stakeOf(odd, pNow);
+    const pNow = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : r.fair_prob, k = stakeOf(odd, pNow, BANK, boostOf(r, odd));
     if (!(k > 0)) return null;
     return Math.max(mn, /888/.test(bk) ? Math.round(k) : Math.round(k * 20) / 20);
   }
@@ -1530,7 +1536,7 @@
     // 6/12 (Christian: "quando gioco vado di fretta: sito, quota, euro devono essere chiarissimi"): le tre cose da fare in tre caselle
     // grandi (quanto, dove, quota minima), sotto il secondo sito e l'orario. La puntata si ricorda per "Ho giocato" (prima era sempre 1 €).
     if (!no && !r.played && !r.skipped) stakeShown[r.id] = { book, odd: Number(r.play ? r.play.odd : r.odd), stake: stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1 };
-    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div><small>Punta</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${r.__soon && !(r.__gr > 3) ? `<div class="fragile">🔬 Trovata a meno di 2 ore dal via: in coda e in osservazione (finora quelle così hanno reso meno), giocala dopo le altre</div>` : ''}${r.__gr > 3 ? `<div class="fragile">🔬 ${r.__gr}ª ⭐ di ${esc(r.league || 'questo girone')} oggi: in coda e in osservazione (dalla 4ª dello stesso girone hanno reso meno), giocala dopo le altre</div>` : ''}${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
+    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div${/💪/.test(full) ? ' class="boost"' : ''}><small>Punta${/💪/.test(full) ? ' · 💪 +25%' : ''}</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${r.__soon && !(r.__gr > 3) ? `<div class="fragile">🔬 Trovata a meno di 2 ore dal via: in coda e in osservazione (finora quelle così hanno reso meno), giocala dopo le altre</div>` : ''}${r.__gr > 3 ? `<div class="fragile">🔬 ${r.__gr}ª ⭐ di ${esc(r.league || 'questo girone')} oggi: in coda e in osservazione (dalla 4ª dello stesso girone hanno reso meno), giocala dopo le altre</div>` : ''}${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, full)}</details>`;
     const acts = no && !r.played && !r.skipped ? '' : `${r.played || r.skipped ? '' : bookLink(r)}${playActions(r, { quick: true })}`;
     return `<article class="orow${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
@@ -1557,7 +1563,8 @@
         // 7/12: anche le ⭐ trovate a meno di 2 ore dal via vanno in coda (in osservazione: 13 vinte su 37, -21%)
         for (const r of best) r.__soon = Date.parse(r.commence_time) - Date.parse(r.created_at || r.commence_time) < 2 * 3600000;
         best.sort((a, b2) => ((a.__gr > 3) || a.__soon) - ((b2.__gr > 3) || b2.__soon)); }
-      best.forEach((r, i) => { r.__ord = best.length > 1 ? i + 1 : 0; });
+      // 7/12: segnate come ⭐ anche qui (prima solo in Segnali): servono alle regole di puntata (1 € sopra il 12%, non favorite, +25% fascia 2,50–3)
+      best.forEach((r, i) => { r.best = true; r.__ord = best.length > 1 ? i + 1 : 0; });
       const todo = P && P.items ? P.items.filter(x => !['won', 'lost', 'void'].includes(x.result) && Date.parse(x.commence_time) < Date.now() - 150 * 60000) : [];
       // le giocate di oggi (anche finite) e quelle delle prossime partite, dalla prima che si gioca
       const romeDay = ms => new Date(ms).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }), today = romeDay(Date.now());

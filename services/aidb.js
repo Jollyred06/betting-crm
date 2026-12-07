@@ -161,6 +161,25 @@ function summarize(rows) {
     measured: meas.length, ottime: tops.length, profile, identikit };
 }
 
+/**
+ * 💪 7/12 (Christian: "puntare di piu' dove si puo'"): la fascia "⭐ Favorita a quota 2,50–3" (stesso filtro di In osservazione)
+ * diventa +25% di puntata quando e' confermata: almeno 100 partite chiuse, resa e valore alla chiusura positivi. Si attiva da sola.
+ */
+const BOOST = { label: '⭐ Favorita a quota 2,50–3', minSettled: 100, factor: 1.25 };
+let boostMemo = null;
+function boostFrom(g) {
+  const active = !!(g && g.settled >= BOOST.minSettled && g.roiPct > 0 && (g.avgClvPct === null || g.avgClvPct > 0));
+  return { active, factor: BOOST.factor, settled: g ? g.settled : 0, need: BOOST.minSettled, roiPct: g ? g.roiPct : null, clvPct: g ? g.avgClvPct : null };
+}
+async function boost2530(pool, { nowMs = Date.now() } = {}) {
+  if (boostMemo && nowMs - boostMemo.at < 3600000) return boostMemo.v;
+  const rows = (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct
+    FROM ai_db a WHERE a.is_fav AND NOT a.is_draw AND a.edge_pct >= 3 AND a.odd >= 2.5 AND a.odd <= 3`)).rows;
+  const v = boostFrom((summarize(rows).profile || []).find(x => x.label === BOOST.label));
+  boostMemo = { at: nowMs, v };
+  return v;
+}
+
 async function getAidb(pool) {
   await ensure(pool);
   // risultati: dalle partite viste (goal_watch), come Bivio e Tutti d'accordo; poi quelli già scritti nei segnali
@@ -211,4 +230,4 @@ async function fillExtra(pool) {
   for (const m of miss) { const ok = closeOk(m.close_quotes, m.selection, m.min_odd); if (ok !== null) await pool.query('UPDATE ai_db SET close_ok = $2 WHERE id = $1', [m.id, ok]); }
 }
 
-module.exports = { bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };
+module.exports = { boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };

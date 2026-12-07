@@ -1654,6 +1654,8 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     for (const r of out.recent) if (out.planB.includes(r.id)) r.planB = true;
     out.best = [...out.best, ...out.planB];
     const bestSet = new Set(out.best), nowV = Date.now();
+    // 💪 7/12: ⭐ a quota 2,50–3 +25% quando la fascia e' confermata a 100 partite (lo applica la pagina sulla puntata Kelly)
+    try { out.boost2530 = await require('./aidb').boost2530(pool); } catch (e) { out.boost2530 = null; }
     // 🎰 7/12: il colpaccio del weekend (multipla di 3 ⭐ di gironi diversi sullo stesso sito, 1 €, tetto 8 € al mese)
     try { out.colpaccio = budget.stopped ? null : await require('./colpaccio').forItalia(pool, out, { nowMs: nowV }); } catch (e) { out.colpaccio = null; out.erroreColpaccio = e.message; }
     for (const r of out.recent) r.verdict = verdictOf(r, { best: bestSet, budget, bc, nowMs: nowV, toHour: c.toHour });

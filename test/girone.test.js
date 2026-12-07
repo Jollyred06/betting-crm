@@ -25,3 +25,13 @@ console.log('girone: ok');
   assert.strictEqual(choosePlay({ Snai: 2.3, '888sport': 2.19 }, 2.0, { nowMs: after }).book, 'Snai');   // Snai paga davvero di piu': Snai
   console.log('meno di 2 ore e siti: ok');
 }
+// 7/12: fascia 2,50–3: +25% solo da 100 partite chiuse, con resa e valore alla chiusura positivi
+{
+  const { boostFrom } = require('../services/aidb');
+  assert.strictEqual(boostFrom({ settled: 88, roiPct: 31, avgClvPct: 5 }).active, false);
+  assert.strictEqual(boostFrom({ settled: 100, roiPct: 25, avgClvPct: 4 }).active, true);
+  assert.strictEqual(boostFrom({ settled: 120, roiPct: -2, avgClvPct: 4 }).active, false);
+  assert.strictEqual(boostFrom({ settled: 120, roiPct: 10, avgClvPct: -1 }).active, false);
+  assert.strictEqual(boostFrom(null).active, false); assert.strictEqual(boostFrom({ settled: 100, roiPct: 5, avgClvPct: 1 }).factor, 1.25);
+  console.log('fascia 2,50–3: ok');
+}
