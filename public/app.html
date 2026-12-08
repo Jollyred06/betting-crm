@@ -330,6 +330,9 @@
 .tkact .playform,.tkact>.played,.tkact>.pact>.played{grid-column:1 / -1}
 .grp{font:700 15px/1.2 var(--body);color:var(--muted);margin:30px 0 10px;letter-spacing:.2px}.grp small{font-weight:500}
 .block.scalata{margin-bottom:16px}.scalmini{border:1.5px dashed var(--line);border-radius:16px;padding:12px 16px}
+.anverdict{margin:10px 0 0;padding:10px 12px;border-radius:12px;font-size:14.5px;line-height:1.35;border:1px solid var(--line)}.anverdict.ok{border-color:var(--ok);background:rgba(27,138,75,.12)}.anverdict.warn{border-color:#e0b45a}.anverdict.bad{border-color:var(--bad,#e5675b)}
+.ndrow{padding:9px 0;border-top:1px solid var(--line)}.ndrow:first-child{border-top:none;padding-top:2px}.ndtop{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.ndbar{height:7px;border-radius:99px;background:rgba(255,255,255,.08);margin:6px 0 4px;overflow:hidden}.ndbar i{display:block;height:100%;border-radius:99px;background:var(--ok)}.ndrow.done .ndbar i{background:#e0b45a}.ndrow small{font-size:13px}
 .ordn{display:inline-grid;place-items:center;min-width:28px;height:28px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg,#0d1a14);font-size:17px;font-weight:800;vertical-align:middle}
 .fragile{margin:6px 0 2px;padding:6px 10px;border-radius:10px;background:rgba(224,180,90,.12);border:1px dashed #e0b45a;font-size:14px;max-width:340px}
 .ckgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ckgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.ckgrid .ckwide{grid-column:1 / -1}
@@ -409,9 +412,7 @@
       <div id="italia"></div>
     </section>
     <!-- 7/12 (Christian, "si"): tolta la sezione nascosta "Sulla carta" (Bivio, Tutti d'accordo, Più sicure): si caricava a ogni apertura senza essere vista. I dati restano nel database. -->
-    <details class="fold" id="aidbFold" ontoggle="if (this.open) loadAidb()"><summary><span>🧬 Banca dati IA</span><small>come sono fatte le partite buone e ottime</small></summary>
-    <section class="block" id="aidbBox"><p class="muted">Carico…</p></section>
-    </details>
+    <!-- 8/12: la Banca dati IA ora e' dentro #italia, negli approfondimenti -->
     <details class="fold quiet" hidden><summary><span>Idee scartate</span><small>strategie del primo mese, in archivio</small></summary>
     <div hidden><details class="fold"><summary><span>Strategia A · in archivio dal 1° novembre</span><small>verdetto, numeri, tappe, bankroll di carta</small></summary>
     <section class="block"><div id="bankMini"></div></section>
@@ -1018,11 +1019,16 @@
       const pane = (k, html) => `<div data-anv="${k}"${anView === k ? '' : ' hidden'}>${html}</div>`;
       const seg = `<div class="seg" role="tablist">${[['a', 'Riepilogo'], ['m', 'Misure'], ['r', 'Archivio']].map(([k, t]) => `<button class="tab${anView === k ? ' on' : ''}" data-an="${k}" onclick="anTab(this)">${t}</button>`).join('')}</div>`;
       // 29/11 (Christian): Analisi risponde a "il metodo funziona?". In alto 3 numeri e le regole di adesso; il resto chiuso sotto.
-      $('italia').innerHTML = `<div id="anNow"><div class="sk box"></div></div>` + rulesNowCard()
+      // 8/12 (Christian: "organizza Analisi come Oggi e Segnali, se c'e' qualcosa da togliere togli pure"): in alto come va e le
+      // prossime decisioni con quanto manca; sotto, chiusi, gli approfondimenti. Tolto il Basket sulla carta (fermo dal 6/12,
+      // 1 sola partita letta): i dati restano nel database e nel backup.
+      $('italia').innerHTML = `<div id="anNow"><div class="sk box"></div></div>`
+        + `<h3 class="grp">📚 Approfondimenti <small>· si aprono quando servono</small></h3>`
+        + rulesNowCard()
+        + `<details class="fold" ontoggle="if (this.open) loadWatch()"><summary><span>🔬 In osservazione</span><small>le idee che si misurano verso le 100 partite</small></summary><div id="anWatch"><p class="muted">Carico…</p></div></details>`
         + `<details class="fold" ontoggle="if (this.open) loadOss()"><summary><span>🔭 Osservatorio</span><small>il diario delle partite: sfortuna o scelta da evitare?</small></summary><div id="anOss"><p class="muted">Carico…</p></div></details>`
         + `<details class="fold" ontoggle="if (this.open) loadAnticipo()"><summary><span>🗓️ ⭐ in anticipo</span><small>le partite del weekend lette nei feriali, sulla carta, dal 7/12</small></summary><div id="anAnticipo"><p class="muted">Carico…</p></div></details>`
-        + `<details class="fold" ontoggle="if (this.open) loadBasket()"><summary><span>🏀 Basket sulla carta</span><small>vincente contro Pinnacle, dal 2/12 · fermato il 6/12</small></summary><div id="anBasket"><p class="muted">Carico…</p></div></details>`
-        + `<details class="fold" ontoggle="if (this.open) loadWatch()"><summary><span>🔬 In osservazione</span><small>le idee che si misurano verso le 100 partite</small></summary><div id="anWatch"><p class="muted">Carico…</p></div></details>`
+        + `<details class="fold" id="aidbFold" ontoggle="if (this.open) loadAidb()"><summary><span>🧬 Banca dati IA</span><small>tutti i gruppi di partite, con resa e valore</small></summary><section class="block" id="aidbBox"><p class="muted">Carico…</p></section></details>`
         // 5/12 (Christian): tolto l'Archivio vecchio (pagella dei supereroi, giocate simulate, Strategia A: regole non piu' usate, quasi meta' pagina).
         // I dati restano nel database e nel backup. Le Misure hanno in alto il riassunto: il resto si apre solo se serve.
         + `<details class="fold quiet" ontoggle="lazyFill(this, 'mis')"><summary><span>🔧 Misure del sistema</span><small>${misSummary(GU)}</small></summary><div class="lazy"></div></details>`;
@@ -1042,20 +1048,23 @@
   // 📏 LE REGOLE DI ADESSO (29/11): una sola scheda, scritta a mano, da aggiornare a ogni cambio di regola
   function rulesNowCard() {
     const li = (e, t) => `<div class="prow"><span style="width:22px;text-align:center">${e}</span><div>${t}</div></div>`;
-    return `<section class="block"><h3>📏 Le regole di adesso</h3><div class="card3">
-      ${li('⭐', '<b>Canone</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata Kelly ¼ sulla cassa vera, con il vantaggio contato per quanto ne resta di solito alla chiusura (ricalcolato ogni settimana, dal 3/12); sopra il 12% di vantaggio 1 € fisso.')}
-      ${li('🅱️', '<b>Piano B fermato il 6/12</b>: il vantaggio 3–5% ha reso +0% su 161 partite. Resta registrato solo sulla carta.')}
-      ${li('🎈', '<b>Svago</b>: per divertimento, il risultato più probabile ma mai il pareggio (dal 4/12), quota da 1,60 in su come le ⭐ (dal 5/12); 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
-      ${li('🪜', '<b>Scalata</b>: Paroli 1 → 2 → 4 € (sale dopo una vinta, torna a 1 dopo una persa), favorita ma mai il pareggio, vantaggio dal 5% (dal 6/12, come le ⭐), quota 2–4.')}
-      ${li('🛡️', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate in euro interi su 888, ai 5 centesimi sugli altri.')}
+    // 8/12: chiusa (si sa a memoria), aggiornata con doppia chance, colpaccio, ordine ①②③ e fascia 2,50–3; i gruppi fermati in una riga
+    return `<details class="fold"><summary><span>📏 Le regole di adesso</span><small>Stelle, Svago, Doppia chance, Scalata, Colpaccio e protezioni</small></summary><div class="card3" style="margin-bottom:10px">
+      ${li('⭐', '<b>Stelle</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata ¼ Kelly sulla cassa, massimo 2%; sopra il 12% di vantaggio 1 € fisso. Si giocano in ordine ①②③, dalla quota più sopra il minimo; in coda la 4ª dello stesso girone e quelle trovate a meno di 2 ore dal via. A quota 2,50–3 +25% quando la fascia è confermata a 100 partite.')}
+      ${li('🎈', '<b>Svago</b>: il risultato più probabile ma mai il pareggio, quota da 1,60; 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
+      ${li('🛡️', '<b>Doppia chance</b>: esce almeno 2 volte su 3, si gioca solo da 1,50; 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
+      ${li('🪜', '<b>Scalata</b>: Paroli 1 → 2 → 4 € (sale dopo una vinta, torna a 1 dopo una persa), favorita ma mai il pareggio, vantaggio dal 5%, quota 2–4.')}
+      ${li('🎰', '<b>Colpaccio</b>: nel weekend una multipla di 3 ⭐ di gironi diversi sullo stesso sito, 1 €, massimo 8 € al mese.')}
+      ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate in euro interi su 888, ai 5 centesimi sugli altri.')}
       ${li('⛔', '<b>Mai</b>: pareggi e sfavorite (solo sulla carta), partite già iniziate, quote sotto il minimo, mercato girato contro.')}
-    </div></section>`;
+      ${li('⏸️', '<b>Fermati il 6/12</b>: Piano B (vantaggio 3–5%, +0% su 161 partite) e basket. Restano solo sulla carta; i dati sono conservati.')}
+    </div></details>`;
   }
   // 📊 COME STA ANDANDO (29/11): soldi veri, le tue giocate (vinte/attese e valore alla chiusura), il canone nell'archivio
   async function loadAnNow() {
     const box = $('anNow'); if (!box) return;
     try {
-      const [BC, P, A] = await Promise.all([getJson('/api/tracker/casse-siti').catch(() => null), getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/aidb').catch(() => null)]);
+      const [BC, P, A, I, AN] = await Promise.all([getJson('/api/tracker/casse-siti').catch(() => null), getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/aidb').catch(() => null), getJson('/api/tracker/italia').catch(() => null), getJson('/api/tracker/anticipo').catch(() => null)]);
       const it = ((P && P.items) || []).filter(x => String(x.at || '') >= REAL_SINCE), dn = it.filter(x => x.result === 'won' || x.result === 'lost');
       const won = dn.filter(x => x.result === 'won').length, exp = dn.reduce((a, x) => a + (x.odd ? (x.expectedEur != null && x.stake ? (Number(x.expectedEur) / Number(x.stake) + 1) : 1) / Number(x.odd) : 0), 0);
       const cl = it.filter(x => x.clvPct != null), clv = cl.length ? cl.reduce((a, x) => a + Number(x.clvPct), 0) / cl.length : null;
@@ -1063,13 +1072,34 @@
       const tile = (lab, val, sub, c = '') => `<div class="tile"><span class="muted">${lab}</span><b class="${c}">${val}</b><small class="muted">${sub}</small></div>`;
       box.innerHTML = `<section class="block"><h3>📊 Come sta andando</h3><div class="tiles3">
         ${tile('Soldi veri', BC && BC.realPnl != null ? signedMoney(BC.realPnl) : '–', BC ? `versati ${money(BC.deposited)}` : '', BC ? cls(BC.realPnl) : '')}
-        ${tile('Valore alla chiusura', clv == null ? '–' : (clv > 0 ? '+' : '') + num(clv, 1) + '%', `le tue ${cl.length} giocate · ${clv == null ? '' : clv > 1 ? 'il metodo funziona' : clv > 0 ? 'appena positivo' : 'da guardare'}`, clv == null ? '' : cls(clv))}
+        ${tile('Valore alla chiusura', clv == null ? '–' : (clv > 0 ? '+' : '') + num(clv, 1) + '%', `${cl.length} giocate`, clv == null ? '' : cls(clv))}
         ${(() => { const st = it.filter(x => x.list === 'stelle'), sd = st.filter(x => x.result === 'won' || x.result === 'lost'), sw = sd.filter(x => x.result === 'won').length, sp = sd.reduce((a, x) => a + Number(x.pnlEur || 0), 0);   // 4/12: le ⭐ vere (senza il primo weekend), il dato che conta
-          return tile('⭐ Le tue stelle', sd.length ? signedMoney(sp) : '–', `${st.length} giocate · vinte ${sw} su ${sd.length}`, sd.length ? cls(sp) : ''); })()}
+          return tile('⭐ Le tue stelle', sd.length ? signedMoney(sp) : '–', `vinte ${sw} su ${sd.length}`, sd.length ? cls(sp) : ''); })()}
       </div>
+      ${clv == null ? '' : `<div class="anverdict ${clv > 1 ? 'ok' : clv > 0 ? 'warn' : 'bad'}">${clv > 1 ? '✅ <b>Il metodo funziona</b>: giochi quote migliori di quelle di chiusura. Le perse sono sfortuna, il guadagno arriva con le partite.' : clv > 0 ? '🟡 <b>Appena positivo</b>: il valore c\'è ma è poco, si guarda la prossima settimana.' : '❌ <b>Da guardare</b>: le quote giocate sono sotto quelle di chiusura.'}</div>`}
       ${can ? `<p class="muted tnum" style="font-size:14px;margin:8px 2px 0">⭐ Canone su tutto l'archivio: <b>${can.settled}</b> partite chiuse · vinte ${can.won} su ${num(can.expected, 0)} attese · resa <b class="${cls(can.roiPct)}">${can.roiPct > 0 ? '+' : ''}${num(can.roiPct, 0)}%</b> · valore ${can.avgClvPct > 0 ? '+' : ''}${num(can.avgClvPct, 1)}%</p>` : ''}
-      <p class="muted" style="font-size:13px;margin:6px 2px 0">Il numero che conta è il valore alla chiusura: se resta sopra zero, le perse sono sfortuna e il guadagno arriva con le partite.</p></section>`;
+</section>${nextDecisions(it, A, I, AN)}`;
     } catch (e) { box.innerHTML = ''; }
+  }
+  // 🎯 8/12: le prossime decisioni gia' prese con Christian, con quanto manca (barra) e cosa succede quando si arriva
+  function nextDecisions(it, A, I, AN) {
+    try {
+      const g = lab => (A && (A.profile || []).find(x => x.label === lab)) || null;
+      const stars = it.filter(x => x.list === 'stelle' && (x.result === 'won' || x.result === 'lost')).length;
+      const bo = I && I.boost2530, gb = g('⭐ su Goldbet'), f8 = g('⭐ Favorita 8–12%'), g4 = g('⭐ 4ª e oltre dello stesso girone'), s2 = g('⭐ trovata a meno di 2 ore dal via');
+      const res = x => x && x.settled ? ` · resa <span class="${cls(x.roiPct)}">${x.roiPct > 0 ? '+' : ''}${num(x.roiPct, 0)}%</span>` : '';
+      const row = (ic, lab, n, need, then, extra = '') => { const k = Math.max(0, Math.min(1, (n || 0) / need)), done = (n || 0) >= need;
+        return `<div class="ndrow${done ? ' done' : ''}"><div class="ndtop"><span>${ic} <b>${lab}</b></span><b class="tnum">${n || 0}/${need}</b></div><div class="ndbar"><i style="width:${(k * 100).toFixed(0)}%"></i></div><small class="muted">${then}${extra}</small></div>`; };
+      return `<section class="block"><h3>🎯 Prossime decisioni</h3><div class="card3">
+        ${row('💪', 'Fascia 2,50–3: +25%', bo ? bo.settled : g('⭐ Favorita a quota 2,50–3') && g('⭐ Favorita a quota 2,50–3').settled, 100, bo && bo.active ? 'attiva: le ⭐ di questa fascia puntano il 25% in più' : 'parte da sola se resa e valore restano positivi', res(g('⭐ Favorita a quota 2,50–3')))}
+        ${row('📈', 'Kelly da ¼ a ⅓', stars, 100, '⭐ giocate con soldi veri: a 100 si decide insieme se puntare di più')}
+        ${row('🟡', 'Goldbet', gb && gb.settled, 50, '⭐ su Goldbet: a 50 si decide se tenerlo', res(gb))}
+        ${row('🗓️', '⭐ in anticipo', AN && AN.withClose, 50, 'con quota di chiusura: a 50 si decide se giocarle davvero')}
+        ${row('🔬', 'Vantaggio 8–12%', f8 && f8.settled, 100, 'in osservazione', res(f8))}
+        ${row('🔬', 'Trovate a meno di 2 ore', s2 && s2.settled, 100, 'in osservazione, ora in coda', res(s2))}
+        ${row('🔬', '4ª ⭐ dello stesso girone', g4 && g4.settled, 100, 'in osservazione, ora in coda', res(g4))}
+      </div></section>`;
+    } catch (e) { return ''; }
   }
   // 🔬 IN OSSERVAZIONE (29/11): le candidate verso le 100 partite (dalla banca dati) + le prove sulla carta
   // 30/11 (Christian): 🔭 Osservatorio, parte 1 = il diario. Ogni partita chiusa: vinta meritata, con fortuna, persa per sfortuna o da evitare (e perché).
