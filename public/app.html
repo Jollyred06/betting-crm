@@ -345,6 +345,7 @@
 .bcn{flex:1;min-width:0;display:flex;flex-direction:column}.bcn small{font-size:12.5px}.bcv{font:800 22px/1 var(--display);color:var(--ink);white-space:nowrap}.bced{font-size:15px;opacity:.7}.bcrow[open] .bced{opacity:1}
 .bcform{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 0 12px}.bcform label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}.bcform label span{display:flex;align-items:center;gap:4px;color:var(--ink)}.bcform input{width:100%;font-size:17px}.bcform button{grid-column:1 / -1;justify-self:start}
 .agfold>summary{cursor:pointer;list-style:none;margin-top:8px}.agfold>summary::-webkit-details-marker{display:none}
+.golive{display:inline-block;margin-top:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;font-weight:700;text-decoration:none}.golive.on{border-color:#e5675b;color:#ff8a7f;background:rgba(229,103,91,.12)}
 .ordn{display:inline-grid;place-items:center;min-width:28px;height:28px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg,#0d1a14);font-size:17px;font-weight:800;vertical-align:middle}
 .fragile{margin:6px 0 2px;padding:6px 10px;border-radius:10px;background:rgba(224,180,90,.12);border:1px dashed #e0b45a;font-size:14px;max-width:340px}
 .ckgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ckgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.ckgrid .ckwide{grid-column:1 / -1}
@@ -1662,7 +1663,9 @@
           const row = x => { const st = Date.parse(x.commence_time), started = st <= Date.now(), fin = isDone(x);
             const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : started ? '⏳' : '🕒';
             const right = fin ? `<b class="pr ${cls(x.pnlEur)}">${signedMoney(x.pnlEur || 0)}</b>` : `<small class="muted pr">${started ? 'in corso' : 'alle ' + new Date(st).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' })}</small>`;
-            return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel2[x.selection] || ''} su ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}${fin ? ` · <a class="tlink" href="${liveUrl(x.home, x.away)}" rel="noopener" onclick="rememberSpot()">🔎</a>` : ''}</small></div>${right}</div>`; };
+            // 8/12 (Christian: "un link per vedere le partite"): sotto ogni giocata il tasto per seguirla su Google (risultato dal vivo)
+            const go = `<a class="golive${started && !fin ? ' on' : ''}" href="${liveUrl(x.home, x.away)}" target="_blank" rel="noopener" onclick="rememberSpot()">${fin ? '🔎 Vedi com\'è finita' : started ? '🔴 Segui in diretta' : '🔎 Vedi la partita'}</a>`;
+            return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel2[x.selection] || ''} su ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}</small>${go}</div>${right}</div>`; };
           return `<section class="block"><h3>🎯 Le tue giocate</h3><div class="card3">
             ${open2.length ? open2.map(row).join('') : '<p class="muted" style="margin:4px 0">Niente in corso adesso.</p>'}
             ${dn.length ? `<details class="pmore fin"><summary><b>✅ Finite oggi: ${w} ${w === 1 ? 'vinta' : 'vinte'} su ${dn.length} · <span class="${cls(pl)}">${signedMoney(pl)}</span></b> <span class="muted">vedi</span></summary>${dn.map(row).join('')}</details>` : ''}
