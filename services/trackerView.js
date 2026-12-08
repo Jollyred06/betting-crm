@@ -157,7 +157,11 @@ async function getHealth(pool, now = new Date(), env = process.env) {
   try { await pool.query(`SELECT 1 FROM league_schedule LIMIT 1`); }
   catch (e) { push('warn', 'Risparmio crediti non attivo', 'Manca la tabella league_schedule: riesegui tutto db/schema.sql su Supabase (SQL Editor).'); }
   const tg = !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID);
-  push('info', 'Avvisi sul telefono', tg ? 'Telegram collegato: ricevi un messaggio quando compare un nuovo segnale.' : 'Telegram non collegato: i segnali si vedono solo aprendo l\'app. Come collegarlo: scheda Info.');
+  // 8/12: dal 5/12 gli avvisi sono le notifiche del browser (Telegram non si usa): si dice quanti telefoni le ricevono
+  let subs = null; if (!tg) { try { subs = Number(await require('./webpush').countSubs(pool)) || 0; } catch (e) { subs = null; } }
+  push('info', 'Avvisi sul telefono', tg ? 'Telegram collegato: ricevi un messaggio quando compare un nuovo segnale.'
+    : subs ? `🔔 Notifiche attive su ${subs} ${subs === 1 ? 'telefono' : 'telefoni'}: le ⭐ arrivano anche a schermo spento.`
+    : 'Notifiche non attive: in Altro tocca "🔔 Notifiche su questo telefono", così le ⭐ arrivano anche a schermo spento.');
   if (!items.some(i => i.level === 'bad' || i.level === 'warn')) push('ok', 'Tutto il resto', 'Nessun problema rilevato.');
 
   const bad = items.find(i => i.level === 'bad'), warn = items.find(i => i.level === 'warn');

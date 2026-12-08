@@ -333,6 +333,11 @@
 .anverdict{margin:10px 0 0;padding:10px 12px;border-radius:12px;font-size:14.5px;line-height:1.35;border:1px solid var(--line)}.anverdict.ok{border-color:var(--ok);background:rgba(27,138,75,.12)}.anverdict.warn{border-color:#e0b45a}.anverdict.bad{border-color:var(--bad,#e5675b)}
 .ndrow{padding:9px 0;border-top:1px solid var(--line)}.ndrow:first-child{border-top:none;padding-top:2px}.ndtop{display:flex;justify-content:space-between;gap:10px;font-size:15px}
 .ndbar{height:7px;border-radius:99px;background:rgba(255,255,255,.08);margin:6px 0 4px;overflow:hidden}.ndbar i{display:block;height:100%;border-radius:99px;background:var(--ok)}.ndrow.done .ndbar i{background:#e0b45a}.ndrow small{font-size:13px}
+.kcash{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 0}.kcash>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}.kcash b{font:800 26px/1.1 var(--display);color:var(--ink)}.kcash small{font-size:12.5px}
+.bcbox{padding:4px 14px}.bcrow{border-top:1px solid var(--line)}.bcrow:first-child{border-top:none}.bcrow>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:11px 0;cursor:pointer}.bcrow>summary::-webkit-details-marker{display:none}
+.bcn{flex:1;min-width:0;display:flex;flex-direction:column}.bcn small{font-size:12.5px}.bcv{font:800 22px/1 var(--display);color:var(--ink);white-space:nowrap}.bced{font-size:15px;opacity:.7}.bcrow[open] .bced{opacity:1}
+.bcform{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 0 12px}.bcform label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}.bcform label span{display:flex;align-items:center;gap:4px;color:var(--ink)}.bcform input{width:100%;font-size:17px}.bcform button{grid-column:1 / -1;justify-self:start}
+.agfold>summary{cursor:pointer;list-style:none;margin-top:8px}.agfold>summary::-webkit-details-marker{display:none}
 .ordn{display:inline-grid;place-items:center;min-width:28px;height:28px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg,#0d1a14);font-size:17px;font-weight:800;vertical-align:middle}
 .fragile{margin:6px 0 2px;padding:6px 10px;border-radius:10px;background:rgba(224,180,90,.12);border:1px dashed #e0b45a;font-size:14px;max-width:340px}
 .ckgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ckgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.ckgrid .ckwide{grid-column:1 / -1}
@@ -474,7 +479,7 @@
 
   <!-- ALTRO -->
   <main id="pane-more" style="display:none;">
-    <section class="block" id="pushBox"><h3>🔔 Notifiche su questo telefono</h3><p class="muted sub">Ti avvisa appena esce una ⭐ o una 🅱️, anche a schermo spento. Gratis, senza app.</p><div id="pushState" class="muted">…</div></section>
+    <section class="block" id="pushBox"><h3>🔔 Notifiche su questo telefono</h3><p class="muted sub">Ti avvisa appena escono le ⭐, anche a schermo spento. Gratis, senza app.</p><div id="pushState" class="muted">…</div></section>
     <section class="block kelly" id="kellyBox" hidden></section>
     <details class="fold quiet"><summary><span>Consigli, crediti e controlli</span><small>il Consigliere, i prossimi segnali, i crediti</small></summary>
     <div id="todo" class="todo"><i class="cm info"></i><div><b>Caricamento</b><span>Un momento…</span></div></div>
@@ -499,7 +504,7 @@
       <div id="more-info" style="display:none;">
         <h3>Impostazioni attuali</h3><div id="config" class="list"></div>
         <h3 style="margin-top:30px;">Come funziona</h3>
-        <p class="muted" style="font-size:15px;">Più volte al giorno (ogni 2 ore dalle 9 alle 21, se i crediti bastano) il CRM legge le quote dei siti italiani e le confronta con il prezzo giusto di Pinnacle (senza margine). Quando un sito paga di più del giusto nasce un segnale; se rispetta le regole della squadra diventa una ⭐ in Oggi, con il verdetto 🟢 / 🟡 / 🔴 e il livello: 💎 Top, ⭐ Buona o ⚪ Debole (non si gioca). Sotto trovi quante volte vince e il guadagno atteso.</p>
+        <p class="muted" style="font-size:15px;">Più volte al giorno (nei feriali alle 9, 13, 15, 19 e 21; nel weekend anche ogni ora la mattina) il CRM legge le quote dei siti italiani e le confronta con il prezzo giusto di Pinnacle (senza margine). Quando un sito paga di più del giusto nasce un segnale; se rispetta le regole della squadra diventa una ⭐ in Oggi, con il verdetto 🟢 / 🟡 / 🔴 e il livello: 💎 Top, ⭐ Buona o ⚪ Debole (non si gioca). Sotto trovi quante volte vince e il guadagno atteso.</p>
         <p class="muted" style="font-size:15px;">Poco prima del calcio d'inizio il CRM rilegge Pinnacle (la chiusura): se la quota presa batte la chiusura, il valore era vero. Poi chiude da solo il risultato e aggiorna la pagella della squadra.</p>
         <p style="font-weight:600;">Si gioca solo le ⭐ in Oggi, con la puntata indicata, a quota almeno il 🎯. Lo stop del budget ferma tutto se si scende troppo.</p>
         <h3 style="margin-top:30px;">Mettere al sicuro la chiave</h3>
@@ -514,16 +519,7 @@
         <p class="muted" style="font-size:15px;">Su cron-job.org crea un job <b>POST</b> alle <b>11:30</b> sull'indirizzo <b>/api/run-daily-if-missing</b> (con la stessa chiave). Se il giro delle 11:00 è già riuscito non fa niente e non costa crediti; se manca, lo esegue e ti avvisa su Telegram.</p>
         <h3 style="margin-top:30px;">Installare l'app</h3>
         <p class="muted" style="font-size:15px;">Dal menu del browser scegli <b>Aggiungi a schermata Home</b> (su iPhone: Condividi, poi Aggiungi alla schermata Home). Si apre a schermo intero, con la sua icona.</p>
-        <h3 style="margin-top:30px;">Collegare Telegram</h3>
-        <ol class="steps">
-          <li>Su Telegram cerca <b>@BotFather</b>, scrivi <b>/newbot</b>, scegli un nome e un nome utente che finisca con "bot". Ti dà un <b>token</b> (una stringa lunga con i due punti): copialo.</li>
-          <li>Apri il tuo nuovo bot e scrivigli <b>ciao</b>.</li>
-          <li>Su Render, in Environment, aggiungi <b>TELEGRAM_BOT_TOKEN</b> con il token. Salva e aspetta che sia Live.</li>
-          <li>Qui, in Altro e poi Azioni, premi <b>Trova il mio chat Telegram</b>: ti mostra un numero.</li>
-          <li>Su Render aggiungi <b>TELEGRAM_CHAT_ID</b> con quel numero. Salva e aspetta Live.</li>
-          <li>Qui in Azioni premi <b>Invia un messaggio di prova</b>.</li>
-        </ol>
-        <p class="muted">Poi ricevi un solo messaggio per giro quando compaiono nuovi segnali, e un avviso se il giro fallisce.</p>
+        <!-- 8/12: tolta la guida a Telegram (dal 5/12 gli avvisi sono le notifiche del browser, in cima ad Altro) -->
       </div>
     </section>
   </main>
@@ -1742,10 +1738,14 @@
   }
   function bookCashHtml() {
     if (!BOOKCASH) return '';
-    const rows = BOOKCASH.books.map(b => `<div class="prow" style="margin:0 0 6px"><span class="sdot ${b.saldo === null ? 'info' : b.saldo >= 5 ? 'ok' : 'warn'}"></span><div><b>${esc(b.name)}:</b> <input id="bc_${b.key}" type="number" inputmode="decimal" min="0" step="1" value="" placeholder="${b.saldo === null ? 'saldo' : num(b.saldo, 2)}" style="width:90px"> € <button class="chipbtn" onclick="saveBookCash('${b.key}', this)">Salva</button><br><small class="muted">hai versato, ricevuto un bonus o prelevato? <input id="bv_${b.key}" type="number" inputmode="decimal" step="0.01" value="" placeholder="50" style="width:90px"> € <span class="muted">(per un prelievo scrivi -20)</span></small><br><small class="muted tnum">${b.saldo === null ? 'scrivi quanto c\'è adesso sul sito' : `adesso <b>${num(b.saldo, 2)} €</b>${b.open ? ` · in gioco ${num(b.open, 2)} €` : ''}${b.bets ? ` · ${b.bets} giocate, ${signedMoney(b.pnl)}` : ''}${b.deposit != null ? ` · versato ${num(b.deposit, 2)} €` : ''} · scritto il ${new Date(b.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`}</small></div></div>`).join('');
-    return `<h3 style="margin-top:14px">🏦 Saldo per sito</h3>
-      <p class="muted" style="font-size:14px;margin:4px 0 8px;">Scrivi il saldo che vedi su ogni sito: da lì il CRM lo aggiorna da solo con le giocate (⭐, svago e scalata) e ti avvisa se una puntata non ci sta. Se non torna, riscrivilo quando vuoi. <b>Se hai versato soldi, preso un bonus o prelevato</b>, scrivilo nella casella sotto (+ versato, − prelevato): così il termometro non lo conta come vincita.</p>
-      ${rows}${BOOKCASH.total !== null ? `<small class="muted tnum">Totale sui siti: <b>${num(BOOKCASH.total, 2)} €</b></small>` : ''}`;
+    const info = b => b.saldo === null ? 'scrivi quanto c\'è adesso sul sito' : `${b.open ? `in gioco ${num(b.open, 2)} € · ` : ''}${b.bets ? `${b.bets} giocate, ${signedMoney(b.pnl)}` : 'nessuna giocata'}${b.deposit != null ? ` · versato ${num(b.deposit, 2)} €` : ''} · scritto il ${new Date(b.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`;
+    const rows = BOOKCASH.books.map(b => `<details class="bcrow"><summary><span class="sdot ${b.saldo === null ? 'info' : b.saldo >= 5 ? 'ok' : 'warn'}"></span><span class="bcn"><b>${esc(b.name)}</b><small class="muted tnum">${info(b)}</small></span><b class="bcv num">${b.saldo === null ? '–' : num(b.saldo, 2) + ' €'}</b><span class="bced">✏️</span></summary>
+      <div class="bcform"><label>Saldo sul sito <span><input id="bc_${b.key}" type="number" inputmode="decimal" min="0" step="1" value="" placeholder="${b.saldo === null ? 'saldo' : num(b.saldo, 2)}"> €</span></label>
+        <label>Versato, bonus o prelevato <span><input id="bv_${b.key}" type="number" inputmode="decimal" step="0.01" value="" placeholder="50 o -20"> €</span></label>
+        <button class="chipbtn" onclick="saveBookCash('${b.key}', this)">Salva</button></div></details>`).join('');
+    return `<h4 class="sechead" style="margin:16px 0 6px">🏦 Saldo per sito ${BOOKCASH.total !== null ? `<small class="muted tnum">· totale ${num(BOOKCASH.total, 2)} €</small>` : ''}</h4>
+      <div class="card3 bcbox">${rows}</div>
+      <p class="muted" style="font-size:13px;margin:6px 2px 0;">Il CRM aggiorna i saldi da solo con le giocate. Tocca ✏️ se non tornano, o se hai versato, preso un bonus o prelevato (+ versato, − prelevato): così non conta come vincita.</p>`;
   }
   // 22/11: "l'ho giocata a 1,96": la quota vera della giocata della scalata (il saldo si calcola con questa)
   function scalPlayedHtml(n) {
@@ -1792,13 +1792,18 @@
       // 24/11: Oggi a volte si disegnava prima di sapere la cassa Kelly ("2 € l'una" invece della puntata Kelly): appena arriva, si ridisegna
       if (KELLY !== kWas || KCAL !== kcWas) setTimeout(() => { try { loadOggi(); } catch (e) { /* facoltativo */ } }, 0);
       const hhmm = x => new Date(x).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
-      if (kb) kb.innerHTML = `<h3>📈 La tua cassa per Kelly</h3>
-        <p class="muted" style="font-size:14px;margin:4px 0 8px;">Su ogni ⭐ il CRM ti dice quanto puntare: un quarto di Kelly sulla cassa, mai più del 2%, contando il valore che di solito resta alla chiusura. La cassa si aggiorna da sola con le vincite e le perdite. Se non la scrivi, valgono 2 € fissi.</p>
+      // 8/12 (Christian: "organizza Altro"): le casse in un riquadro solo. Kelly usa da sola la cassa vera (saldi dei siti + in gioco,
+      // dal 27/11): la cassa scritta a mano serve solo se mancano i saldi, quindi sta chiusa. Siti: una riga ciascuno, ✏️ per correggere.
+      if (kb) kb.innerHTML = `<h3>💶 Le tue casse</h3>
+        <div class="kcash"><div><small class="muted">Cassa per Kelly</small><b class="num">${KELLY ? money(KELLY) : '–'}</b><small class="muted">${realCash ? 'saldi dei siti + giocate in corso, si aggiorna da sola' : 'cassa scritta a mano (mancano i saldi dei siti)'}</small></div>
+          <div><small class="muted">Cassa scalata</small><b class="num">${S.cassa ? money(S.cassaNow) : '–'}</b><small class="muted">${S.cassa ? `partenza ${num(S.base, 2)} €${S.withdrawn ? ` · ritirati ${num(S.withdrawn, 0)} €` : ''}` : 'non impostata'}</small></div></div>
+        <p class="muted" style="font-size:13.5px;margin:8px 0 4px;">Su ogni ⭐ punti ¼ di Kelly sulla cassa, mai più del 2%.</p>
         ${KCAL && KCAL.bands ? `<p class="muted tnum" style="font-size:13px;margin:0 0 8px;">🧮 Vantaggio che resta alla chiusura, ricalcolato ogni settimana (ultimo ${new Date(KCAL.updatedAt).toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })}): ${KCAL.bands.map(b => `${b.hi == null ? 'sopra ' + b.lo : b.lo ? b.lo + '–' + b.hi : 'sotto ' + b.hi}% <b>${num(b.factor * 100, 0)}%</b>${b.fromData ? '' : ' (fisso, poche partite)'}`).join(' · ')}</p>` : ''}
-        <div class="prow" style="margin:0 0 8px"><span class="sdot ${KELLY ? 'ok' : 'info'}"></span><div><b>Cassa:</b> <input id="kellyIn" type="number" inputmode="decimal" min="10" step="10" value="${S.kellyCassa || ''}" placeholder="es. 500" style="width:100px"> € <button class="chipbtn" onclick="saveKelly(this)">Salva</button>${S.kelly ? `<br><small class="muted tnum">adesso ${num(S.kelly.now, 2)} € (${signedMoney(S.kelly.pnl)} su ${S.kelly.n} giocate da quando l'hai scritta)</small>` : ''}</div></div>
-        <h3 style="margin-top:14px">🪜 La cassa della scalata</h3>
-        <p class="muted" style="font-size:14px;margin:4px 0 8px;">Soldi tenuti da parte solo per la scalata. La partenza è la cassa ÷ 250 (con 250 € è 1 €): sale quando la scalata vince, scende quando perde. Quando raddoppia, ritira la cassa iniziale.</p>
-        <div class="prow" style="margin:0 0 8px"><span class="sdot ${S.cassa ? 'ok' : 'info'}"></span><div><b>Cassa scalata:</b> <input id="scalIn" type="number" inputmode="decimal" min="10" step="10" value="${S.cassa || ''}" placeholder="es. 250" style="width:100px"> € <button class="chipbtn" onclick="saveScalCassa(this)">Salva</button>${S.cassa ? `<br><small class="muted tnum">adesso ${num(S.cassaNow, 2)} € · partenza ${num(S.base, 2)} €${S.withdrawn ? ` · ritirati ${num(S.withdrawn, 0)} €` : ''}</small>` : ''}</div></div>` + bookCashHtml();
+        ${bookCashHtml()}
+        <details class="why"><summary>cambia la cassa scritta a mano o quella della scalata</summary>
+          <div class="prow" style="margin:6px 0 4px"><span class="sdot ${S.kellyCassa ? 'ok' : 'info'}"></span><div><b>Cassa Kelly di riserva:</b> <input id="kellyIn" type="number" inputmode="decimal" min="10" step="10" value="${S.kellyCassa || ''}" placeholder="es. 500" style="width:100px"> € <button class="chipbtn" onclick="saveKelly(this)">Salva</button><br><small class="muted">si usa solo se mancano i saldi dei siti</small></div></div>
+          <div class="prow" style="margin:0 0 4px"><span class="sdot ${S.cassa ? 'ok' : 'info'}"></span><div><b>Cassa scalata:</b> <input id="scalIn" type="number" inputmode="decimal" min="10" step="10" value="${S.cassa || ''}" placeholder="es. 250" style="width:100px"> € <button class="chipbtn" onclick="saveScalCassa(this)">Salva</button><br><small class="muted">la partenza è la cassa ÷ 250; quando raddoppia, ritira la cassa iniziale</small></div></div>
+        </details>`;
       if (kb) kb.hidden = false;
       // Scalata
       const n = S.next, lossNow = S.lostInCycle || 0; try { window.__SCAL = { stake: ((S.steps || []).find(x => x.open) || {}).stake || S.nextStake }; } catch (e) { /* facoltativo */ }
@@ -2701,14 +2706,14 @@
     download: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>', find: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'
   };
   const ACTIONS = {
-    run:     { path: '/api/run-daily?detail=1',     method: 'POST', title: 'Analisi', icon: 'play', label: 'Giro di controllo', desc: 'Chiude i risultati dei vecchi segnali e aggiorna lo storico. Le ⭐ le cerca già da solo ogni 2 ore dalle 9 alle 21.', confirm: 'Faccio un giro di controllo adesso? Non consuma crediti delle quote.' },
+    run:     { path: '/api/run-daily?detail=1',     method: 'POST', title: 'Analisi', icon: 'play', label: 'Giro di controllo', desc: 'Chiude i risultati dei vecchi segnali e aggiorna lo storico. Le ⭐ le cerca già da solo a ogni controllo.', confirm: 'Faccio un giro di controllo adesso? Non consuma crediti delle quote.' },
     settle:  { path: '/api/settle-pending',         method: 'POST', title: 'Chiusura risultati', icon: 'check', label: 'Chiudi i risultati ora', desc: 'Registra vinta o persa per le partite finite.' },
-    system:  { path: '/api/system-check',          method: 'POST', title: 'Controllo di sistema', icon: 'shield', label: 'Controllo di sistema', desc: 'Verifica database, chiavi, servizi esterni, Telegram e giro giornaliero. Poi dice cosa non va.' },
+    system:  { path: '/api/system-check',          method: 'POST', title: 'Controllo di sistema', icon: 'shield', label: 'Controllo di sistema', desc: 'Verifica database, chiavi, servizi esterni e giro giornaliero. Poi dice cosa non va.' },
     backup:  { path: '/api/tracker/backup.json',    method: 'GET',  title: 'Copia di sicurezza', icon: 'download', download: true, filename: 'backup_betting_crm.json.gz', label: 'Scarica la copia di sicurezza', desc: 'Lo specchio di tutto: segnali, giocate con il saldo dopo ognuna, bankroll, richieste e riepilogo dei numeri. File compresso (.gz), da mandare in chat così com\'è.' },
     autob:   { path: '/api/tracker/backups/latest',  method: 'GET',  title: 'Copia automatica', icon: 'download', download: true, filename: 'backup_betting_crm_auto.json.gz', label: 'Scarica l\'ultima copia automatica', desc: 'Il CRM ne salva una da solo ogni giorno dopo le 3 di notte e tiene le ultime 14.' },
     histpin: { path: '/api/tracker/history-pin', method: 'POST', title: 'Storico quote', icon: 'refresh', label: 'Scarica lo storico delle quote Pinnacle', desc: 'Scarica gli ultimi anni di partite con le quote di chiusura (gratis, senza crediti). Parte da solo anche ogni giorno.', cost: 'gratis, ci mette un paio di minuti' },
     csv:     { path: '/api/tracker/export.csv',     method: 'GET',  title: 'Segnali in CSV', icon: 'download', download: true, label: 'Scarica i segnali (CSV)', desc: 'Per mandarli in chat all\'analisi di ogni tappa.' },
-    weekly:  { path: '/api/weekly-report?detail=1', method: 'POST', title: 'Riepilogo settimanale', icon: 'file', label: 'Mostra e invia il riepilogo settimanale', desc: 'Lo invia anche come messaggio, se collegato.' },
+    weekly:  { path: '/api/weekly-report?detail=1', method: 'POST', title: 'Riepilogo settimanale', icon: 'file', label: 'Mostra e invia il riepilogo settimanale', desc: 'I numeri della settimana in una pagina.' },
     refresh: { path: '/api/admin/refresh-history',  method: 'POST', title: 'Aggiornamento storico', icon: 'refresh', label: 'Aggiorna lo storico partite', desc: 'Scarica i risultati recenti.' },
     hist:    { path: '/api/admin/history-status',   method: 'GET',  title: 'Stato dello storico', icon: 'db', label: 'Controlla lo storico', desc: 'Quante partite ci sono per ogni campionato.' },
     tgtest:  { path: '/api/notify-test',            method: 'POST', title: 'Messaggio di prova', icon: 'send', label: 'Invia un messaggio di prova su Telegram', desc: 'Per controllare che gli avvisi sul telefono funzionino.' },
@@ -2717,13 +2722,13 @@
   const ACTION_GROUPS = [
     ['Ogni giorno', ['run', 'settle', 'system']],
     ['Copie e dati', ['autob', 'backup', 'csv', 'weekly']],
-    ['Storico partite', ['histpin', 'refresh', 'hist']],
-    ['Avvisi sul telefono', ['tgtest', 'tgid']]
-  ];
+    ['Storico partite', ['histpin', 'refresh', 'hist']]
+  ];   // 8/12: tolti i tasti di Telegram (dal 5/12 gli avvisi sono le notifiche del browser)
   const actionBtn = k => { const a = ACTIONS[k]; return a ? `
     <button onclick="act('${k}')"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${I[a.icon]}</svg></span>
       <span class="t"><b>${a.label}</b><span>${a.desc}</span>${a.cost ? `<span class="cost">${marker('warn')}${a.cost}</span>` : ''}</span></button>` : ''; };
-  $('actionRows').innerHTML = ACTION_GROUPS.map(([t, ks], gi) => `<h4 class="agrp">${t}</h4>${ks.map(actionBtn).join('')}`).join('');
+  // 8/12: lo storico partite parte da solo ogni giorno: i suoi tasti stanno chiusi
+  $('actionRows').innerHTML = ACTION_GROUPS.map(([t, ks], gi) => gi < 2 ? `<h4 class="agrp">${t}</h4>${ks.map(actionBtn).join('')}` : `<details class="agfold"><summary>▸ <h4 class="agrp" style="display:inline">${t}</h4> <small class="muted">· parte da solo, tocca solo se serve</small></summary>${ks.map(actionBtn).join('')}</details>`).join('');
 
   function describe(kind, d) {
     if (kind === 'system') {
