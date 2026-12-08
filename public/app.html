@@ -1687,7 +1687,8 @@
             ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : sv.length ? sv.map(oggiRow).join('') : `<div class="oempty">Niente Svago adesso: compaiono con le prossime scansioni (${scanTxt()}).</div>`}</details>`; })()}
         ${doppieHtml(d.doppie)}
         <h3 class="grp">🧰 Strumenti</h3>
-        ${checkBoxHtml()}
+        <!-- 8/12 (Christian: "forse non mi serve a nulla" → "si togli"): tolto "Controlla una quota maggiorata" da Oggi (mai usato dal 6/12).
+             La funzione resta (checkBoxHtml, /api/tracker/check-odd): si rimette con una riga. -->
         <div id="pagellaBox">${window.__PAG || ''}</div>`;
       lastLoad = Date.now();
     } catch (e) {
