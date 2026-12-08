@@ -662,7 +662,9 @@
   }
   // dopo la Home si preparano in silenzio le altre pagine: cambiare scheda diventa istantaneo
   function prefetch() {
-    ['/api/tracker/italia', '/api/tracker/italia?s=B', '/api/tracker/learning', '/api/tracker/books', '/api/tracker/strategies', '/api/tracker/played', '/api/tracker/training', '/api/tracker/signals?status=pending']
+    // 8/12 (Christian: "rendi il crm piu' veloce"): solo quello che le pagine mostrano. Tolti allenamento (133 KB), strategie,
+    // selezione B e segnali A: erano scaricati a ogni apertura ma servono solo in sezioni nascoste o nel filtro "Tutte"
+    ['/api/tracker/italia', '/api/tracker/learning', '/api/tracker/played', '/api/tracker/aidb']
       .forEach((u, i) => setTimeout(() => { getJson(u).catch(() => {}); }, 400 + i * 150));
   }
 
@@ -1015,7 +1017,7 @@
   }
   async function loadItalia() {
     try {
-      const [i, b, L, BK, GL, TM, BR, AU, CA, OP, GU, DC, FT] = await Promise.all([getJson('/api/tracker/italia'), null, null, getJson('/api/tracker/books').catch(() => null), null, null, getJson('/api/tracker/brain').catch(() => null), null, getJson('/api/tracker/calibration').catch(() => null), getJson('/api/tracker/opinion').catch(() => null), getJson('/api/tracker/guess').catch(() => null), null, null]);   // 22/11 sera: Gol e Doppia chance tolti   // 22/11: la forma (bocciata) non si chiede piu'
+      const [i, b, L, BK, GL, TM, BR, AU, CA, OP, GU, DC, FT] = await Promise.all([getJson('/api/tracker/italia'), null, null, null, null, null, null, null, null, null, getJson('/api/tracker/guess').catch(() => null), null, null]);   // 22/11 sera: Gol e Doppia chance tolti   // 22/11: la forma (bocciata) non si chiede piu'
       const pane = (k, html) => `<div data-anv="${k}"${anView === k ? '' : ' hidden'}>${html}</div>`;
       const seg = `<div class="seg" role="tablist">${[['a', 'Riepilogo'], ['m', 'Misure'], ['r', 'Archivio']].map(([k, t]) => `<button class="tab${anView === k ? ' on' : ''}" data-an="${k}" onclick="anTab(this)">${t}</button>`).join('')}</div>`;
       // 29/11 (Christian): Analisi risponde a "il metodo funziona?". In alto 3 numeri e le regole di adesso; il resto chiuso sotto.
@@ -1033,7 +1035,10 @@
         // I dati restano nel database e nel backup. Le Misure hanno in alto il riassunto: il resto si apre solo se serve.
         + `<details class="fold quiet" ontoggle="lazyFill(this, 'mis')"><summary><span>🔧 Misure del sistema</span><small>${misSummary(GU)}</small></summary><div class="lazy"></div></details>`;
       // 29/11: le parti chiuse si costruiscono solo quando le apri (la pagina si apre più fluida)
-      LAZY.mis = () => guessCard(GU) + brainCard(BR) + storicoCard(CA) + parereCard(OP) + booksCard(BK) + paperCard(i);
+      // 8/12: IA, storico, parere e siti si scaricano solo quando apri le Misure (prima a ogni apertura di Analisi)
+      LAZY.mis = async () => { const [BR2, CA2, OP2, BK2] = await Promise.all(['brain', 'calibration', 'opinion', 'books'].map(k => getJson('/api/tracker/' + k).catch(() => null)));
+        return guessCard(GU) + brainCard(BR2) + storicoCard(CA2) + parereCard(OP2) + booksCard(BK2) + paperCard(i); };
+      void BR; void CA; void OP; void BK;
       void TM; void AU; void L; void b;
       loadAnNow();
     } catch (e) { $('italia').innerHTML = '<div class="empty">Non riesco a caricare le strategie I e B: ' + esc(e.message) + '</div>'; }
@@ -1044,7 +1049,8 @@
     try { const a = GU && GU.ai && GU.ai.live, p = GU && GU.live; if (!a || !p || !a.n) return 'IA contro Pinnacle, siti, storico';
       const d = a.pct - p.pct, verdict = Math.abs(d) < 3 ? 'pari' : d > 0 ? "meglio l'IA" : 'meglio Pinnacle';
       return `In breve: IA ${num(a.pct, 0)}% · Pinnacle ${num(p.pct, 0)}% su ${a.n} partite · ${verdict}`; } catch (e) { return 'IA contro Pinnacle, siti, storico'; } }
-  function lazyFill(d, k) { const box = d.querySelector('.lazy'); if (d.open && box && !box.dataset.done && LAZY[k]) { try { box.innerHTML = LAZY[k](); box.dataset.done = '1'; } catch (e) { box.innerHTML = '<p class="muted">Non disponibile adesso.</p>'; } } }
+  function lazyFill(d, k) { const box = d.querySelector('.lazy'); if (d.open && box && !box.dataset.done && LAZY[k]) { box.dataset.done = '1'; box.innerHTML = '<p class="muted">Carico…</p>';
+    Promise.resolve().then(() => LAZY[k]()).then(h => { box.innerHTML = h; }).catch(() => { box.dataset.done = ''; box.innerHTML = '<p class="muted">Non disponibile adesso.</p>'; }); } }
   // 📏 LE REGOLE DI ADESSO (29/11): una sola scheda, scritta a mano, da aggiornare a ogni cambio di regola
   function rulesNowCard() {
     const li = (e, t) => `<div class="prow"><span style="width:22px;text-align:center">${e}</span><div>${t}</div></div>`;
@@ -1174,7 +1180,7 @@
     } catch (e) { box.innerHTML = '<p class="muted">Non disponibile adesso: riprova tra poco.</p>'; }
   }
   async function loadStrategies() {
-    loadItalia();
+    loadItalia(); return;   // 8/12: il resto disegnava le strategie vecchie in una sezione nascosta (dati scaricati per niente)
     try {
       const d = await getJson('/api/tracker/strategies');
       $('strategies').innerHTML = d.strategies.map(s => {
@@ -1719,7 +1725,7 @@
         <div class="ktile"><small>Giocate</small><b>${real.length}</b><span>${won} vinte su ${dn.length} chiuse</span></div>
         <div class="ktile ${clv == null ? '' : clv > 0 ? 'ok' : 'bad'}"><small>Valore</small><b>${clv == null ? '—' : pct(clv, 1)}</b><span>tue quote vs chiusura</span></div></div>
         ${real.length ? cassaChart(real) : ''}
-        ${test.length ? `<p class="muted tnum" style="font-size:13px;margin:6px 2px 0">Prima dei soldi veri: ${test.length} giocate di prova, ${signedMoney(tpnl)} (non contano).</p>` : ''}`;
+`;   // 8/12: le prove sono in fondo alla lista delle giocate
     } catch (e) { $('contano').innerHTML = ''; }
   }
   // 20/11/2026: per indovinare il piu' possibile conta la fiducia: le partite delle prossime 24 ore con il pronostico IA sopra il 65%
@@ -2434,18 +2440,20 @@
     const fold = (label, xs, render, test) => { const i = window.__PFOLD.push(render) - 1;
       return `<details class="pday${test ? ' ptest' : ''}" ontoggle="if(this.open&&!this.dataset.done){this.dataset.done=1;this.querySelector('.pdin').innerHTML=window.__PFOLD[${i}]()}"><summary><b>${label}</b> <small class="muted tnum">· ${sumOf(xs)}${test ? ' · 🧪 prova' : ''}</small></summary><div class="pdin"></div></details>`; };
     const list = recent.map(g => openNow(g) ? dayHtml(g) : fold(esc(cap(g.k)), g.xs, () => g.xs.map(rowOf).join(''), isTest(g))).join('')
-      + weeks.map(w => { const xs = w.days.flatMap(g => g.xs); const ts = w.days.map(g => g.t), a1 = Math.min(...ts), b1 = Math.max(...ts); return fold(a1 === b1 || fmtD(a1) === fmtD(b1) ? esc(cap(w.days[0].k)) : `Dal ${fmtD(a1)} al ${fmtD(b1)}`, xs, () => w.days.map(dayHtml).join(''), w.test); }).join('');
+      + weeks.filter(w => !w.test).map(w => { const xs = w.days.flatMap(g => g.xs); const ts = w.days.map(g => g.t), a1 = Math.min(...ts), b1 = Math.max(...ts); return fold(a1 === b1 || fmtD(a1) === fmtD(b1) ? esc(cap(w.days[0].k)) : `Dal ${fmtD(a1)} al ${fmtD(b1)}`, xs, () => w.days.map(dayHtml).join(''), w.test); }).join('')
+      // 8/12: le prove prima dei soldi veri (26/10-21/11) in un riquadro solo, in fondo: non contano, restano consultabili
+      + (() => { const tw = weeks.filter(w => w.test), txs = tw.flatMap(w => w.days.flatMap(g => g.xs)); return txs.length ? fold('Prove prima del 22/11, non contano', txs, () => tw.map(w => w.days.map(dayHtml).join('')).join(''), true) : ''; })();
     const L3 = d.lists, lrow = (dot, name, g, note) => `<div class="prow"><span class="sdot ${dot}"></span><div><b>${name}</b> <span class="muted tnum">${g.n} giocate${g.settled ? ` · saldo ${signedMoney(g.pnl)} (${pct(g.roiPct, 0)})` : ''}${note ? ' · ' + note : ''}</span></div></div>`;
     // 29/11: "Dove hai giocato" sui soldi veri (dal 21/11), con i nomi di adesso
     const realIt = d.items.filter(x => String(x.at || '') >= REAL_SINCE), grp = k => { const xs = realIt.filter(x => x.list === k), dn3 = xs.filter(x => x.result === 'won' || x.result === 'lost'), pnl3 = dn3.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0), st3 = dn3.reduce((a2, x) => a2 + Number(x.stake || 0), 0); return { n: xs.length, settled: dn3.length, pnl: pnl3, roiPct: st3 ? 100 * pnl3 / st3 : 0 }; };
     // 4/12 (Christian: "fai ordine"): una riga per tipo, come era la giocata nella banca dati; il primo weekend a parte, in grigio
     const SC = window.__SCAL && window.__SCAL.pnl != null ? window.__SCAL : await getJson('/api/tracker/scalata').catch(() => null);
     const scRow = SC && SC.staked ? `<div class="prow"><span class="sdot info"></span><div><b>🪜 Scalata</b> <span class="muted tnum">puntati ${money(SC.staked)} · saldo ${signedMoney(SC.pnl)} · conto nella pagina Oggi</span></div></div>` : '';
-    const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato <small class="muted">· soldi veri dal 22/11</small></h4>${lrow('ok', '⭐ Stelle', grp('stelle'), 'favorita, vantaggio dal 5%')}${grp('pianoB').n ? lrow('ok', '🅱️ Piano B', grp('pianoB'), '1 € fisso') : ''}${lrow('info', '🎈 Svago', grp('svago'), 'per divertimento')}${scRow}${grp('fuori').n ? lrow('bad', '⚠️ Fuori regola', grp('fuori'), 'giocate fuori da ⭐, 🅱️ e 🎈') : ''}${grp('primo').n ? `<div style="opacity:.6">${lrow('', '🧪 Primo weekend', grp('primo'), 'prima delle regole: non le giudica')}</div>` : ''}</div>`;
+    const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato <small class="muted">· soldi veri dal 22/11</small></h4>${lrow('ok', '⭐ Stelle', grp('stelle'), 'favorita, vantaggio dal 5%')}${grp('pianoB').n ? lrow('info', '🅱️ Piano B', grp('pianoB'), 'fermo dal 6/12') : ''}${lrow('info', '🎈 Svago', grp('svago'), 'per divertimento')}${scRow}${grp('fuori').n ? lrow('bad', '⚠️ Fuori regola', grp('fuori'), 'giocate fuori da ⭐, 🅱️ e 🎈') : ''}${grp('primo').n ? `<div style="opacity:.6">${lrow('', '🧪 Primo weekend', grp('primo'), 'prima delle regole: non le giudica')}</div>` : ''}</div>`;
     const listsBox = L3 ? `<div class="block" style="margin:10px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato</h4>${lrow('ok', '⭐ Le liste del CRM', L3.stelle, 'Justice League, Prova e Coppe')}${lrow('info', '🎈 Svago', L3.svago, 'per divertimento, in media −7%')}${lrow(L3.fuori.n ? 'bad' : 'ok', '⚠️ Fuori lista', L3.fuori, 'in media perdono circa il 9%: meglio lo Svago')}</div>` : '';
     $('playedBox').innerHTML = listsBox2 + `<h3 style="margin-top:14px">Le giocate</h3>` + list
-      + (vbox ? `<details class="fold quiet"><summary><span>🎯 Il tuo valore</span><small>${verdictTxt}</small></summary>${vbox}</details>` : '')
-      + `<details class="fold quiet"><summary><span>Tutti i numeri</span><small>saldo atteso, scarti, non giocate</small></summary><dl class="facts">
+      // 8/12: "Il tuo valore" e "Tutti i numeri" in un riquadro solo
+      + `<details class="fold quiet"><summary><span>📊 Valore e tutti i numeri</span><small>${verdictTxt ? esc(verdictTxt) + ' · ' : ''}saldo atteso, scarti, non giocate</small></summary>${vbox}<dl class="facts">
         <div><dt>Giocate</dt><dd>${d.count} · ${money(d.staked)} puntati</dd></div>
         <div><dt>Saldo</dt><dd class="${d.settled ? cls(d.pnlEur) : ''}">${d.settled ? signedMoney(d.pnlEur) + ` (${d.won} vinte su ${d.settled})` : 'nessun risultato ancora'}</dd></div>
         <div><dt>Valore delle tue quote vs chiusura</dt><dd class="${d.measured ? cls(d.avgClvPct) : ''}">${d.measured ? pct(d.avgClvPct) + `, positive ${num(d.positivePct, 0)}%` : 'da misurare'}</dd></div>
@@ -2606,7 +2614,8 @@
     try {
       { const tb = $('todoBtn'); if (tb && sigTab !== 'archive') tb.style.display = 'none'; }
       if (sigTab === 'archive') return loadArchive(true);
-      const [rows, it, bs] = await Promise.all([getJson('/api/tracker/signals?status=pending'), getJson('/api/tracker/italia').catch(() => null), getJson('/api/tracker/italia?s=B').catch(() => null), loadLearnMap()]);
+      const allScope = sigScope === 'all';   // 8/12: segnali A e selezione B servono solo con il filtro "Tutte"
+      const [rows, it, bs] = await Promise.all([allScope ? getJson('/api/tracker/signals?status=pending') : [], getJson('/api/tracker/italia').catch(() => null), allScope ? getJson('/api/tracker/italia?s=B').catch(() => null) : null, loadLearnMap()]);
       const aHead = `<h4 class="sechead">Tutti i bookmaker <small class="muted">· strategia A, il test in corso</small></h4>`;
       ['mine', 'it', 'all'].forEach(k => $('scope-' + k).classList.toggle('on', sigScope === k)); $('sixBtn').classList.toggle('on', sixOnly);
       const itPart = italiaTickets(it, `<h4 class="sechead">🇮🇹 Gli altri segnali <small class="muted">· non si giocano</small></h4>`, '<span class="chip it">IT</span>', '');

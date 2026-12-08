@@ -111,8 +111,8 @@ const okRun = { run_at: '2026-10-05T09:00:00Z', success: true, value_bets_found:
   vm.runInContext("setScope('all')", ctx); await tick();
   assert.ok(/Punta su <b>Fenerbahçe<\/b>/.test(els.signals.innerHTML) && />4,20</.test(els.signals.innerHTML) && /&lt;b&gt;X&lt;\/b&gt;/.test(els.signals.innerHTML) && !/<b>X<\/b>/.test(els.signals.innerHTML));
   vm.runInContext("show('strategies')", ctx); await tick();
-  assert.ok(/Migliore quota contro Pinnacle/.test(els.strategies.innerHTML) && /In prova dal vivo/.test(els.strategies.innerHTML) && /Da 2% a 3%/.test(els.strategies.innerHTML) && /Serie minori/.test(els.strategies.innerHTML));
-  assert.ok(/Sempre la favorita/.test(els.discarded.innerHTML) && /Machine learning/.test(els.discarded.innerHTML) && /Valore delle rose/.test(els.discarded.innerHTML));
+  // 8/12: le strategie vecchie (sezione nascosta) non si scaricano e non si disegnano piu'
+  assert.ok(!els.strategies || !/Migliore quota contro Pinnacle/.test(els.strategies.innerHTML || ''));
   vm.runInContext("show('bankroll')", ctx); await tick();
   assert.ok(!els.bankFull || !/114,40 €/.test(els.bankFull.innerHTML || ''), '21/11: il bankroll di carta della strategia A non si carica piu\'');
   assert.ok(/Quota vicina a questa offerta da 3 bookmaker/.test(els.signals.innerHTML));                                       // quota ottenibile
