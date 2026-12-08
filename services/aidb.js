@@ -180,6 +180,33 @@ async function boost2530(pool, { nowMs = Date.now() } = {}) {
   return v;
 }
 
+/**
+ * 📚 8/12 (Christian: "consideriamo anche lo storico"): lo storico di ogni campionato dalle partite che il CRM ha gia' visto.
+ * Per le favorite segnalate (mai il pareggio) e chiuse: quante hanno vinto contro quante ne aspettava Pinnacle.
+ * Sulla scheda ⭐ da 15 partite; da 30, se mancano almeno 5 vittorie alle attese, il campionato e' "sotto": lo si segnala
+ * e si decide insieme (nessuna ⭐ viene tolta da sola).
+ */
+const LEAGUE_MIN = 15, LEAGUE_FLAG_N = 30, LEAGUE_FLAG_GAP = 5;
+function leagueStatsFrom(rows) {
+  const by = {};
+  for (const r of rows || []) {
+    if (r.result !== 'won' && r.result !== 'lost') continue;
+    const k = String(r.league || '').trim(); if (!k) continue;
+    const g = by[k] = by[k] || { n: 0, won: 0, expected: 0, pnl: 0 };
+    g.n++; if (r.result === 'won') g.won++; g.expected += Number(r.win_prob) || 0; g.pnl += r.result === 'won' ? Number(r.odd) - 1 : -1;
+  }
+  const out = {};
+  for (const [k, g] of Object.entries(by)) if (g.n >= LEAGUE_MIN) out[k] = { n: g.n, won: g.won, expected: Math.round(g.expected * 10) / 10, roiPct: Math.round(1000 * g.pnl / g.n) / 10,
+    flag: g.n >= LEAGUE_FLAG_N && g.expected - g.won >= LEAGUE_FLAG_GAP ? 'sotto' : null };
+  return out;
+}
+let leagueMemo = null;
+async function leagueHistory(pool, { nowMs = Date.now() } = {}) {
+  if (leagueMemo && nowMs - leagueMemo.at < 3600000) return leagueMemo.v;
+  const rows = (await pool.query(`SELECT league, odd, win_prob, result FROM ai_db WHERE is_fav AND NOT is_draw AND result IN ('won', 'lost')`)).rows;
+  const v = leagueStatsFrom(rows); leagueMemo = { at: nowMs, v }; return v;
+}
+
 async function getAidb(pool) {
   await ensure(pool);
   // risultati: dalle partite viste (goal_watch), come Bivio e Tutti d'accordo; poi quelli già scritti nei segnali
@@ -230,4 +257,4 @@ async function fillExtra(pool) {
   for (const m of miss) { const ok = closeOk(m.close_quotes, m.selection, m.min_odd); if (ok !== null) await pool.query('UPDATE ai_db SET close_ok = $2 WHERE id = $1', [m.id, ok]); }
 }
 
-module.exports = { boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };
+module.exports = { leagueHistory, leagueStatsFrom, LEAGUE_MIN, boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };

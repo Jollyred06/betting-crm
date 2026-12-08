@@ -346,6 +346,7 @@
 .bcform{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 0 12px}.bcform label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}.bcform label span{display:flex;align-items:center;gap:4px;color:var(--ink)}.bcform input{width:100%;font-size:17px}.bcform button{grid-column:1 / -1;justify-self:start}
 .agfold>summary{cursor:pointer;list-style:none;margin-top:8px}.agfold>summary::-webkit-details-marker{display:none}
 .golive{display:inline-block;margin-top:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;font-weight:700;text-decoration:none}.golive.on{border-color:#e5675b;color:#ff8a7f;background:rgba(229,103,91,.12)}
+.lhist{margin:6px 0 2px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);font-size:13.5px;line-height:1.35}.lhist.ok{border-color:rgba(27,138,75,.6)}.lhist.bad{border-color:#e5675b;background:rgba(229,103,91,.1)}
 .ordn{display:inline-grid;place-items:center;min-width:28px;height:28px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg,#0d1a14);font-size:17px;font-weight:800;vertical-align:middle}
 .fragile{margin:6px 0 2px;padding:6px 10px;border-radius:10px;background:rgba(224,180,90,.12);border:1px dashed #e0b45a;font-size:14px;max-width:340px}
 .ckgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ckgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.ckgrid .ckwide{grid-column:1 / -1}
@@ -638,7 +639,8 @@
   let preferStale = false; const lastOk = new Map();
   // 7/12: dai dati di Italia si legge se la fascia 2,50–3 e' confermata (puntata +25%)
   let BOOST2530 = null;
-  const seeData = (url, d) => { try { if (url === '/api/tracker/italia' && d) BOOST2530 = d.boost2530 || null; } catch (e) { /* facoltativo */ } return d; };
+  let LEAGUEH = null;   // 📚 8/12: storico dei campionati (favorite vinte contro attese), dal server con Italia
+  const seeData = (url, d) => { try { if (url === '/api/tracker/italia' && d) { BOOST2530 = d.boost2530 || null; LEAGUEH = d.leagueHist || null; } } catch (e) { /* facoltativo */ } return d; };
   function getJson(url) {
     if (preferStale && lastOk.has(url)) return Promise.resolve(lastOk.get(url));
     const hit = memo.get(url);
@@ -1586,13 +1588,16 @@
     if (!no && !r.played && !r.skipped) stakeShown[r.id] = { book, odd: Number(r.play ? r.play.odd : r.odd), stake: stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1 };
     const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div${/💪/.test(full) ? ' class="boost"' : ''}><small>Punta${/💪/.test(full) ? ' · 💪 +25%' : ''}</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${r.__soon && !(r.__gr > 3) ? `<div class="fragile">🔬 Trovata a meno di 2 ore dal via: 1 € fisso e in coda (finora quelle così hanno reso meno), giocala dopo le altre</div>` : ''}${r.__gr > 3 ? `<div class="fragile">🔬 ${r.__gr}ª ⭐ di ${esc(r.league || 'questo girone')} oggi: 1 € fisso e in coda (dalla 4ª dello stesso girone hanno reso meno), giocala dopo le altre</div>` : ''}${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `⏰ gioca tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, full)}</details>`;
+    // 📚 8/12: lo storico del campionato sotto le caselle (solo le ⭐ da giocare, solo con almeno 15 partite)
+    const lh = grid && r.best && LEAGUEH && LEAGUEH[String(r.league || '').trim()];
+    const hist = !lh ? '' : `<div class="lhist ${lh.flag ? 'bad' : lh.won >= lh.expected ? 'ok' : ''}">📚 <b>${esc(String(r.league || ''))}</b>: le nostre favorite hanno vinto <b>${lh.won} su ${lh.n}</b>, attese ${num(lh.expected, 0)}${lh.flag ? ' · ⚠️ <b>sotto le attese</b>: decidiamo se toglierlo' : lh.n < 30 ? ' <span class="muted">· ancora poche partite</span>' : ''}</div>`;
     const acts = no && !r.played && !r.skipped ? '' : `${r.played || r.skipped ? '' : bookLink(r)}${playActions(r, { quick: true })}`;
     // 8/12 (Christian: "organizza graficamente Oggi"): in alto ora, squadre e quota; sotto, a tutta larghezza, cosa/dove/quanto
     // e i due tasti affiancati (Apri il sito | Fatto): una ⭐ sta in mezzo schermo invece che in uno e mezzo
     return `<article class="orow tk${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
       <div class="tkh"><div class="ot"><b>${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
       <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${head}</div>
-      <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></div>${play}${acts ? `<div class="tkact">${acts}</div>` : ''}${why}</article>`;
+      <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></div>${play}${hist}${acts ? `<div class="tkact">${acts}</div>` : ''}${why}</article>`;
   }
   // 8/12: l'ordine delle ⭐ (①②③) in un posto solo: Oggi e Segnali mostrano le stesse ⭐ nello stesso ordine e con lo stesso numero
   function orderBest(L) {
