@@ -1090,18 +1090,22 @@
       const g = lab => (A && (A.profile || []).find(x => x.label === lab)) || null;
       const stars = it.filter(x => x.list === 'stelle' && (x.result === 'won' || x.result === 'lost')).length;
       const bo = I && I.boost2530, gb = g('⭐ su Goldbet'), f8 = g('⭐ Favorita 8–12%'), g4 = g('⭐ 4ª e oltre dello stesso girone'), s2 = g('⭐ trovata a meno di 2 ore dal via');
-      const res = x => x && x.settled ? ` · resa <span class="${cls(x.roiPct)}">${x.roiPct > 0 ? '+' : ''}${num(x.roiPct, 0)}%</span>` : '';
+      // 8/12 (backup: la resa su poche partite e' quasi tutta caso, il valore alla chiusura no): accanto alla resa il valore, che decide
+      const sg = v => (v > 0 ? '+' : '') + num(v, 1) + '%';
+      const clvTxt = v => v == null ? '' : ` · <b>valore alla chiusura <span class="${cls(v)}">${sg(v)}</span></b>`;
+      const res = x => x && x.settled ? ` · resa <span class="${cls(x.roiPct)}">${x.roiPct > 0 ? '+' : ''}${num(x.roiPct, 0)}%</span>${clvTxt(x.avgClvPct)}` : '';
+      const realSt = it.filter(x => x.list === 'stelle' && x.clvPct != null), realClv = realSt.length ? realSt.reduce((a, x) => a + Number(x.clvPct), 0) / realSt.length : null;
       const row = (ic, lab, n, need, then, extra = '') => { const k = Math.max(0, Math.min(1, (n || 0) / need)), done = (n || 0) >= need;
         return `<div class="ndrow${done ? ' done' : ''}"><div class="ndtop"><span>${ic} <b>${lab}</b></span><b class="tnum">${n || 0}/${need}</b></div><div class="ndbar"><i style="width:${(k * 100).toFixed(0)}%"></i></div><small class="muted">${then}${extra}</small></div>`; };
       return `<section class="block"><h3>🎯 Prossime decisioni</h3><div class="card3">
         ${row('💪', 'Fascia 2,50–3: +25%', bo ? bo.settled : g('⭐ Favorita a quota 2,50–3') && g('⭐ Favorita a quota 2,50–3').settled, 100, bo && bo.active ? 'attiva: le ⭐ di questa fascia puntano il 25% in più' : 'parte da sola se resa e valore restano positivi', res(g('⭐ Favorita a quota 2,50–3')))}
-        ${row('📈', 'Kelly da ¼ a ⅓', stars, 100, '⭐ giocate con soldi veri: a 100 si decide insieme se puntare di più')}
+        ${row('📈', 'Kelly da ¼ a ⅓', stars, 100, '⭐ giocate con soldi veri: a 100 si decide insieme se puntare di più', clvTxt(realClv))}
         ${row('🟡', 'Goldbet', gb && gb.settled, 50, '⭐ su Goldbet: a 50 si decide se tenerlo', res(gb))}
-        ${row('🗓️', '⭐ in anticipo', AN && AN.withClose, 50, 'con quota di chiusura: a 50 si decide se giocarle davvero')}
+        ${row('🗓️', '⭐ in anticipo', AN && AN.withClose, 50, 'con quota di chiusura: a 50 si decide se giocarle davvero', clvTxt(AN && AN.withClose ? AN.clv : null))}
         ${row('🔬', 'Vantaggio 8–12%', f8 && f8.settled, 100, 'in osservazione', res(f8))}
         ${row('🔬', 'Trovate a meno di 2 ore', s2 && s2.settled, 100, 'in osservazione, ora in coda', res(s2))}
         ${row('🔬', '4ª ⭐ dello stesso girone', g4 && g4.settled, 100, 'in osservazione, ora in coda', res(g4))}
-      </div></section>`;
+      </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide con il <b>valore alla chiusura</b>: se è sopra zero la scelta è giusta anche quando la resa, su poche partite, è negativa per sfortuna.</p></section>`;
     } catch (e) { return ''; }
   }
   // 🔬 IN OSSERVAZIONE (29/11): le candidate verso le 100 partite (dalla banca dati) + le prove sulla carta
