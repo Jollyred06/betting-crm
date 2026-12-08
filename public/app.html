@@ -353,7 +353,7 @@
 .operiod{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:16px}.operiod b{font-size:18px}
 .ostake.pafter{margin-top:2px;font-size:14.5px}
 .aday summary .jlline.old{font-size:13.5px;opacity:.8}
-.ktri{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 2px}
+.ktri{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 2px}.ktri.k2{grid-template-columns:repeat(2,1fr)}.ahint{margin:2px 0 10px}
 .ktri .kt{display:flex;flex-direction:column;gap:1px;padding:7px 9px;border-radius:12px;border:1.5px solid currentColor;min-width:0;line-height:1.25}
 .ktri .kt small{font-size:12px;font-weight:700;letter-spacing:.01em}.ktri .kt b{font-family:var(--display);font-size:26px;line-height:1.05;color:var(--ink)}
 .ktri .kt span{font-size:12px;color:var(--text)}.ktri .kt span i{font-style:normal;opacity:.7}
@@ -1557,6 +1557,21 @@
       <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${head}</div>
       <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></div>${play}${acts ? `<div class="tkact">${acts}</div>` : ''}${why}</article>`;
   }
+  // 8/12: l'ordine delle ⭐ (①②③) in un posto solo: Oggi e Segnali mostrano le stesse ⭐ nello stesso ordine e con lo stesso numero
+  function orderBest(L) {
+    favFirst(L);   // 25/11: le ⭐ sull'esito favorito (Pinnacle) in cima
+    // 6/12 (Christian: "ne escono tante, non riesco a giocarle tutte prima che scendano"): in ordine di gioco, dalla piu' robusta
+    // (quota piu' sopra la minima) alla piu' fragile. Il 6/12 alle 9: sopra il +7% giocate tutte, sotto il +4% scese tutte.
+    L.sort((a, b2) => cushionOf(b2) - cushionOf(a));
+    // 7/12 (Christian, "si"): dalla 4ª ⭐ dello stesso girone in poi, in coda (restano giocabili): gli 8 minuti prima ai gironi diversi
+    { const cnt = {}; for (const r of L) { const k = String(r.league || '') + '|' + new Date(r.commence_time).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); cnt[k] = (cnt[k] || 0) + 1; r.__gr = cnt[k]; }
+      // 7/12: anche le ⭐ trovate a meno di 2 ore dal via vanno in coda (in osservazione: 13 vinte su 37, -21%)
+      for (const r of L) r.__soon = Date.parse(r.commence_time) - Date.parse(r.created_at || r.commence_time) < 2 * 3600000;
+      L.sort((a, b2) => ((a.__gr > 3) || a.__soon) - ((b2.__gr > 3) || b2.__soon)); }
+    // 7/12: segnate come ⭐ anche qui (prima solo in Segnali): servono alle regole di puntata (1 € sopra il 12%, non favorite, +25% fascia 2,50–3)
+    L.forEach((r, i) => { r.best = true; r.__ord = L.length > 1 ? i + 1 : 0; });
+    return L;
+  }
   async function loadOggi() {
     const el = $('oggi'); if (!el) return;
     try {
@@ -1567,17 +1582,7 @@
       const b = d.budget || { start: 100, balance: 100, pnl: 0, stop: 60, playedToday: 0, maxPerDay: 5 }, ck = d.bestCheck; window.__BUD = b;
       if (d.budget && Number.isFinite(Number(d.budget.balance))) BANK = Number(d.budget.balance);
       const best = (d.best || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
-      favFirst(best);   // 25/11: le ⭐ sull'esito favorito (Pinnacle) in cima
-      // 6/12 (Christian: "ne escono tante, non riesco a giocarle tutte prima che scendano"): in ordine di gioco, dalla piu' robusta
-      // (quota piu' sopra la minima) alla piu' fragile. Il 6/12 alle 9: sopra il +7% giocate tutte, sotto il +4% scese tutte.
-      best.sort((a, b2) => cushionOf(b2) - cushionOf(a));
-      // 7/12 (Christian, "si"): dalla 4ª ⭐ dello stesso girone in poi, in coda (restano giocabili): gli 8 minuti prima ai gironi diversi
-      { const cnt = {}; for (const r of best) { const k = String(r.league || '') + '|' + new Date(r.commence_time).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); cnt[k] = (cnt[k] || 0) + 1; r.__gr = cnt[k]; }
-        // 7/12: anche le ⭐ trovate a meno di 2 ore dal via vanno in coda (in osservazione: 13 vinte su 37, -21%)
-        for (const r of best) r.__soon = Date.parse(r.commence_time) - Date.parse(r.created_at || r.commence_time) < 2 * 3600000;
-        best.sort((a, b2) => ((a.__gr > 3) || a.__soon) - ((b2.__gr > 3) || b2.__soon)); }
-      // 7/12: segnate come ⭐ anche qui (prima solo in Segnali): servono alle regole di puntata (1 € sopra il 12%, non favorite, +25% fascia 2,50–3)
-      best.forEach((r, i) => { r.best = true; r.__ord = best.length > 1 ? i + 1 : 0; });
+      orderBest(best);
       const todo = P && P.items ? P.items.filter(x => !['won', 'lost', 'void'].includes(x.result) && Date.parse(x.commence_time) < Date.now() - 150 * 60000) : [];
       // le giocate di oggi (anche finite) e quelle delle prossime partite, dalla prima che si gioca
       const romeDay = ms => new Date(ms).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }), today = romeDay(Date.now());
@@ -2146,8 +2151,7 @@
   function bestBox(d) {
     const b = d && d.budget; if (!b) return '';
     const ids = d.best || [], items = ids.map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
-      favFirst(items);   // 25/11: le ⭐ sull'esito favorito (Pinnacle) in cima
-    items.forEach(r => { r.best = true; });
+    orderBest(items);   // 8/12: stesso ordine e stessi numeri di Oggi
     const line = `<div class="budget${b.stopped ? ' stop' : ''}"><span>💶 Budget: <b>${money(b.start)}</b> → <b class="${cls(b.pnl)}">${money(b.balance)}</b>${b.open ? ` <small class="muted">(${money(b.open)} in gioco)</small>` : ''}</span><span class="muted">stop a ${money(b.stop)} · oggi ${b.playedToday} su ${b.maxPerDay}</span></div>`;
     // vinte contro attese della lista da giocare: la protezione contro un valore che sulla carta c'e' ma nei risultati no
     const ck = d.bestCheck, ckLine = !ck || !ck.n ? '' : `<div class="wcheck ${ck.level}"><span>📊 Risultati della lista: <b>${ck.won} vinte su ${ck.n}</b>, attese ${num(ck.expected, 1)} · saldo carta <span class="${cls(ck.pnlEur)}">${signedMoney(ck.pnlEur)}</span></span><small>${ck.level === 'pochi' ? `giudizio da ${ck.minN} risultati` : ck.level === 'ok' ? 'in linea con le attese' : ck.level === 'attenzione' ? 'un po\' sotto le attese: normale sfortuna, si continua' : '⚠️ troppo sotto le attese per essere solo sfortuna: fermati e mandami il backup'}</small></div>`;
@@ -2158,7 +2162,7 @@
     else if (b.playedToday >= b.maxPerDay) body = `<p class="muted hidnote">Hai già fatto ${b.playedToday} giocate oggi: per oggi basta così. Meno giocate scelte bene, meno errori.</p>`;
     else if (!items.length) body = `<p class="muted hidnote">Niente da giocare adesso: il CRM controlla ${scanTxt()}.</p>`;
     else body = items.map(r => ticket(r, '<span class="chip it">IT</span>')).join('');
-    return `<section class="bestbox"><h4 class="sechead">⭐ Le migliori di oggi <small class="muted">· gioca solo queste, con la puntata indicata</small></h4>${b.stopped ? line : ''}${body}<details class="tdet"><summary>regole e risultati della lista</summary><p class="muted">Selezione ${d.bestRule === 'consigliate' ? '✅ consigliate' : d.bestOnlySafe ? '🛡️ sicure' : '⚙️ F2+'}, quota fino a ${num(d.bestMaxOdd || 3.5, 2)}, niente coppe${d.bestNoAwayThin ? ', niente 2 nei campionati minori' : ''}, prima le 🟢 solide, massimo ${b.maxPerDay} al giorno.</p>${ckLine}${agreeLine(d)}</details></section>`;
+    return `<section class="bestbox"><h4 class="sechead">⭐ Da giocare <small class="muted">${items.length ? `· ${items.length} adesso, ` : '· '}le stesse di Oggi</small></h4>${b.stopped ? line : ''}${body}<details class="tdet"><summary>regole e risultati della lista</summary><p class="muted">Selezione ${d.bestRule === 'consigliate' ? '✅ consigliate' : d.bestOnlySafe ? '🛡️ sicure' : '⚙️ F2+'}, quota fino a ${num(d.bestMaxOdd || 3.5, 2)}, niente coppe${d.bestNoAwayThin ? ', niente 2 nei campionati minori' : ''}, prima le 🟢 solide, massimo ${b.maxPerDay} al giorno.</p>${ckLine}${agreeLine(d)}</details></section>`;
   }
   let showOthers = false;
   // 🤝 21/11/2026: ⭐ d'accordo con il pronostico (l'esito giocato e' anche il favorito) contro le altre, valore e saldo
@@ -2190,12 +2194,13 @@
     const playable = it ? list.filter(r => !r.played && !r.skipped && Date.parse(r.commence_time) > now) : list;
     if (it && !showOthers) {
       const rest = playable.length;
-      return top + (rest ? `<button class="sixbtn" onclick="showOthers=true;loadSignals()">Mostra anche ${rest === 1 ? "l'altro segnale" : `gli altri ${rest} segnali`} · solo da guardare</button>` : '') + mineBox;
+      return top + (rest || mineBox ? '<h3 class="grp">👀 Solo da guardare</h3>' : '') + (rest ? `<button class="sixbtn" onclick="showOthers=true;loadSignals()">Mostra anche ${rest === 1 ? "l'altro segnale" : `gli altri ${rest} segnali`} · solo da guardare</button>` : '') + mineBox;
     }
     // 1/12 (Christian): le ⛔ in un riquadro chiuso, cosi' in cima restano quelle che puoi giocare
     const cards = playable.map(r => ticket(r, chip)), noGo = it ? cards.filter(h => h.includes('orow sigrow no')) : [];
     const shown = cards.filter(h => !noGo.includes(h)).join('') + (noGo.length ? `<details class="pmore nogo"><summary>⛔ Da non giocare (${noGo.length})</summary>${noGo.join('')}</details>` : '');
-    return top + head + note + shown + (it ? `<button class="sixbtn" onclick="showOthers=false;loadSignals()">Nascondi gli altri segnali</button>` : '') + mineBox + tail;
+    const legend = it ? '<div class="legend"><span><i class="dot on"></i>in corso</span><span><i class="dot end"></i>finita</span><span><i class="dot"></i>da iniziare</span></div>' : '';
+    return top + (it ? '<h3 class="grp">👀 Solo da guardare</h3>' : '') + head + legend + note + shown + (it ? `<button class="sixbtn" onclick="showOthers=false;loadSignals()">Nascondi gli altri segnali</button>` : '') + mineBox + tail;
   }
   // i siti dove hai il conto (MY_BOOKS su Render) per primi, poi gli altri piu' comuni
   let myBookNames = ['888sport', 'Eurobet', 'Goldbet', 'Snai'];   // 24/11 (poi arriva quella vera da MY_BOOKS)
@@ -2525,7 +2530,9 @@
         const G = g.groups || {}, tile = (k, cl, lab) => { const c = G[k] || { count: 0 };
           return `<span class="kt ${cl}${c.count ? '' : ' knone'}"><small>${lab}</small><b>${c.count}</b><span>${c.settled ? `vinte ${c.won} su ${c.settled}` : c.count ? 'da leggere' : 'nessuna'}</span>${c.settled ? `<span class="${cls(c.pnlEur)}">${signedMoney(c.pnlEur)} <i>a 1 €</i></span>` : ''}</span>`; };
         const M = G.mine || { count: 0 };
-        const sumNew = `<span class="ktri">${tile('stella', 'st', '⭐ Stelle')}${tile('pianoB', 'pb', '🅱️ Piano B')}${tile('svago', 'sv', '🎈 Svago')}</span>
+        // 8/12: il Piano B e' fermo dal 6/12: dopo, la casella vuota non serve (resta nei giorni in cui c'era)
+        const pbOn = String(g.day) <= '2026-12-06' || (G.pianoB && G.pianoB.count);
+        const sumNew = `<span class="ktri${pbOn ? '' : ' k2'}">${tile('stella', 'st', '⭐ Stelle')}${pbOn ? tile('pianoB', 'pb', '🅱️ Piano B') : ''}${tile('svago', 'sv', '🎈 Svago')}</span>
           <span class="mineline">${M.count ? `✍️ Le tue giocate: <b>${M.count}</b>${M.settled ? ` · vinte ${M.won} su ${M.settled} · <b class="${cls(M.pnlEur)}">${signedMoney(M.pnlEur)}</b>` : ''}` : '✍️ Nessuna giocata'}</span>`;
         const sumOld = `${(() => { const j = g.jl; if (!j) return ''; if (!j.count) return '<span class="jlline">🗂️ Regola di allora (Justice League): nessuna partita</span>';
             return `<span class="jlline old">🗂️ Regola di allora (Justice League): <b>${j.count} ${j.count === 1 ? 'partita' : 'partite'}</b>${j.settled ? ` · <b>${j.won} ${j.won === 1 ? 'vinta' : 'vinte'} su ${j.settled}</b> · <span class="${cls(j.pnlEur)}">${signedMoney(j.pnlEur)}</span>` : ''} · 💎 ${j.top ? `${j.top}${j.topSettled ? ` (${j.topWon} su ${j.topSettled})` : ''}` : '0'}</span>`; })()}`;
@@ -2535,7 +2542,7 @@
       const todoN = d.days.reduce((n, g) => n + g.items.filter(r => needsResult(r) && (r.final4 || r.played)).length, 0);
       const todoAllN = d.days.reduce((n, g) => n + g.items.filter(needsResult).length, 0);
       const intro = reset && todoOnly ? `<p class="muted sub">✏️ <b>${todoN} risultati importanti da scrivere</b> (le tue giocate e le più importanti) in questi giorni. Tocca "🔎 vedi il risultato", poi "✏️ scrivi il risultato". ${todoAll ? `Stai vedendo anche le altre (${todoAllN} in tutto): non servono alle decisioni. <button class="linkbtn" onclick="toggleTodoAll()">Solo quelle importanti</button>` : `Le altre ${todoAllN - todoN} non servono alle decisioni: <button class="linkbtn" onclick="toggleTodoAll()">mostrale lo stesso</button>`}</p>`
-        : reset ? `<p class="muted sub">${todoN ? `<button class="linkbtn" onclick="toggleTodo()">✏️ ${todoN} risultati importanti da scrivere</button> · ` : ''}Tutte le partite già giocate, dalla più recente. Niente viene cancellato: servono alle misure e all'IA che impara. Il sito indicato è quello con la quota più alta in quel momento, anche se non hai il conto. A destra l'esito della puntata, sotto chi aveva ragione e il valore alla chiusura.</p>` : '';
+        : reset ? `<p class="muted sub">${todoN ? `<button class="linkbtn" onclick="toggleTodo()">✏️ ${todoN} risultati importanti da scrivere</button> · ` : ''}Tutte le partite giocate, dalla più recente.</p><details class="why ahint"><summary>come si legge</summary><p class="muted" style="margin:4px 0 0;font-size:13.5px">Niente viene cancellato: servono alle misure e all'IA che impara. Il sito indicato è quello con la quota più alta in quel momento, anche se non hai il conto. A destra l'esito della puntata, sotto chi aveva ragione e il valore alla chiusura.</p></details>` : '';
       const more = d.more ? `<button class="sixbtn" id="archMore" onclick="loadArchive(false)">Mostra i 7 giorni prima</button>` : '';
       archNext = d.next;
       if (reset) { const st2 = had ? captureForms(el) : st; el.innerHTML = intro + '<div class="daystrip" id="dayStrip"></div>' + (html || '<div class="empty">Nessuna partita in archivio con questi filtri.</div>') + more; if (had) restoreForms(el, st2); }
@@ -2572,9 +2579,9 @@
       const [rows, it, bs] = await Promise.all([getJson('/api/tracker/signals?status=pending'), getJson('/api/tracker/italia').catch(() => null), getJson('/api/tracker/italia?s=B').catch(() => null), loadLearnMap()]);
       const aHead = `<h4 class="sechead">Tutti i bookmaker <small class="muted">· strategia A, il test in corso</small></h4>`;
       ['mine', 'it', 'all'].forEach(k => $('scope-' + k).classList.toggle('on', sigScope === k)); $('sixBtn').classList.toggle('on', sixOnly);
-      const itPart = italiaTickets(it, `<h4 class="sechead">🇮🇹 Gli altri segnali <small class="muted">· da guardare, si giocano solo le ⭐</small></h4>`, '<span class="chip it">IT</span>', '');
+      const itPart = italiaTickets(it, `<h4 class="sechead">🇮🇹 Gli altri segnali <small class="muted">· non si giocano</small></h4>`, '<span class="chip it">IT</span>', '');
       if (sigScope === 'it' || sigScope === 'mine') {
-        el.innerHTML = itPart ? '<div class="legend"><span><i class="dot on"></i>in corso</span><span><i class="dot end"></i>finita</span><span><i class="dot"></i>da iniziare</span></div>' + itPart
+        el.innerHTML = itPart ? itPart
           : sigScope === 'mine' ? '<div class="empty">Nessun segnale giocabile sui tuoi siti in questa lista. Gli altri segnali italiani sono in “Tutti italiani”.</div>'
           : '<div class="empty">Nessun segnale sui bookmaker italiani in questa lista. Il CRM controlla le partite ' + scanTxt() + '. Per vedere anche le strategie di sola misura tocca “Tutte”.</div>';
         paintDots(); return;
