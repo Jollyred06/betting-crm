@@ -19,6 +19,8 @@ const cache = require('./services/cache');
 app.use(express.json());
 // l'app compressa (prima della cartella public, che resta per tutto il resto)
 app.get('/app.html', cache.staticGzip(path.join(__dirname, 'public', 'app.html')));
+// 8/12: i caratteri non cambiano mai: il telefono li tiene un anno (niente cambio di font all'apertura)
+app.use('/fonts', express.static(path.join(__dirname, 'public', 'fonts'), { maxAge: '365d', immutable: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Rotta leggera per svegliare il server su Render (usata da cron-job.org alle 10:55)
