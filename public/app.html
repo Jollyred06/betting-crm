@@ -2237,6 +2237,9 @@
     const mineList = it ? list.filter(r => (r.played || r.skipped) && Date.parse(r.commence_time) > Date.now()) : [];
     const mineBox = mineList.length ? `<details class="pmore nogo mine"><summary>✍️ Già giocate o segnalate (${mineList.length})</summary>${mineList.map(r => ticket(r, chip)).join('')}</details>` : '';
     const playable = it ? list.filter(r => !r.played && !r.skipped && Date.parse(r.commence_time) > now) : list;
+    // 8/12 (Christian: "mi stai dando partite in perdita", Linense era un segnale solo da guardare): i segnali che non sono ⭐
+    // non si mostrano piu': restano solo le ⭐ (e le tue giocate). Con i soldi veri: ⭐ +2,26 €, giocate fuori dalle ⭐ -3,17 €.
+    if (it) return top + mineBox;
     if (it && !showOthers) {
       const rest = playable.length;
       return top + (rest || mineBox ? '<h3 class="grp">👀 Solo da guardare</h3>' : '') + (rest ? `<button class="sixbtn" onclick="showOthers=true;loadSignals()">Mostra anche ${rest === 1 ? "l'altro segnale" : `gli altri ${rest} segnali`} · solo da guardare</button>` : '') + mineBox;
