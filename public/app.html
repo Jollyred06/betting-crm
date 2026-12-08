@@ -1220,7 +1220,7 @@
       const vr = r => (r.played ? 3 : !r.verdict ? 0 : r.verdict.play === 'yes' ? 2 : r.verdict.play === 'wait' ? 1 : 0);
       const list = (d.recent || []).filter(r => Date.parse(r.commence_time) > now && (r.play || r.played)).sort((a, b) => (vr(b) - vr(a)) || (best.has(b.id) - best.has(a.id)) || ((b.final4 || b.final || b.final2 || b.final3) - (a.final4 || a.final || a.final2 || a.final3)) || (Date.parse(a.commence_time) - Date.parse(b.commence_time))).slice(0, 4);
       $('today').innerHTML = list.length ? list.map(r => `<div class="trow"><div class="t"><b>${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
-        <div class="w"><b><a class="tlink" href="${liveUrl(r.home, r.away)}" rel="noopener" onclick="rememberSpot()">${esc(r.home)} – ${esc(r.away)}</a></b><small>${esc(r.pick === '1' ? '1' : r.pick === '2' ? '2' : 'X')} su ${esc(r.played ? r.played.book : r.play.book)}${r.played ? ' · giocata ✍️' : ''}</small>${r.played ? '' : r.verdict ? `<small class="tverd ${r.verdict.play}">${r.verdict.play === 'yes' ? `🟢 Giocala · ${heroImg(r.oceani ? 'oceani' : r.prova ? 'prova' : r.coppe ? 'coppe' : r.liquid ? 'oceano' : 'fascia', 16)} ${r.oceani ? 'Justice League' : r.prova ? '🧪 Prova (simulata)' : r.liquid ? 'Aquaman' : 'Capitan America'}${r.top ? ' · 💎 Top' : ' · ⭐ Buona'}` : r.verdict.play === 'wait' ? '🟡 ' + esc(r.verdict.text) : '🔴 ' + esc(r.verdict.text)}</small>` : ''}</div>
+        <div class="w"><b><a class="tlink" href="${liveUrl(r.home, r.away, r.commence_time)}" rel="noopener" onclick="rememberSpot()">${esc(r.home)} – ${esc(r.away)}</a></b><small>${esc(r.pick === '1' ? '1' : r.pick === '2' ? '2' : 'X')} su ${esc(r.played ? r.played.book : r.play.book)}${r.played ? ' · giocata ✍️' : ''}</small>${r.played ? '' : r.verdict ? `<small class="tverd ${r.verdict.play}">${r.verdict.play === 'yes' ? `🟢 Giocala · ${heroImg(r.oceani ? 'oceani' : r.prova ? 'prova' : r.coppe ? 'coppe' : r.liquid ? 'oceano' : 'fascia', 16)} ${r.oceani ? 'Justice League' : r.prova ? '🧪 Prova (simulata)' : r.liquid ? 'Aquaman' : 'Capitan America'}${r.top ? ' · 💎 Top' : ' · ⭐ Buona'}` : r.verdict.play === 'wait' ? '🟡 ' + esc(r.verdict.text) : '🔴 ' + esc(r.verdict.text)}</small>` : ''}</div>
         <div class="q">${num(r.played ? r.played.odd : r.play.odd, 2)}</div></div>`).join('')
         : '<div class="empty">Nessun segnale giocabile sui tuoi siti in arrivo per ora. Il CRM controlla ' + scanTxt() + '.</div>';
     } catch (e) { $('today').innerHTML = '<div class="empty">Non riesco a caricare i segnali di oggi: ' + esc(e.message) + '</div>'; }
@@ -1664,7 +1664,7 @@
             const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : started ? '⏳' : '🕒';
             const right = fin ? `<b class="pr ${cls(x.pnlEur)}">${signedMoney(x.pnlEur || 0)}</b>` : `<small class="muted pr">${started ? 'in corso' : 'alle ' + new Date(st).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' })}</small>`;
             // 8/12 (Christian: "un link per vedere le partite"): sotto ogni giocata il tasto per seguirla su Google (risultato dal vivo)
-            const go = `<a class="golive${started && !fin ? ' on' : ''}" href="${liveUrl(x.home, x.away)}" target="_blank" rel="noopener" onclick="rememberSpot()">${fin ? '🔎 Vedi com\'è finita' : started ? '🔴 Segui in diretta' : '🔎 Vedi la partita'}</a>`;
+            const go = `<a class="golive${started && !fin ? ' on' : ''}" href="${liveUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener" onclick="rememberSpot()">${fin ? '🔎 Vedi com\'è finita' : started ? '🔴 Segui in diretta' : '🔎 Vedi la partita'}</a>`;
             return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel2[x.selection] || ''} su ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}</small>${go}</div>${right}</div>`; };
           return `<section class="block"><h3>🎯 Le tue giocate</h3><div class="card3">
             ${open2.length ? open2.map(row).join('') : '<p class="muted" style="margin:4px 0">Niente in corso adesso.</p>'}
@@ -2112,7 +2112,9 @@
   async function loadLearnMap() { try { const L = await getJson('/api/tracker/learning'); learnMap = Object.fromEntries((L.upcoming || []).map(u => [u.id, u])); } catch (e) { learnMap = {}; } }
   // 24/11: nell'archivio il sito e' quello con la quota piu' alta del mercato, anche se Christian non ci ha il conto (es. Netwin)
   const notMine = b => myBookNames.length > 0 && !myBookNames.some(n => nk(n) === nk(b)); const nk = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/it$/, '');
-  const liveUrl = (h, a) => 'https://www.google.com/search?q=' + encodeURIComponent(`${h} - ${a}`);
+  // 8/12 (Christian: "mi esce una partita vecchia"): con la data nella ricerca Google mostra la partita di quel giorno, non un'amichevole di anni fa
+  const liveUrl = (h, a, when) => { const d = when && Date.parse(when) ? ' ' + new Date(when).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Rome' }) : '';
+    return 'https://www.google.com/search?q=' + encodeURIComponent(`${h} - ${a}${d}`); };
   // il testo e l'indirizzo li aggiorna paintDots ogni minuto (prima, durante e dopo la partita)
   const liveLink = (h, a) => `<a class="live" data-q="${esc(h + ' - ' + a)}" href="${liveUrl(h, a)}" rel="noopener" onclick="rememberSpot()">🔎 Partita su Google</a>`;
   // ⏱️ il momento giusto: mancano meno di 3 ore e la quota sui tuoi siti e' ancora almeno la minima (dai dati: piu' vicino, piu' valore)
@@ -2567,7 +2569,7 @@
         const rowOf = r => { const m = String(r.result_score || '').match(/(\d+)\s*-\s*(\d+)/), o = m ? (+m[1] > +m[2] ? '1' : +m[1] === +m[2] ? 'X' : '2') : null, mk = p => o ? (p === o ? ' ✅' : ' ❌') : '';
             const esito = r.result === 'won' ? `<span class="res won">✅ VINTA</span>` : r.result === 'lost' ? `<span class="res lost">❌ PERSA</span>` : r.result === 'void' ? `<span class="res">annullata</span>` : `<span class="res wait">⏳ da leggere</span>`;
             return `<div class="arow"><span class="t">${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</span>
-            <span class="m">${chipOf(r)}<a class="tlink" href="${liveUrl(r.home, r.away)}" rel="noopener" onclick="rememberSpot()">${esc(r.home)} – ${esc(r.away)}</a>
+            <span class="m">${chipOf(r)}<a class="tlink" href="${liveUrl(r.home, r.away, r.commence_time)}" rel="noopener" onclick="rememberSpot()">${esc(r.home)} – ${esc(r.away)}</a>
               <small>Puntata <b>${esc(r.pick)}</b> a <b>${num(r.odd, 2)}</b> su ${esc(r.book)}${notMine(r.book) ? ' <span class="muted">(sito che non hai)</span>' : ''}${r.played ? ` · ✍️ giocata a ${num(r.played.odd, 2)}` : ''}</small>
               ${!r.played && r.skipped ? `<small class="skipline">🚫 Non giocata: <b>${esc(r.skipped.label)}</b>${r.skipped.odd ? ` (${r.skipped.book ? esc(r.skipped.book) + ' ' : ''}${num(r.skipped.odd, 2)})` : ''}${r.skipped.at ? ` · segnalato alle ${new Date(r.skipped.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}` : ''}</small>` : ''}
               ${alertLine(r, { noSkip: true })}
