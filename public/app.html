@@ -319,6 +319,17 @@
 .pgrid>div{display:flex;flex-direction:column;gap:1px;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);min-width:0}
 .pgrid small{font-size:12px;color:var(--muted)}.pgrid b{font-family:var(--display);font-size:25px;line-height:1.05;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pgrid>div.boost{border-color:var(--ok)}.pgrid>div.boost small{color:var(--ok)}.pgrid>div.min{border-color:#e0b45a}.pgrid>div.min b{color:#e0b45a}
+/* 8/12: scheda ⭐ compatta (Oggi) */
+.orow.tk{display:block;padding:14px 14px 12px}.tkh{display:flex;gap:12px;align-items:flex-start}.tkh .ot{width:auto;min-width:48px}.tkh .om .vline{margin-top:4px}
+.orow.tk .pgrid{grid-template-columns:1.3fr 1fr 1fr;max-width:none;margin-top:12px}.orow.tk .pgrid>div.bk{grid-column:auto}.orow.tk .fragile{max-width:none}
+.orow.tk .ostake{margin-top:4px}
+.tkact{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.tkact>.pact{display:contents}.tkact>.booklink{margin-top:0}
+.tkact .quickbtn,.tkact>.booklink{display:flex;flex-direction:column;justify-content:center;min-height:58px;padding:9px 12px;font-size:16px;line-height:1.2}
+.tkact .quickbtn small{font-weight:500;font-size:13px;opacity:.85}.tkact .quickbtn small b{font-weight:700}
+.tkact .playbtn{width:100%;margin:0;padding:8px 10px;border:1px solid var(--line);color:var(--muted);font-weight:600}
+.tkact .playform,.tkact>.played,.tkact>.pact>.played{grid-column:1 / -1}
+.grp{font:700 15px/1.2 var(--body);color:var(--muted);margin:30px 0 10px;letter-spacing:.2px}.grp small{font-weight:500}
+.block.scalata{margin-bottom:16px}.scalmini{border:1.5px dashed var(--line);border-radius:16px;padding:12px 16px}
 .ordn{display:inline-grid;place-items:center;min-width:28px;height:28px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg,#0d1a14);font-size:17px;font-weight:800;vertical-align:middle}
 .fragile{margin:6px 0 2px;padding:6px 10px;border-radius:10px;background:rgba(224,180,90,.12);border:1px dashed #e0b45a;font-size:14px;max-width:340px}
 .ckgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ckgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.ckgrid .ckwide{grid-column:1 / -1}
@@ -1188,7 +1199,7 @@
   function bookLink(r) {
     const b = r && r.play && r.play.book, url = b && BOOK_URL[b]; if (!url) return '';
     const team = shortTeam(r.selection === 'away' ? r.away : r.home);
-    return `<a class="booklink" href="${url}" target="_blank" rel="noopener" onclick="copyTeam(${JSON.stringify(team).replace(/"/g, '&quot;')}, this)">Apri ${esc(b)} ↗ <small>📋 copia «${esc(team)}» da incollare nella ricerca</small></a>`;
+    return `<a class="booklink" href="${url}" target="_blank" rel="noopener" onclick="copyTeam(${JSON.stringify(team).replace(/"/g, '&quot;')}, this)">Apri ${esc(b)} ↗ <small>📋 copia «${esc(team)}» per la ricerca</small></a>`;
   }
   // 8 novembre 2026: il nome da cercare sui siti italiani ("Internazionale" li' e' "Inter")
   const TEAM_NICK = { 'internazionale': 'Inter', 'fc internazionale milano': 'Inter', 'inter milan': 'Inter', 'ac milan': 'Milan', 'as roma': 'Roma', 'ss lazio': 'Lazio', 'ssc napoli': 'Napoli', 'juventus fc': 'Juventus', 'hellas verona': 'Verona', 'atalanta bc': 'Atalanta', 'acf fiorentina': 'Fiorentina', 'paris saint germain': 'PSG', 'paris saint-germain': 'PSG', 'manchester united': 'Manchester Utd', 'bayern munich': 'Bayern', 'fc bayern munchen': 'Bayern' };
@@ -1331,7 +1342,7 @@
     if (r.skipped) return `<div class="played no">🚫 Non giocata: ${esc(r.skipped.label)} <button class="linkbtn" onclick="undoSkip(${Number(r.skipped.id)})">annulla</button></div>`;
     // 6/12 (Christian: "devo muovermi il piu' velocemente possibile"): sulla scheda da giocare un tocco solo, con puntata e quota della scheda
     const sh = quick && stakeShown[r.id];
-    if (sh && sh.odd > 1) return `<div class="pact"><button class="quickbtn" onclick="quickPlay(${Number(r.id)}, this)">✅ Fatto: <b>${num(sh.stake, sh.stake % 1 ? 2 : 0)} €</b> a <b>${num(sh.odd, 2)}</b> su ${esc(sh.book)}</button><button class="playbtn" onclick="openPlay(${Number(r.id)}, this)">✍️ A un'altra quota</button><button class="playbtn skipbtn" onclick="openSkip(${Number(r.id)}, this)">🚫 Non giocata</button><div class="playform"></div></div>`;
+    if (sh && sh.odd > 1) return `<div class="pact"><button class="quickbtn" onclick="quickPlay(${Number(r.id)}, this)">✅ Fatto <small><b>${num(sh.stake, sh.stake % 1 ? 2 : 0)} €</b> a <b>${num(sh.odd, 2)}</b> su ${esc(sh.book)}</small></button><button class="playbtn" onclick="openPlay(${Number(r.id)}, this)">✍️ A un'altra quota</button><button class="playbtn skipbtn" onclick="openSkip(${Number(r.id)}, this)">🚫 Non giocata</button><div class="playform"></div></div>`;
     return `<div class="pact"><button class="playbtn" onclick="openPlay(${Number(r.id)}, this)">✍️ Ho giocato</button><button class="playbtn skipbtn" onclick="openSkip(${Number(r.id)}, this)">🚫 Non giocata</button><div class="playform"></div></div>`;
   }
   // 👥 consenso dei siti: quanti pagano sopra il giusto; ⚠️ quota isolata se la tua quota supera dell'8% la mediana degli altri
@@ -1536,13 +1547,15 @@
     // 6/12 (Christian: "quando gioco vado di fretta: sito, quota, euro devono essere chiarissimi"): le tre cose da fare in tre caselle
     // grandi (quanto, dove, quota minima), sotto il secondo sito e l'orario. La puntata si ricorda per "Ho giocato" (prima era sempre 1 €).
     if (!no && !r.played && !r.skipped) stakeShown[r.id] = { book, odd: Number(r.play ? r.play.odd : r.odd), stake: stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1 };
-    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div${/💪/.test(full) ? ' class="boost"' : ''}><small>Punta${/💪/.test(full) ? ' · 💪 +25%' : ''}</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${r.__soon && !(r.__gr > 3) ? `<div class="fragile">🔬 Trovata a meno di 2 ore dal via: in coda e in osservazione (finora quelle così hanno reso meno), giocala dopo le altre</div>` : ''}${r.__gr > 3 ? `<div class="fragile">🔬 ${r.__gr}ª ⭐ di ${esc(r.league || 'questo girone')} oggi: in coda e in osservazione (dalla 4ª dello stesso girone hanno reso meno), giocala dopo le altre</div>` : ''}${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
+    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b>${esc(book)}</b></div><div${/💪/.test(full) ? ' class="boost"' : ''}><small>Punta${/💪/.test(full) ? ' · 💪 +25%' : ''}</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${r.__soon && !(r.__gr > 3) ? `<div class="fragile">🔬 Trovata a meno di 2 ore dal via: in coda e in osservazione (finora quelle così hanno reso meno), giocala dopo le altre</div>` : ''}${r.__gr > 3 ? `<div class="fragile">🔬 ${r.__gr}ª ⭐ di ${esc(r.league || 'questo girone')} oggi: in coda e in osservazione (dalla 4ª dello stesso girone hanno reso meno), giocala dopo le altre</div>` : ''}${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `⏰ gioca tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, full)}</details>`;
     const acts = no && !r.played && !r.skipped ? '' : `${r.played || r.skipped ? '' : bookLink(r)}${playActions(r, { quick: true })}`;
-    return `<article class="orow${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
-      <div class="ot"><b>${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
-      <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${head}${play}${acts}${why}</div>
-      <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></article>`;
+    // 8/12 (Christian: "organizza graficamente Oggi"): in alto ora, squadre e quota; sotto, a tutta larghezza, cosa/dove/quanto
+    // e i due tasti affiancati (Apri il sito | Fatto): una ⭐ sta in mezzo schermo invece che in uno e mezzo
+    return `<article class="orow tk${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
+      <div class="tkh"><div class="ot"><b>${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
+      <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${head}</div>
+      <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></div>${play}${acts ? `<div class="tkact">${acts}</div>` : ''}${why}</article>`;
   }
   async function loadOggi() {
     const el = $('oggi'); if (!el) return;
@@ -1598,8 +1611,6 @@
             : `<div class="oempty">${room ? `Niente adesso · prossimo controllo ${(() => { const h = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false }) * 1, nx = SCAN_HOURS.find(x => x > h); return nx != null ? 'alle ' + nx : 'domattina alle ' + SCAN_HOURS[0]; })()}` : 'Hai già fatto le giocate di oggi.'}</div>`}
         </section>
         ${colpaccioHtml(d.colpaccio)}
-        ${checkBoxHtml()}
-        <div id="pagellaBox">${window.__PAG || ''}</div>
         ${mine.length ? (() => {
           // 29/11 (Christian): in corso e da giocare sempre aperte; le finite in una riga col conto, si aprono con "vedi". Il giorno dopo restano solo in Giocate.
           const isDone = x => x.result === 'won' || x.result === 'lost' || x.result === 'void', open2 = mine.filter(x => !isDone(x)), dn = mine.filter(isDone);
@@ -1612,6 +1623,11 @@
             ${open2.length ? open2.map(row).join('') : '<p class="muted" style="margin:4px 0">Niente in corso adesso.</p>'}
             ${dn.length ? `<details class="pmore fin"><summary><b>✅ Finite oggi: ${w} ${w === 1 ? 'vinta' : 'vinte'} su ${dn.length} · <span class="${cls(pl)}">${signedMoney(pl)}</span></b> <span class="muted">vedi</span></summary>${dn.map(row).join('')}</details>` : ''}
           </div></section>`; })() : ''}
+        ${todo.length ? `<section class="block"><h3>✏️ Da segnare</h3><div class="card3">${todo.slice(0, 6).map(x => `<div class="otodo">${esc(x.home)} – ${esc(x.away)}<small>${esc(x.book)} ${num(x.odd, 2)}</small></div>`).join('')}<button class="primary wide" onclick="show('bankroll')">Segna i risultati</button></div><p class="muted">Quelle delle serie maggiori si chiudono da sole entro domattina.</p></section>` : ''}
+        ${(d.checks || []).filter(x => !checksDone.has(x.id)).length ? `<section class="block"><h3>🔍 Risultati da ricontrollare</h3><div class="card3">${d.checks.filter(x => !checksDone.has(x.id)).map(x => `<div class="ocheck"><b>${esc(x.match)}</b><small>Hai scritto <b>${esc(x.mine)}</b>, per ${esc(x.src || 'la fonte ufficiale')} è <b>${esc(x.official)}</b> (90 minuti). <a class="tlink" href="${resUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener">🔎 verifica</a></small>
+            <div class="pact"><button class="playbtn" onclick="fixCheck(${x.id}, '${esc(x.official)}', this)">Usa ${esc(x.official)}</button><button class="playbtn skipbtn" onclick="keepCheck(${x.id}, this)">Il mio è giusto</button></div></div>`).join('')}</div></section>` : ''}
+        ${alerts.length ? `<section class="block"><h3>Avvisi</h3><div class="list card3">${alerts.slice(0, 3).map(a => `<div>${sdot(a.lv)}<div><b>${esc(a.t)}</b><span class="muted">${esc(a.s)}</span></div></div>`).join('')}</div></section>` : ''}
+        <h3 class="grp">🎲 Altre giocate <small>· piccole, a parte dalle ⭐</small></h3>
         <section class="block scalata" id="scalataSlot">${SCALATA_HTML}</section>
         ${(() => { const sb = d.svagoBudget; if (!sb || !sb.on) return '';
           const sv = (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
@@ -1620,10 +1636,9 @@
             <p class="muted" style="font-size:13.5px;margin:2px 0 6px;">Il risultato più probabile, non giocate di valore: in media si perde circa il 7%. Questo mese ${signedMoney(sb.pnlMonth)}, perdita massima ${money(sb.monthLossEur)} (restano ${money(left)}).</p>
             ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : sv.length ? sv.map(oggiRow).join('') : `<div class="oempty">Niente Svago adesso: compaiono con le prossime scansioni (${scanTxt()}).</div>`}</details>`; })()}
         ${doppieHtml(d.doppie)}
-        ${todo.length ? `<section class="block"><h3>✏️ Da segnare</h3><div class="card3">${todo.slice(0, 6).map(x => `<div class="otodo">${esc(x.home)} – ${esc(x.away)}<small>${esc(x.book)} ${num(x.odd, 2)}</small></div>`).join('')}<button class="primary wide" onclick="show('bankroll')">Segna i risultati</button></div><p class="muted">Quelle delle serie maggiori si chiudono da sole entro domattina.</p></section>` : ''}
-        ${(d.checks || []).filter(x => !checksDone.has(x.id)).length ? `<section class="block"><h3>🔍 Risultati da ricontrollare</h3><div class="card3">${d.checks.filter(x => !checksDone.has(x.id)).map(x => `<div class="ocheck"><b>${esc(x.match)}</b><small>Hai scritto <b>${esc(x.mine)}</b>, per ${esc(x.src || 'la fonte ufficiale')} è <b>${esc(x.official)}</b> (90 minuti). <a class="tlink" href="${resUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener">🔎 verifica</a></small>
-            <div class="pact"><button class="playbtn" onclick="fixCheck(${x.id}, '${esc(x.official)}', this)">Usa ${esc(x.official)}</button><button class="playbtn skipbtn" onclick="keepCheck(${x.id}, this)">Il mio è giusto</button></div></div>`).join('')}</div></section>` : ''}
-        ${alerts.length ? `<section class="block"><h3>Avvisi</h3><div class="list card3">${alerts.slice(0, 3).map(a => `<div>${sdot(a.lv)}<div><b>${esc(a.t)}</b><span class="muted">${esc(a.s)}</span></div></div>`).join('')}</div></section>` : ''}`;
+        <h3 class="grp">🧰 Strumenti</h3>
+        ${checkBoxHtml()}
+        <div id="pagellaBox">${window.__PAG || ''}</div>`;
       lastLoad = Date.now();
     } catch (e) {
       el.innerHTML = `<section class="ostate bad">${sdot('bad')}<b>Non riesco a caricare i dati</b></section><p class="muted">${esc(e.message)}. Se il server si stava svegliando, riprova tra un minuto.</p><button class="primary retry" onclick="loadHome()">Riprova</button>`;
@@ -1873,7 +1888,7 @@
   function checkBoxHtml() {
     const books = [['snai', 'Snai'], ['888sport_it', '888sport'], ['eurobet', 'Eurobet'], ['goldbet', 'Goldbet']];
     const V = window.__CKV || {}, val = k => V[k] !== undefined ? ` value="${esc(V[k])}"` : '', sel = (k, v) => V[k] === v ? ' selected' : '';   // Oggi si ridisegna: i campi restano
-    return `<details class="block ckbox"${window.__CKOPEN ? ' open' : ''} ontoggle="window.__CKOPEN = this.open"><summary><h3 style="display:inline">🔍 Controlla una quota maggiorata</h3><small class="muted"> · il CRM ti dice se conviene</small></summary>
+    return `<details class="fold quiet ckbox"${window.__CKOPEN ? ' open' : ''} ontoggle="window.__CKOPEN = this.open"><summary><span>🔍 Controlla una quota maggiorata</span><small>il CRM ti dice se conviene · 1 credito</small></summary>
       <div class="card3"><p class="muted" style="margin:0 0 8px">Scrivi la partita, l'esito e la quota che ti offre il sito. Solo <b>1, X o 2</b> (niente over, combinate o marcatori). Ogni controllo usa 1 credito; per 20 minuti i controlli successivi sono gratis.</p>
       <div class="ckgrid"><label class="ckwide">Partita<input id="ck_q" type="text" placeholder="es. Inter Barcellona" autocomplete="off"${val('q')} oninput="ckKeep()"></label>
       <label>Esito<select id="ck_p" onchange="ckKeep()">${['1', 'X', '2'].map(x => `<option${sel('p', x)}>${x}</option>`).join('')}</select></label>
@@ -1914,7 +1929,7 @@
     const dm = ymd => new Date(ymd + 'T12:00:00Z').toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' });
     const L = G.last, C = G.current;
     const rows = L.marks.map(m => `<div class="pgrow ${m.mood}"><span class="pgic">${ic[m.mood]}</span><span class="pglab">${esc(m.label)}</span><b class="pgval">${esc(m.value)}</b><small class="muted pggoal">obiettivo ${esc(m.goal)}</small></div>`).join('');
-    const html = `<details class="block pagella"${monday || window.__PAGOPEN ? ' open' : ''} ontoggle="window.__PAGOPEN = this.open"><summary><h3 style="display:inline">🏆 Pagella della settimana</h3><small class="muted"> · dal ${dm(L.label)}</small></summary>
+    const html = `<details class="fold quiet pagella"${monday || window.__PAGOPEN ? ' open' : ''} ontoggle="window.__PAGOPEN = this.open"><summary><span>🏆 Pagella della settimana</span><small>dal ${dm(L.label)} · ⭐ prese in tempo ${esc((L.marks.find(m => m.key === 'prese') || {}).value || '–')}</small></summary>
       <div class="card3">${rows}
         <div class="pgtodo">🎯 <b>Da migliorare:</b> ${esc(L.todo)}</div>
         <p class="muted" style="margin:8px 0 0;font-size:13.5px">Soldi della settimana: ${L.week.n ? `${L.week.won} vinte su ${L.week.n} · <b class="${cls(L.week.pnl)}">${signedMoney(L.week.pnl)}</b>` : 'nessuna giocata chiusa'} · conta il mese, non il giorno.</p>
