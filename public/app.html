@@ -469,8 +469,8 @@
           <button data-m="set" onclick="setBankMode(this)">Imposta saldo</button>
         </div>
         <label for="bankAmount" class="muted" id="bankLabel">Importo da depositare</label>
-        <input type="number" id="bankAmount" inputmode="decimal" step="0.01" placeholder="0,00">
-        <input type="text" id="bankNote" placeholder="Nota (facoltativa)">
+        <input autocomplete="off" type="number" id="bankAmount" inputmode="decimal" step="0.01" placeholder="0,00">
+        <input autocomplete="off" type="text" id="bankNote" placeholder="Nota (facoltativa)">
         <button class="primary" onclick="submitBank()">Conferma</button>
         <div id="bankMsg" class="muted" style="margin-top:10px;"></div>
       </div>
@@ -532,7 +532,10 @@
   <div class="sheet">
     <h3 id="keyTitle">Serve la chiave</h3>
     <div class="muted">Scrivila una volta sola (quella che c'era negli indirizzi dopo "key="). Resta salvata solo su questo telefono.</div>
-    <input type="password" id="keyInput" placeholder="Chiave segreta" autocomplete="off" aria-label="Chiave segreta">
+    <!-- 9/12 (Christian: "mi esce 'usare la password salvata?' quando vado a scrivere"): la chiave sta in un modulo tutto suo,
+         cosi' Chrome non scambia le altre caselle (quote, saldi) per il nome utente della chiave -->
+    <form id="keyForm" onsubmit="unlock(); return false;" autocomplete="on"><input type="text" name="username" value="crm" autocomplete="username" hidden aria-hidden="true">
+    <input type="password" id="keyInput" name="password" placeholder="Chiave segreta" autocomplete="current-password" aria-label="Chiave segreta"></form>
     <div id="lockMsg" class="muted"></div>
     <div class="btns"><button class="primary" onclick="unlock()">Sblocca</button><button class="ghost" onclick="closeKey()">Annulla</button></div>
   </div>
@@ -1755,8 +1758,8 @@
     if (!BOOKCASH) return '';
     const info = b => b.saldo === null ? 'scrivi quanto c\'è adesso sul sito' : `${b.open ? `in gioco ${num(b.open, 2)} € · ` : ''}${b.bets ? `${b.bets} giocate, ${signedMoney(b.pnl)}` : 'nessuna giocata'}${b.deposit != null ? ` · versato ${num(b.deposit, 2)} €` : ''} · scritto il ${new Date(b.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`;
     const rows = BOOKCASH.books.map(b => `<details class="bcrow"><summary><span class="sdot ${b.saldo === null ? 'info' : b.saldo >= 5 ? 'ok' : 'warn'}"></span><span class="bcn"><b>${esc(b.name)}</b><small class="muted tnum">${info(b)}</small></span><b class="bcv num">${b.saldo === null ? '–' : num(b.saldo, 2) + ' €'}</b><span class="bced">✏️</span></summary>
-      <div class="bcform"><label>Saldo sul sito <span><input id="bc_${b.key}" type="number" inputmode="decimal" min="0" step="1" value="" placeholder="${b.saldo === null ? 'saldo' : num(b.saldo, 2)}"> €</span></label>
-        <label>Versato, bonus o prelevato <span><input id="bv_${b.key}" type="number" inputmode="decimal" step="0.01" value="" placeholder="50 o -20"> €</span></label>
+      <div class="bcform"><label>Saldo sul sito <span><input autocomplete="off" id="bc_${b.key}" type="number" inputmode="decimal" min="0" step="1" value="" placeholder="${b.saldo === null ? 'saldo' : num(b.saldo, 2)}"> €</span></label>
+        <label>Versato, bonus o prelevato <span><input autocomplete="off" id="bv_${b.key}" type="number" inputmode="decimal" step="0.01" value="" placeholder="50 o -20"> €</span></label>
         <button class="chipbtn" onclick="saveBookCash('${b.key}', this)">Salva</button></div></details>`).join('');
     return `<h4 class="sechead" style="margin:16px 0 6px">🏦 Saldo per sito ${BOOKCASH.total !== null ? `<small class="muted tnum">· totale ${num(BOOKCASH.total, 2)} €</small>` : ''}</h4>
       <div class="card3 bcbox">${rows}</div>
@@ -1770,7 +1773,7 @@
   }
   // 30/11: quota minima della scalata = almeno 2 e vantaggio dal 5% (dal 6/12, come le regole della scalata)
   const scalMin = n => { const p = Number(n.prob); return Math.max(2, p > 0 ? Math.ceil(1.05 / p * 100) / 100 : 0); };
-  const scalOddForm = (n, hide) => `<div class="tnum" style="margin-top:8px;display:${hide ? 'none' : 'flex'};gap:8px;align-items:center;flex-wrap:wrap">✍️ Ho giocato a quota <input id="sq_${n.id}" data-min="${scalMin(n)}" type="number" inputmode="decimal" step="0.01" min="1.01" value="${num(n.played_odd || n.odd, 2).replace(',', '.')}" style="width:80px"> <button class="chipbtn" onclick="saveScalOdd(${n.id}, this)">Salva</button></div>`;
+  const scalOddForm = (n, hide) => `<div class="tnum" style="margin-top:8px;display:${hide ? 'none' : 'flex'};gap:8px;align-items:center;flex-wrap:wrap">✍️ Ho giocato a quota <input autocomplete="off" id="sq_${n.id}" data-min="${scalMin(n)}" type="number" inputmode="decimal" step="0.01" min="1.01" value="${num(n.played_odd || n.odd, 2).replace(',', '.')}" style="width:80px"> <button class="chipbtn" onclick="saveScalOdd(${n.id}, this)">Salva</button></div>`;
   async function saveScalOdd(id, btn) {
     const v = Number(String($('sq_' + id).value).replace(',', '.')); if (!(v > 1)) { alert('Scrivi la quota a cui hai giocato, per esempio 1,96'); return; }
     const mn = Number($('sq_' + id).dataset.min) || 0;
@@ -1816,8 +1819,8 @@
         ${KCAL && KCAL.bands ? `<p class="muted tnum" style="font-size:13px;margin:0 0 8px;">🧮 Vantaggio che resta alla chiusura, ricalcolato ogni settimana (ultimo ${new Date(KCAL.updatedAt).toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })}): ${KCAL.bands.map(b => `${b.hi == null ? 'sopra ' + b.lo : b.lo ? b.lo + '–' + b.hi : 'sotto ' + b.hi}% <b>${num(b.factor * 100, 0)}%</b>${b.fromData ? '' : ' (fisso, poche partite)'}`).join(' · ')}</p>` : ''}
         ${bookCashHtml()}
         <details class="why"><summary>cambia la cassa scritta a mano o quella della scalata</summary>
-          <div class="prow" style="margin:6px 0 4px"><span class="sdot ${S.kellyCassa ? 'ok' : 'info'}"></span><div><b>Cassa Kelly di riserva:</b> <input id="kellyIn" type="number" inputmode="decimal" min="10" step="10" value="${S.kellyCassa || ''}" placeholder="es. 500" style="width:100px"> € <button class="chipbtn" onclick="saveKelly(this)">Salva</button><br><small class="muted">si usa solo se mancano i saldi dei siti</small></div></div>
-          <div class="prow" style="margin:0 0 4px"><span class="sdot ${S.cassa ? 'ok' : 'info'}"></span><div><b>Cassa scalata:</b> <input id="scalIn" type="number" inputmode="decimal" min="10" step="10" value="${S.cassa || ''}" placeholder="es. 250" style="width:100px"> € <button class="chipbtn" onclick="saveScalCassa(this)">Salva</button><br><small class="muted">la partenza è la cassa ÷ 250; quando raddoppia, ritira la cassa iniziale</small></div></div>
+          <div class="prow" style="margin:6px 0 4px"><span class="sdot ${S.kellyCassa ? 'ok' : 'info'}"></span><div><b>Cassa Kelly di riserva:</b> <input autocomplete="off" id="kellyIn" type="number" inputmode="decimal" min="10" step="10" value="${S.kellyCassa || ''}" placeholder="es. 500" style="width:100px"> € <button class="chipbtn" onclick="saveKelly(this)">Salva</button><br><small class="muted">si usa solo se mancano i saldi dei siti</small></div></div>
+          <div class="prow" style="margin:0 0 4px"><span class="sdot ${S.cassa ? 'ok' : 'info'}"></span><div><b>Cassa scalata:</b> <input autocomplete="off" id="scalIn" type="number" inputmode="decimal" min="10" step="10" value="${S.cassa || ''}" placeholder="es. 250" style="width:100px"> € <button class="chipbtn" onclick="saveScalCassa(this)">Salva</button><br><small class="muted">la partenza è la cassa ÷ 250; quando raddoppia, ritira la cassa iniziale</small></div></div>
         </details>`;
       if (kb) kb.hidden = false;
       // Scalata
@@ -1897,7 +1900,7 @@
       <div class="pgrid"><div><small>Su</small><b>${esc(x.bookName)}</b></div><div class="min"><small>Gioca solo da</small><b>1,50</b></div></div>
       <p class="muted" style="margin:4px 0 6px;font-size:13.5px">Esce circa <b>${num(x.prob * 10, 1)} volte su 10</b> · quota stimata ${num(x.est, 2)} · 1 €</p>
       <div class="pact">${bookLink({ play: { book: x.bookName }, home: x.home, away: x.away, selection: x.dc === 'X2' ? 'away' : 'home' })}
-        <label class="dcodd">Quota trovata<input id="dco_${x.id}" type="number" inputmode="decimal" step="0.01" placeholder="1,52"></label>
+        <label class="dcodd">Quota trovata<input autocomplete="off" id="dco_${x.id}" type="number" inputmode="decimal" step="0.01" placeholder="1,52"></label>
         <button class="quickbtn" onclick="dcPlayed(${Number(x.id)}, this)">✅ Fatto: 1 €</button><button class="playbtn skipbtn" onclick="dcSkip(${Number(x.id)}, this)">🚫 Non c'era a 1,50</button></div></article>`;
     // 9/12 (Christian: "poche informazioni"): la doppia giocata come le altre giocate di Oggi: cosa vuol dire, ora o stato,
     // risultato, quanto vinci, quante volte esce e il tasto per seguirla
@@ -1962,9 +1965,9 @@
       <div class="card3"><p class="muted" style="margin:0 0 8px">Scrivi la partita, l'esito e la quota che ti offre il sito. Solo <b>1, X o 2</b> (niente over, combinate o marcatori). Ogni controllo usa 1 credito; per 20 minuti i controlli successivi sono gratis.</p>
       <div class="ckgrid"><label class="ckwide">Partita<input id="ck_q" type="text" placeholder="es. Inter Barcellona" autocomplete="off"${val('q')} oninput="ckKeep()"></label>
       <label>Esito<select id="ck_p" onchange="ckKeep()">${['1', 'X', '2'].map(x => `<option${sel('p', x)}>${x}</option>`).join('')}</select></label>
-      <label>Quota<input id="ck_o" type="number" inputmode="decimal" step="0.01" placeholder="2,60"${val('o')} oninput="ckKeep()"></label>
+      <label>Quota<input autocomplete="off" id="ck_o" type="number" inputmode="decimal" step="0.01" placeholder="2,60"${val('o')} oninput="ckKeep()"></label>
       <label>Sito<select id="ck_b" onchange="ckKeep()">${books.map(([k, n]) => `<option value="${k}"${sel('b', k)}>${n}</option>`).join('')}</select></label>
-      <label>Tetto promo (€)<input id="ck_m" type="number" inputmode="decimal" step="1" placeholder="se c'è"${val('m')} oninput="ckKeep()"></label></div>
+      <label>Tetto promo (€)<input autocomplete="off" id="ck_m" type="number" inputmode="decimal" step="1" placeholder="se c'è"${val('m')} oninput="ckKeep()"></label></div>
       <button class="quickbtn" style="margin-top:10px" onclick="runCheck()">🔍 Controlla</button><div id="ck_out">${window.__CKOUT || ''}</div></div></details>`;
   }
   function ckKeep() { window.__CKV = { q: $('ck_q').value, p: $('ck_p').value, o: $('ck_o').value, b: $('ck_b').value, m: $('ck_m').value }; }
@@ -2288,8 +2291,8 @@
     const shown = stakeShown[id], st0 = shown && shown.book === book ? shown.stake : (r.best || r.planB) ? stakeFor(r, book, odd) : shown ? shown.stake : 1;
     box.innerHTML = `<div class="pf"><label>Sito<select class="f-book">${PLAY_BOOKS.map(b => `<option${b === book ? ' selected' : ''}>${b}</option>`).join('')}</select></label>
       ${offRule(r) ? `<div class="warnbox" style="font-size:14px;margin:4px 0">${offRule(r)}</div>` : ''}
-      <label>Quota presa<input class="f-odd" type="number" inputmode="decimal" step="0.01" value="${odd}" oninput="edgeHint(${id}, this)"></label><div class="f-edge" style="font-size:14px;margin:2px 0 6px">${edgeText(r, odd)}</div>
-      <label>Puntata (€)<input class="f-stake" type="number" inputmode="decimal" step="0.1" value="${Number(st0) > 0 ? Math.round(Number(st0) * 100) / 100 : 1}"></label>
+      <label>Quota presa<input autocomplete="off" class="f-odd" type="number" inputmode="decimal" step="0.01" value="${odd}" oninput="edgeHint(${id}, this)"></label><div class="f-edge" style="font-size:14px;margin:2px 0 6px">${edgeText(r, odd)}</div>
+      <label>Puntata (€)<input autocomplete="off" class="f-stake" type="number" inputmode="decimal" step="0.1" value="${Number(st0) > 0 ? Math.round(Number(st0) * 100) / 100 : 1}"></label>
       <div class="pfb"><button class="primary" onclick="savePlay(${id}, this)">Salva</button><button class="linkbtn" onclick="this.closest('.playform').innerHTML=''">Annulla</button></div><div class="muted f-msg"></div></div>`;
   }
   // 6/12: "✅ Fatto" = il modulo di "Ho giocato" riempito con sito, quota e puntata della scheda, e salvato subito
@@ -2364,7 +2367,7 @@
     if (box.innerHTML && box.dataset.kind === 'skip') { box.innerHTML = ''; box.dataset.kind = ''; return; }
     box.dataset.kind = 'skip';
     box.innerHTML = `<div class="pf"><span class="muted">Perché non l'hai giocata?</span><div class="pfb skipr">${Object.entries(SKIP_LABELS).map(([k, l]) => k === 'quota' ? `<button class="chipbtn" onclick="this.closest('.pf').querySelector('.skipodd').hidden=false">${l}</button>` : `<button class="chipbtn" onclick="saveSkip(${id}, '${k}', this)">${l}</button>`).join('')}</div>
-      <div class="skipodd" hidden style="margin-top:6px"><span class="muted">Quota che hai visto${sigById[id] && sigById[id].play ? ' su ' + esc(sigById[id].play.book) : ''} (se te la ricordi):</span> <input class="oddin" inputmode="decimal" placeholder="es. 2,60" style="width:80px"> <button class="chipbtn" onclick="saveSkip(${id}, 'quota', this, this.previousElementSibling.value)">Salva</button></div><div class="muted f-msg"></div></div>`;
+      <div class="skipodd" hidden style="margin-top:6px"><span class="muted">Quota che hai visto${sigById[id] && sigById[id].play ? ' su ' + esc(sigById[id].play.book) : ''} (se te la ricordi):</span> <input autocomplete="off" class="oddin" inputmode="decimal" placeholder="es. 2,60" style="width:80px"> <button class="chipbtn" onclick="saveSkip(${id}, 'quota', this, this.previousElementSibling.value)">Salva</button></div><div class="muted f-msg"></div></div>`;
   }
   async function saveSkip(id, reason, btn, oddSeen) {
     if (!(await ensureKey())) return;
@@ -2529,7 +2532,7 @@
   }
   // RISULTATO A MANO per i segnali italiani (le serie minori non le copre nessuna fonte gratuita): gol dei 90 minuti, si puo' correggere
   const resUrl = (h, a, t) => 'https://www.google.com/search?q=' + encodeURIComponent(`${h} ${a} risultato ${t ? new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : ''}`.trim());
-  const resEdit = (id, home, away, done, t) => `${done ? '' : `<a class="linkbtn resbtn" href="${resUrl(home, away, t)}" target="_blank" rel="noopener" onclick="rememberSpot()">🔎 vedi il risultato</a>`}<button class="linkbtn resbtn" onclick="toggleRes(this)">${done ? '✏️ correggi' : '✏️ scrivi il risultato'}</button><div class="resform" hidden data-sid="${Number(id)}" data-name="${esc((home || '') + ' – ' + (away || ''))}"><input inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(home || 'casa')}"><span>–</span><input inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(away || 'trasferta')}"><button onclick="saveItRes(this)">Salva</button><button class="linkbtn" onclick="saveItRes(this, true)">rinviata o annullata</button></div>`;
+  const resEdit = (id, home, away, done, t) => `${done ? '' : `<a class="linkbtn resbtn" href="${resUrl(home, away, t)}" target="_blank" rel="noopener" onclick="rememberSpot()">🔎 vedi il risultato</a>`}<button class="linkbtn resbtn" onclick="toggleRes(this)">${done ? '✏️ correggi' : '✏️ scrivi il risultato'}</button><div class="resform" hidden data-sid="${Number(id)}" data-name="${esc((home || '') + ' – ' + (away || ''))}"><input autocomplete="off" inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(home || 'casa')}"><span>–</span><input autocomplete="off" inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(away || 'trasferta')}"><button onclick="saveItRes(this)">Salva</button><button class="linkbtn" onclick="saveItRes(this, true)">rinviata o annullata</button></div>`;
   function toggleRes(btn) { const f = btn.nextElementSibling; if (f) { f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus(); } }
   async function saveItRes(btn, voided) {
     const box = btn.closest('.resform'), [a, b] = box.querySelectorAll('input'), name = box.dataset.name, id = Number(box.dataset.sid);
@@ -2665,7 +2668,7 @@
           <div class="stub"><span>${dt(r.kickoff, { weekday: 'short' })}</span><b>${dt(r.kickoff, { day: 'numeric' })}</b><span>${dt(r.kickoff, { hour: '2-digit', minute: '2-digit' })}</span></div>
           <div class="tmain">
             <div class="teams"><span class="dot" data-ko="${Date.parse(r.kickoff) || ''}" data-done="${r.status !== 'pending' ? 1 : 0}" role="img"></span>${esc(r.home)} – ${esc(r.away)}</div><div class="league">${esc(r.leagueName)}</div>
-            ${r.status === 'pending' ? `<div class="resform" hidden data-name="${esc((r.home || '') + ' – ' + (r.away || ''))}"><input inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(r.home || 'casa')}"><span>–</span><input inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(r.away || 'trasferta')}"><button onclick="saveResult(${r.id}, this)">Salva risultato</button></div>` : ''}
+            ${r.status === 'pending' ? `<div class="resform" hidden data-name="${esc((r.home || '') + ' – ' + (r.away || ''))}"><input autocomplete="off" inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(r.home || 'casa')}"><span>–</span><input autocomplete="off" inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(r.away || 'trasferta')}"><button onclick="saveResult(${r.id}, this)">Salva risultato</button></div>` : ''}
             <div class="pick"><span>Punta su <b>${esc(r.pick)}</b></span><span class="odd num">${num(r.odd, 2)}</span></div>
             ${r.near === null || r.near === undefined ? '' : r.near >= 2 ? `<div class="avail">Quota vicina a questa offerta da ${r.near} bookmaker</div>` : '<div class="avail lone">Un solo bookmaker offre questa quota: da prendere con cautela</div>'}
             <div class="foot"><span class="chip ${r.status}">${r.status === 'pending' ? 'in attesa' : (r.status === 'won' ? 'vinta ' : 'persa ') + esc(r.score || '')}</span>
