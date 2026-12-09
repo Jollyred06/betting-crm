@@ -1667,11 +1667,11 @@
           // 29/11 (Christian): in corso e da giocare sempre aperte; le finite in una riga col conto, si aprono con "vedi". Il giorno dopo restano solo in Giocate.
           const isDone = x => x.result === 'won' || x.result === 'lost' || x.result === 'void', open2 = mine.filter(x => !isDone(x)), dn = mine.filter(isDone);
           const w = dn.filter(x => x.result === 'won').length, pl = dn.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0), sel2 = { home: '1', draw: 'X', away: '2' };
-          const row = x => { const st = Date.parse(x.commence_time), started = st <= Date.now(), fin = isDone(x);
-            const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : started ? '⏳' : '🕒';
-            const right = fin ? `<b class="pr ${cls(x.pnlEur)}">${signedMoney(x.pnlEur || 0)}</b>` : `<small class="muted pr">${started ? 'in corso' : 'alle ' + new Date(st).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' })}</small>`;
+          const row = x => { const st = Date.parse(x.commence_time), fin = isDone(x), ph = phaseOf(st, fin), started = ph === 'live';
+            const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : ph === 'wait' ? '🏁' : started ? '⏳' : '🕒';
+            const right = fin ? `<b class="pr ${cls(x.pnlEur)}">${signedMoney(x.pnlEur || 0)}</b>` : `<small class="muted pr">${ph === 'wait' ? 'finita · risultato in arrivo' : started ? 'in corso' : 'alle ' + new Date(st).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' })}</small>`;
             // 8/12 (Christian: "un link per vedere le partite"): sotto ogni giocata il tasto per seguirla su Google (risultato dal vivo)
-            const go = `<a class="golive${started && !fin ? ' on' : ''}" href="${liveUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener" onclick="rememberSpot()">${fin ? '🔎 Vedi com\'è finita' : started ? '🔴 Segui in diretta' : '🔎 Vedi la partita'}</a>`;
+            const go = `<a class="golive${started && !fin ? ' on' : ''}" href="${liveUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener" onclick="rememberSpot()">${fin || ph === 'wait' ? '🔎 Vedi com\'è finita' : started ? '🔴 Segui in diretta' : '🔎 Vedi la partita'}</a>`;
             return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel2[x.selection] || ''} su ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}</small>${go}</div>${right}</div>`; };
           return `<section class="block"><h3>🎯 Le tue giocate</h3><div class="card3">
             ${open2.length ? open2.map(row).join('') : '<p class="muted" style="margin:4px 0">Niente in corso adesso.</p>'}
@@ -1905,10 +1905,10 @@
     // 9/12 (Christian: "poche informazioni"): la doppia giocata come le altre giocate di Oggi: cosa vuol dire, ora o stato,
     // risultato, quanto vinci, quante volte esce e il tasto per seguirla
     const mine = (D.mine || []).map(x => {
-      const t0 = Date.parse(x.commence_time), started = Date.now() >= t0, fin = x.result === 'won' || x.result === 'lost', odd = Number(x.played_odd) || 0;
-      const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : started ? '⚽' : '🕒';
-      const right = fin ? `<span class="${x.result === 'won' ? 'pos' : 'neg'}"><b>${x.result === 'won' ? '+' + num(odd - 1, 2) : '−1,00'} €</b></span>` : started ? '<span class="muted">in corso</span>' : `<span class="muted">alle ${new Date(t0).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}</span>`;
-      const go = `<a class="golive${started && !fin ? ' on' : ''}" href="${liveUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener" onclick="rememberSpot()">${fin ? '🔎 Vedi com\'è finita' : started ? '🔴 Segui in diretta' : '🔎 Vedi la partita'}</a>`;
+      const t0 = Date.parse(x.commence_time), fin = x.result === 'won' || x.result === 'lost', ph = phaseOf(t0, fin), started = ph === 'live', odd = Number(x.played_odd) || 0;
+      const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : ph === 'wait' ? '🏁' : started ? '⚽' : '🕒';
+      const right = fin ? `<span class="${x.result === 'won' ? 'pos' : 'neg'}"><b>${x.result === 'won' ? '+' + num(odd - 1, 2) : '−1,00'} €</b></span>` : ph === 'wait' ? '<span class="muted">finita · risultato in arrivo</span>' : started ? '<span class="muted">in corso</span>' : `<span class="muted">alle ${new Date(t0).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}</span>`;
+      const go = `<a class="golive${started && !fin ? ' on' : ''}" href="${liveUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener" onclick="rememberSpot()">${fin || ph === 'wait' ? '🔎 Vedi com\'è finita' : started ? '🔴 Segui in diretta' : '🔎 Vedi la partita'}</a>`;
       return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b>
         <small class="tnum dcl"><span class="dcsign sm">${esc(x.dc)}</span>${esc(nm[x.dc] || '')} · ${esc(x.bookName)} <span class="bi">${num(odd, 2)}</span> · 1 €${x.score ? ` · <span class="bi">${esc(x.score)}</span>` : ''}</small>
         <small class="muted tnum dcl">${fin ? '' : `se vince <span class="bi pos">+${num(odd - 1, 2)} €</span> · `}esce ${x.prob ? num(x.prob * 10, 0) + ' volte su 10' : '–'}${x.league ? ' · ' + esc(x.league) : ''}</small>${go}</div>${right}</div>`; }).join('');
@@ -2129,6 +2129,9 @@
   // 24/11: nell'archivio il sito e' quello con la quota piu' alta del mercato, anche se Christian non ci ha il conto (es. Netwin)
   const notMine = b => myBookNames.length > 0 && !myBookNames.some(n => nk(n) === nk(b)); const nk = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/it$/, '');
   // 8/12 (Christian: "mi esce una partita vecchia"): con la data nella ricerca Google mostra la partita di quel giorno, non un'amichevole di anni fa
+  // 9/12 (Christian: LASK-Fenerbahce "in corso" alle 18 dopo il via alle 13:30): oltre 2 ore e un quarto dal via senza risultato
+  // non e' piu' "in corso": e' finita e il risultato e' in arrivo
+  const OVER_MS = 135 * 60000, phaseOf = (t0, fin) => fin ? 'fin' : !(t0 <= Date.now()) ? 'pre' : Date.now() - t0 > OVER_MS ? 'wait' : 'live';
   const liveUrl = (h, a, when) => { const d = when && Date.parse(when) ? ' ' + new Date(when).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Rome' }) : '';
     return 'https://www.google.com/search?q=' + encodeURIComponent(`${h} - ${a}${d}`); };
   // il testo e l'indirizzo li aggiorna paintDots ogni minuto (prima, durante e dopo la partita)
