@@ -35,3 +35,13 @@ console.log('girone: ok');
   assert.strictEqual(boostFrom(null).active, false); assert.strictEqual(boostFrom({ settled: 100, roiPct: 5, avgClvPct: 1 }).factor, 1.25);
   console.log('fascia 2,50–3: ok');
 }
+// 9/12: coppe europee prima delle 16 (ora italiana) = Youth League con i nomi dei grandi: fuori
+{
+  const { isNoise } = require('../services/italia');
+  const ev = (t, league = 'Champions League') => ({ home_team: 'LASK Linz', away_team: 'Fenerbahce AS', league, commence_time: t });
+  assert.strictEqual(isNoise(ev('2026-12-09T12:30:00Z')), true);
+  assert.strictEqual(isNoise(ev('2026-12-09T20:00:00Z')), false);
+  assert.strictEqual(isNoise(ev('2026-12-10T17:45:00Z', 'Europa League')), false);
+  assert.strictEqual(isNoise(ev('2026-12-09T12:30:00Z', 'Serie A')), false);
+  console.log('coppe europee, giovanili travestite: ok');
+}

@@ -23,3 +23,10 @@ assert.strictEqual(D.resultOf('1X', '1-1'), 'won'); assert.strictEqual(D.resultO
   assert.ok((await D.markPlayed(pool, 1, '1,52')).ok);
   console.log('doppia chance: ok');
 })().catch(e => { console.error(e); process.exit(1); });
+// 9/12: stesse squadre due volte nella stessa lettura (grandi e Under 19): ambigue, niente doppia
+{
+  const { ambiguous } = require('../services/doppia');
+  const A = ambiguous([{ home_team: 'LASK Linz', away_team: 'Fenerbahce AS' }, { home_team: 'LASK Linz', away_team: 'Fenerbahce AS' }, { home_team: 'Inter', away_team: 'Milan' }]);
+  assert.ok(A.has('lask linz|fenerbahce as')); assert.ok(!A.has('inter|milan'));
+  console.log('doppia, partite ambigue: ok');
+}

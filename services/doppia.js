@@ -54,11 +54,41 @@ async function ensure(pool) {
     book TEXT, est NUMERIC(8,3), prob NUMERIC(8,5), edge NUMERIC(8,3), seen_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
     played_odd NUMERIC(8,3), played_stake NUMERIC(8,2), played_at TIMESTAMPTZ, skipped BOOLEAN DEFAULT FALSE, UNIQUE (event_id, dc))`);
   ensured = true;
+  try { await fixLask(pool); } catch (e) { /* facoltativo */ }
+}
+
+/**
+ * 9/12 (Christian, schedina Eurobet: LASK Linz - Fenerbahce 1X a 1,60, ore 21:00, Champions League): il CRM l'aveva legata alla
+ * partita delle Under 19 (Youth League, 13:30) che il sito delle quote chiama anch'essa "Champions League". Una volta sola: la
+ * giocata passa alla partita dei grandi delle 21 (se il CRM l'ha letta), cosi' il risultato giusto la chiude.
+ */
+async function fixLask(pool) {
+  const YOUTH = 'b3f48ef2f7ba2488';
+  const d = (await pool.query(`SELECT id, home, away, dc FROM dc_paper WHERE event_id = $1 AND played_odd IS NOT NULL`, [YOUTH])).rows[0];
+  if (!d) return;
+  const w = (await pool.query(`SELECT event_id, commence_time FROM goal_watch WHERE event_id <> $1 AND lower(home) = lower($2) AND lower(away) = lower($3)
+    AND commence_time BETWEEN '2026-12-09T18:30:00Z' AND '2026-12-09T21:30:00Z' ORDER BY commence_time LIMIT 1`, [YOUTH, d.home, d.away])).rows[0];
+  if (w) {
+    await pool.query(`DELETE FROM dc_paper WHERE event_id = $1 AND dc = $2 AND played_odd IS NULL`, [w.event_id, d.dc]);
+    await pool.query(`UPDATE dc_paper SET event_id = $2, commence_time = $3, updated_at = NOW() WHERE id = $1`, [d.id, w.event_id, w.commence_time]);
+  } else {
+    // la partita dei grandi non e' tra quelle lette: almeno l'ora giusta e niente risultato delle Under 19
+    await pool.query(`UPDATE dc_paper SET event_id = $2, commence_time = '2026-12-09T20:00:00Z', updated_at = NOW() WHERE id = $1`, [d.id, 'manuale:lask-fenerbahce-2026-12-09']);
+  }
+}
+
+/** Puro: le partite con le stesse squadre due volte nella stessa lettura (es. grandi e Under 19 chiamate uguali): ambigue, si saltano. */
+function ambiguous(merged) {
+  const key = ev => String(ev.home_team || '').toLowerCase().trim() + '|' + String(ev.away_team || '').toLowerCase().trim();
+  const n = {}; for (const ev of merged || []) n[key(ev)] = (n[key(ev)] || 0) + 1;
+  return new Set(Object.keys(n).filter(k => n[k] > 1));
 }
 
 /** A ogni lettura: registra (o aggiorna) le candidate. Niente crediti in piu': usa la lettura gia' fatta. */
 async function record(pool, merged, nowMs = Date.now()) {
-  const list = candidates(merged, nowMs); if (!list.length) return { doppie: 0 };
+  // 9/12: niente doppie su partite ambigue (stesse squadre due volte: grandi e giovanili con lo stesso nome)
+  const amb = ambiguous(merged), k = ev => String(ev.home_team || '').toLowerCase().trim() + '|' + String(ev.away_team || '').toLowerCase().trim();
+  const list = candidates((merged || []).filter(ev => !amb.has(k(ev))), nowMs); if (!list.length) return { doppie: 0 };
   await ensure(pool);
   for (const c of list) {
     await pool.query(`INSERT INTO dc_paper (event_id, dc, home, away, league, commence_time, book, est, prob, edge) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
@@ -108,4 +138,4 @@ async function markSkipped(pool, id) {
   return { ok: q.rowCount === 1 };
 }
 
-module.exports = { RULE, DC, fairOf, estDc, candidates, resultOf, record, forItalia, markPlayed, markSkipped };
+module.exports = { ambiguous, RULE, DC, fairOf, estDc, candidates, resultOf, record, forItalia, markPlayed, markSkipped };

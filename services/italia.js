@@ -122,8 +122,13 @@ const FLAGS = ['u17', 'u18', 'u19', 'u20', 'u21', 'u23', 'women', 'w', 'femminil
 const LEAGUE_FLAGS = ['u17', 'u18', 'u19', 'u20', 'u21', 'u23', 'women', 'femminile', 'reserves', 'riserve', 'youth', 'primavera', 'feminino', 'femenino', 'feminina', 'femenina', 'feminine', 'frauen', 'ladies', 'damallsvenskan'];   // 22/11: anche i campionati femminili in altre lingue
 const FRIENDLY = /friendl|amichev|club friendly|test match/i;
 /** 21/11: giovanili, femminili, riserve e amichevoli (non si giocano mai): fuori anche dall'IA, dalle prove sulla carta e dalla scalata. */
+// 9/12 (LASK-Fenerbahce: alle 13:30 giocavano le Under 19 di Youth League, chiamate "Champions League" con gli stessi nomi):
+// nelle coppe europee i grandi giocano dalle 16 in poi (ora italiana); prima e' quasi sempre la Youth League
+const EURO_CUP = /champions league|europa league|conference league/i;
+const koHourRome = t => { const d = new Date(t); if (isNaN(d)) return null; return Number(d.toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Rome' })); };
+const youthCup = r => EURO_CUP.test(r.league || '') && koHourRome(r.commence_time) !== null && koHourRome(r.commence_time) < 16;
 const isNoise = r => !!r && (FLAGS.some(f => words(r.home_team || r.home).includes(f) || words(r.away_team || r.away).includes(f))
-  || FRIENDLY.test(r.league || '') || LEAGUE_FLAGS.some(f => words(r.league).includes(f)));
+  || FRIENDLY.test(r.league || '') || LEAGUE_FLAGS.some(f => words(r.league).includes(f)) || youthCup(r));
 // Fascia di quota consigliata: 4-6 vinte su 10 (saldo piu' regolare a parita' di vantaggio)
 const BAND = { min: 1.6, max: 2.6 };
 const inBand = odd => Number(odd) >= BAND.min && Number(odd) <= BAND.max;
