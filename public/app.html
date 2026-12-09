@@ -346,7 +346,7 @@
 .bcform{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 0 12px}.bcform label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}.bcform label span{display:flex;align-items:center;gap:4px;color:var(--ink)}.bcform input{width:100%;font-size:17px}.bcform button{grid-column:1 / -1;justify-self:start}
 .agfold>summary{cursor:pointer;list-style:none;margin-top:8px}.agfold>summary::-webkit-details-marker{display:none}
 .golive{display:inline-block;margin-top:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;font-weight:700;text-decoration:none}.golive.on{border-color:#e5675b;color:#ff8a7f;background:rgba(229,103,91,.12)}
-.dcl{display:block;margin-top:3px}.dcl .bi{font-weight:700;color:var(--ink)}.dcl .bi.pos{color:var(--ok)}.dcsign.sm{display:inline-block;min-width:auto;height:auto;padding:1px 7px;font:800 13px/1.4 var(--body);border-radius:7px;margin-right:4px}
+.dcl{display:block;margin-top:3px}.dcres{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}.dcl .bi{font-weight:700;color:var(--ink)}.dcl .bi.pos{color:var(--ok)}.dcsign.sm{display:inline-block;min-width:auto;height:auto;padding:1px 7px;font:800 13px/1.4 var(--body);border-radius:7px;margin-right:4px}
 .ordn{display:inline-grid;place-items:center;min-width:28px;height:28px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg,#0d1a14);font-size:17px;font-weight:800;vertical-align:middle}
 .fragile{margin:6px 0 2px;padding:6px 10px;border-radius:10px;background:rgba(224,180,90,.12);border:1px dashed #e0b45a;font-size:14px;max-width:340px}
 .ckgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ckgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.ckgrid .ckwide{grid-column:1 / -1}
@@ -1669,7 +1669,7 @@
           const w = dn.filter(x => x.result === 'won').length, pl = dn.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0), sel2 = { home: '1', draw: 'X', away: '2' };
           const row = x => { const st = Date.parse(x.commence_time), fin = isDone(x), ph = phaseOf(st, fin), started = ph === 'live';
             const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : ph === 'wait' ? '🏁' : started ? '⏳' : '🕒';
-            const right = fin ? `<b class="pr ${cls(x.pnlEur)}">${signedMoney(x.pnlEur || 0)}</b>` : `<small class="muted pr">${ph === 'wait' ? 'finita · risultato in arrivo' : started ? 'in corso' : 'alle ' + new Date(st).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' })}</small>`;
+            const right = fin ? `<b class="pr ${cls(x.pnlEur)}">${signedMoney(x.pnlEur || 0)}</b>` : `<small class="muted pr">${ph === 'wait' ? 'finita' : started ? 'in corso' : 'alle ' + new Date(st).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' })}</small>`;
             // 8/12 (Christian: "un link per vedere le partite"): sotto ogni giocata il tasto per seguirla su Google (risultato dal vivo)
             const go = `<a class="golive${started && !fin ? ' on' : ''}" href="${liveUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener" onclick="rememberSpot()">${fin || ph === 'wait' ? '🔎 Vedi com\'è finita' : started ? '🔴 Segui in diretta' : '🔎 Vedi la partita'}</a>`;
             return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel2[x.selection] || ''} su ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}</small>${go}</div>${right}</div>`; };
@@ -1907,11 +1907,11 @@
     const mine = (D.mine || []).map(x => {
       const t0 = Date.parse(x.commence_time), fin = x.result === 'won' || x.result === 'lost', ph = phaseOf(t0, fin), started = ph === 'live', odd = Number(x.played_odd) || 0;
       const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : ph === 'wait' ? '🏁' : started ? '⚽' : '🕒';
-      const right = fin ? `<span class="${x.result === 'won' ? 'pos' : 'neg'}"><b>${x.result === 'won' ? '+' + num(odd - 1, 2) : '−1,00'} €</b></span>` : ph === 'wait' ? '<span class="muted">finita · risultato in arrivo</span>' : started ? '<span class="muted">in corso</span>' : `<span class="muted">alle ${new Date(t0).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}</span>`;
+      const right = fin ? `<span class="${x.result === 'won' ? 'pos' : 'neg'}"><b>${x.result === 'won' ? '+' + num(odd - 1, 2) : '−1,00'} €</b></span>` : ph === 'wait' ? '<span class="muted">finita</span>' : started ? '<span class="muted">in corso</span>' : `<span class="muted">alle ${new Date(t0).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}</span>`;
       const go = `<a class="golive${started && !fin ? ' on' : ''}" href="${liveUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener" onclick="rememberSpot()">${fin || ph === 'wait' ? '🔎 Vedi com\'è finita' : started ? '🔴 Segui in diretta' : '🔎 Vedi la partita'}</a>`;
       return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b>
         <small class="tnum dcl"><span class="dcsign sm">${esc(x.dc)}</span>${esc(nm[x.dc] || '')} · ${esc(x.bookName)} <span class="bi">${num(odd, 2)}</span> · 1 €${x.score ? ` · <span class="bi">${esc(x.score)}</span>` : ''}</small>
-        <small class="muted tnum dcl">${fin ? '' : `se vince <span class="bi pos">+${num(odd - 1, 2)} €</span> · `}esce ${x.prob ? num(x.prob * 10, 0) + ' volte su 10' : '–'}${x.league ? ' · ' + esc(x.league) : ''}</small>${go}</div>${right}</div>`; }).join('');
+        <small class="muted tnum dcl">${fin ? '' : `se vince <span class="bi pos">+${num(odd - 1, 2)} €</span> · `}esce ${x.prob ? num(x.prob * 10, 0) + ' volte su 10' : '–'}${x.league ? ' · ' + esc(x.league) : ''}</small>${go}${ph === 'wait' && !fin ? `<div class="dcres"><small class="muted">Risultato non ancora arrivato: com'è finita?</small><button class="chipbtn" onclick="dcResult(${Number(x.id)}, 'won', this)">✅ Vinta</button><button class="chipbtn" onclick="dcResult(${Number(x.id)}, 'lost', this)">❌ Persa</button></div>` : ''}</div>${right}</div>`; }).join('');
     return `<details class="fold quiet doppie"${D.list.length ? ' open' : ''}><summary><span>🛡️ Doppia chance</span><small>svago: esce almeno 2 volte su 3, da 1,50 · 1 € l'una</small></summary>
       <p class="muted" style="font-size:13.5px;margin:2px 0 6px">La quota del sito è <b>stimata</b>: controlla quella vera, e giocala solo se è almeno <b>1,50</b>. Dentro il tetto dello Svago.${S.played ? ` Giocate ${S.played}${S.settled ? `, vinte ${S.won} su ${S.settled} · <b class="${cls(S.pnl)}">${signedMoney(S.pnl)}</b>` : ''}.` : ''}${S.paper && S.paper.n ? ` Sulla carta: ${S.paper.won} uscite su ${S.paper.n} (attese ${num(S.paper.expected, 1)}).` : ''}</p>
       ${D.stopped ? '<div class="oempty">Svago fermo: niente doppie chance fino a domani o al mese prossimo.</div>' : D.list.length ? D.list.map(card).join('') : '<div class="oempty">Nessuna doppia chance che esca almeno 2 volte su 3 a 1,50: compaiono con le prossime letture.</div>'}
@@ -1922,6 +1922,12 @@
     if (!(await ensureKey())) return; b.disabled = true; b.textContent = '⏳ Salvo…';
     try { const r = await postRetry(`/api/tracker/doppia/${id}/played`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ odd: o }) });
       const j = await r.json().catch(() => ({})); if (r.ok) { b.textContent = '✅ Segnata'; softRefresh(); } else { b.disabled = false; b.textContent = j.error || 'Non salvata, riprova'; } } catch (e) { b.disabled = false; b.textContent = 'Non salvata, riprova'; }
+  }
+  async function dcResult(id, result, b) {
+    if (!confirm(result === 'won' ? 'Segno la doppia chance come vinta?' : 'Segno la doppia chance come persa?')) return;
+    if (!(await ensureKey())) return; b.disabled = true;
+    try { const r = await postRetry(`/api/tracker/doppia/${id}/result`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ result }) });
+      const j = await r.json().catch(() => ({})); if (r.ok) softRefresh(); else { b.disabled = false; alert(j.error || 'Non salvata, riprova'); } } catch (e) { b.disabled = false; }
   }
   async function dcSkip(id, b) {
     if (!(await ensureKey())) return; b.disabled = true;

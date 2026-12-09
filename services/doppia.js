@@ -53,6 +53,8 @@ async function ensure(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS dc_paper (id SERIAL PRIMARY KEY, event_id TEXT NOT NULL, dc TEXT NOT NULL, home TEXT, away TEXT, league TEXT, commence_time TIMESTAMPTZ,
     book TEXT, est NUMERIC(8,3), prob NUMERIC(8,5), edge NUMERIC(8,3), seen_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
     played_odd NUMERIC(8,3), played_stake NUMERIC(8,2), played_at TIMESTAMPTZ, skipped BOOLEAN DEFAULT FALSE, UNIQUE (event_id, dc))`);
+  // 9/12 (Christian: "posso anche mettere il risultato senza aspettare"): esito scritto a mano quando il risultato non arriva da solo
+  await pool.query(`ALTER TABLE dc_paper ADD COLUMN IF NOT EXISTS manual_result TEXT`).catch(() => {});
   ensured = true;
   try { await fixLask(pool); } catch (e) { /* facoltativo */ }
 }
@@ -107,7 +109,7 @@ async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svago
   await ensure(pool);
   const rows = (await pool.query(`SELECT d.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d
     WHERE d.commence_time > NOW() - INTERVAL '40 days' ORDER BY d.commence_time DESC`).catch(() => pool.query(`SELECT d.*, NULL AS score FROM dc_paper d ORDER BY d.commence_time DESC LIMIT 300`))).rows
-    .map(r => ({ ...r, est: Number(r.est), prob: Number(r.prob), edge: Number(r.edge), played_odd: r.played_odd == null ? null : Number(r.played_odd), played_stake: r.played_stake == null ? null : Number(r.played_stake), result: resultOf(r.dc, r.score) }));
+    .map(r => ({ ...r, est: Number(r.est), prob: Number(r.prob), edge: Number(r.edge), played_odd: r.played_odd == null ? null : Number(r.played_odd), played_stake: r.played_stake == null ? null : Number(r.played_stake), result: resultOf(r.dc, r.score) || (r.manual_result === 'won' || r.manual_result === 'lost' ? r.manual_result : null) }));
   const month = new Date(nowMs).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }).slice(0, 7);
   const played = rows.filter(r => r.played_stake > 0), done = played.filter(r => r.result);
   const pnl = L => L.reduce((a, r) => a + (r.result === 'won' ? (r.played_odd - 1) * r.played_stake : -r.played_stake), 0);
@@ -138,4 +140,12 @@ async function markSkipped(pool, id) {
   return { ok: q.rowCount === 1 };
 }
 
-module.exports = { ambiguous, RULE, DC, fairOf, estDc, candidates, resultOf, record, forItalia, markPlayed, markSkipped };
+/** 9/12: esito scritto a mano (solo giocate gia' iniziate da almeno 90 minuti e senza risultato). */
+async function markResult(pool, id, result) {
+  await ensure(pool);
+  if (result !== 'won' && result !== 'lost') return { error: 'Esito non valido' };
+  const q = await pool.query(`UPDATE dc_paper SET manual_result = $2, updated_at = NOW() WHERE id = $1 AND played_stake IS NOT NULL AND commence_time < NOW() - INTERVAL '90 minutes'`, [Number(id), result]);
+  return q.rowCount === 1 ? { ok: true } : { error: 'Non ancora finita o non giocata' };
+}
+
+module.exports = { markResult, ambiguous, RULE, DC, fairOf, estDc, candidates, resultOf, record, forItalia, markPlayed, markSkipped };

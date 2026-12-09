@@ -235,6 +235,10 @@ router.post('/doppia/:id/played', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
   try { const r = await require('../services/doppia').markPlayed(pool, req.params.id, (req.body || {}).odd); res.status(r.error ? 400 : 200).json(r); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+router.post('/doppia/:id/result', async (req, res) => {
+  if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
+  try { const r = await require('../services/doppia').markResult(pool, req.params.id, (req.body || {}).result); res.status(r.error ? 400 : 200).json(r); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 router.post('/doppia/:id/skip', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
   try { res.json(await require('../services/doppia').markSkipped(pool, req.params.id)); } catch (err) { res.status(500).json({ error: err.message }); }
