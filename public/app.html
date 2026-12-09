@@ -2135,9 +2135,9 @@
   // 24/11: nell'archivio il sito e' quello con la quota piu' alta del mercato, anche se Christian non ci ha il conto (es. Netwin)
   const notMine = b => myBookNames.length > 0 && !myBookNames.some(n => nk(n) === nk(b)); const nk = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/it$/, '');
   // 8/12 (Christian: "mi esce una partita vecchia"): con la data nella ricerca Google mostra la partita di quel giorno, non un'amichevole di anni fa
-  // 9/12 (Christian: LASK-Fenerbahce "in corso" alle 18 dopo il via alle 13:30): oltre 2 ore e un quarto dal via senza risultato
+  // 9/12 (Christian: LASK-Fenerbahce "in corso" alle 18 dopo il via alle 13:30): oltre 1 ora e 55 dal via (90 minuti + intervallo + recupero) senza risultato
   // non e' piu' "in corso": e' finita e il risultato e' in arrivo
-  const OVER_MS = 135 * 60000, phaseOf = (t0, fin) => fin ? 'fin' : !(t0 <= Date.now()) ? 'pre' : Date.now() - t0 > OVER_MS ? 'wait' : 'live';
+  const OVER_MS = 115 * 60000, phaseOf = (t0, fin) => fin ? 'fin' : !(t0 <= Date.now()) ? 'pre' : Date.now() - t0 > OVER_MS ? 'wait' : 'live';
   const liveUrl = (h, a, when) => { const d = when && Date.parse(when) ? ' ' + new Date(when).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Rome' }) : '';
     return 'https://www.google.com/search?q=' + encodeURIComponent(`${h} - ${a}${d}`); };
   // il testo e l'indirizzo li aggiorna paintDots ogni minuto (prima, durante e dopo la partita)
