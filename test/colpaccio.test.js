@@ -41,3 +41,13 @@ assert.ok(C.isWeekend(now) && !C.isWeekend(Date.parse('2026-12-14T08:00:00Z')));
   assert.strictEqual((await C.markPlayed(pool, 1, 9)).error !== undefined, true);
   console.log('colpaccio: ok');
 })().catch(e => { console.error(e); process.exit(1); });
+// 9/12: il colpaccio giocato entra nel saldo del sito; si chiude con l'ultima partita
+{
+  const { colpBetsFrom, balanceOf } = require('../services/bookcash');
+  const B = colpBetsFrom([{ book: '888sport_it', odd: 8, played_stake: 1, played_at: '2026-12-12T09:00:00Z', result: null,
+    legs: [{ commence_time: '2026-12-12T14:00:00Z' }, { commence_time: '2026-12-12T17:00:00Z' }] }, { book: 'snai', odd: 5, played_stake: null, legs: [] }]);
+  assert.strictEqual(B.length, 1); assert.strictEqual(B[0].book, '888sport'); assert.strictEqual(B[0].kickoff, '2026-12-12T17:00:00.000Z');
+  const r = balanceOf({ saldo: 20, at: '2026-12-12T08:00:00Z' }, B, Date.parse('2026-12-12T12:00:00Z'));
+  assert.deepStrictEqual([r.saldo, r.open], [19, 1]);
+  console.log('colpaccio nel saldo del sito: ok');
+}

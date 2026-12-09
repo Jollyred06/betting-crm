@@ -87,4 +87,4 @@ async function markSkipped(pool, id) {
   return { ok: q.rowCount === 1 };
 }
 
-module.exports = { pick, outcome, forItalia, markPlayed, markSkipped, isWeekend, LEGS, STAKE, MONTH_CAP };
+module.exports = { withResults, pick, outcome, forItalia, markPlayed, markSkipped, isWeekend, LEGS, STAKE, MONTH_CAP };

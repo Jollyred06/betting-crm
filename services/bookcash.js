@@ -1,7 +1,7 @@
 /**
  * 🏦 CASSE PER SITO (21 novembre 2026, chiesto da Christian). Quanti soldi ci sono adesso su Goldbet, 888sport ed Eurobet.
  * Christian scrive il saldo che vede sul sito (la prima volta, o quando vuole correggere); da li' il CRM aggiorna da solo con
- * le giocate fatte su quel sito: ⭐ e svago (played_bets), scalata (scalata_picks, al sito indicato) e dal 9/12 doppia chance (dc_paper). Kelly e scalata NON
+ * le giocate fatte su quel sito: ⭐ e svago (played_bets), scalata (scalata_picks, al sito indicato) e dal 9/12 doppia chance (dc_paper) e colpaccio. Kelly e scalata NON
  * cambiano: e' solo il conto per sito, con l'avviso se la puntata non ci sta. Ogni saldo scritto resta in archivio.
  */
 const T = x => new Date(x).getTime();
@@ -38,6 +38,15 @@ function dcBetsFrom(rows) {
   });
 }
 
+/** 9/12 (Christian: "si fai entrare" anche il colpaccio): parte pura, multipla giocata = una giocata sul suo sito; si chiude con l'ultima partita. */
+function colpBetsFrom(rows) {
+  return (rows || []).filter(r => Number(r.played_stake) > 0).map(r => {
+    const ko = Math.max(...(r.legs || []).map(l => Date.parse(l.commence_time)).filter(Number.isFinite));
+    return { book: norm(r.book), stake: Number(r.played_stake), odd: Number(r.odd), result: r.result === 'won' || r.result === 'lost' || r.result === 'void' ? r.result : null,
+      placedAt: r.played_at, kickoff: Number.isFinite(ko) ? new Date(ko).toISOString() : r.played_at, kind: 'colpaccio' };
+  });
+}
+
 async function loadSets(pool) { try { return (await require('./calib').loadState(pool, 'book_cash')) || { books: {}, log: [] }; } catch (e) { return { books: {}, log: [] }; } }
 
 async function betsOf(pool) {
@@ -55,6 +64,10 @@ async function betsOf(pool) {
     const rows = (await pool.query(`SELECT d.book, d.dc, d.played_odd, d.played_stake, d.played_at, d.commence_time, d.manual_result,
       (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d WHERE d.played_stake > 0`)).rows;
     out.push(...dcBetsFrom(rows));
+  } catch (e) { /* tabella non ancora creata */ }
+  try {
+    const C = require('./colpaccio'), rows = (await pool.query('SELECT * FROM colpaccio WHERE played_stake > 0')).rows;
+    out.push(...colpBetsFrom(await C.withResults(pool, rows)));
   } catch (e) { /* tabella non ancora creata */ }
   return out;
 }
@@ -88,4 +101,4 @@ async function setBookCash(pool, book, saldo, versato = 0) {
   return { book: k, saldo: v, at, versato: dep };
 }
 
-module.exports = { dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
+module.exports = { colpBetsFrom, dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
