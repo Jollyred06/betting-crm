@@ -1,7 +1,7 @@
 /**
  * 🏦 CASSE PER SITO (21 novembre 2026, chiesto da Christian). Quanti soldi ci sono adesso su Goldbet, 888sport ed Eurobet.
  * Christian scrive il saldo che vede sul sito (la prima volta, o quando vuole correggere); da li' il CRM aggiorna da solo con
- * le giocate fatte su quel sito: ⭐ e svago (played_bets) e scalata (scalata_picks, al sito indicato). Kelly e scalata NON
+ * le giocate fatte su quel sito: ⭐ e svago (played_bets), scalata (scalata_picks, al sito indicato) e dal 9/12 doppia chance (dc_paper). Kelly e scalata NON
  * cambiano: e' solo il conto per sito, con l'avviso se la puntata non ci sta. Ogni saldo scritto resta in archivio.
  */
 const T = x => new Date(x).getTime();
@@ -29,6 +29,15 @@ function balanceOf(set, bets, nowMs = Date.now()) {
 // (played_at), non da mezz'ora prima della partita: se scrivi il saldo dopo averla giocata, la puntata e' gia' dentro il saldo
 const scalPlacedAt = x => (x.played_at && Number.isFinite(T(x.played_at)) ? T(x.played_at) : T(x.commence_time) - 30 * 60000);
 
+/** 9/12 (Christian: "fai in modo che [le doppie chance] entrano nelle varie casse del bookmaker"): parte pura, righe di dc_paper giocate. */
+function dcBetsFrom(rows) {
+  const D = require('./doppia');
+  return (rows || []).filter(r => Number(r.played_stake) > 0).map(r => {
+    const res = D.resultOf(r.dc, r.score) || (r.manual_result === 'won' || r.manual_result === 'lost' ? r.manual_result : null);
+    return { book: norm(r.book), stake: Number(r.played_stake), odd: Number(r.played_odd), result: res, placedAt: r.played_at || r.commence_time, kickoff: r.commence_time, kind: 'doppia' };
+  });
+}
+
 async function loadSets(pool) { try { return (await require('./calib').loadState(pool, 'book_cash')) || { books: {}, log: [] }; } catch (e) { return { books: {}, log: [] }; } }
 
 async function betsOf(pool) {
@@ -42,6 +51,11 @@ async function betsOf(pool) {
     const C = await S.getScalataCassa(pool), L = S.ladder(rows, { ...(C || {}), keepAll: true });
     for (const x of L.steps || []) out.push({ book: norm(x.book), stake: x.stake, odd: Number(x.played_odd) > 1 ? x.played_odd : x.odd, result: x.open ? null : x.result, placedAt: scalPlacedAt(x), kickoff: x.commence_time, kind: 'scalata' });
   } catch (e) { /* facoltativo */ }
+  try {
+    const rows = (await pool.query(`SELECT d.book, d.dc, d.played_odd, d.played_stake, d.played_at, d.commence_time, d.manual_result,
+      (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d WHERE d.played_stake > 0`)).rows;
+    out.push(...dcBetsFrom(rows));
+  } catch (e) { /* tabella non ancora creata */ }
   return out;
 }
 
@@ -74,4 +88,4 @@ async function setBookCash(pool, book, saldo, versato = 0) {
   return { book: k, saldo: v, at, versato: dep };
 }
 
-module.exports = { norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
+module.exports = { dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };

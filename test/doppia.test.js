@@ -30,3 +30,15 @@ assert.strictEqual(D.resultOf('1X', '1-1'), 'won'); assert.strictEqual(D.resultO
   assert.ok(A.has('lask linz|fenerbahce as')); assert.ok(!A.has('inter|milan'));
   console.log('doppia, partite ambigue: ok');
 }
+// 9/12: le doppie giocate entrano nel saldo del sito (puntata via, vincita a fine partita; esito anche a mano)
+{
+  const { dcBetsFrom, balanceOf } = require('../services/bookcash');
+  const B = dcBetsFrom([
+    { book: 'eurobet', dc: 'X2', played_odd: '2.5', played_stake: '1', played_at: '2026-12-09T14:00:00Z', commence_time: '2026-12-09T20:00:00Z', score: '1-2' },
+    { book: 'eurobet', dc: '1X', played_odd: '1.6', played_stake: '1', played_at: '2026-12-09T08:04:00Z', commence_time: '2026-12-09T20:00:00Z', score: null, manual_result: 'won' },
+    { book: 'eurobet', dc: '12', played_odd: '1.5', played_stake: null }]);
+  assert.strictEqual(B.length, 2); assert.deepStrictEqual(B.map(b => b.result), ['won', 'won']);
+  const r = balanceOf({ saldo: 40, at: '2026-12-09T07:00:00Z' }, B, Date.parse('2026-12-10T08:00:00Z'));
+  assert.strictEqual(r.saldo, 42.1);   // 40 - 2 + 2,50 + 1,60
+  console.log('doppia nel saldo del sito: ok');
+}
