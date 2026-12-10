@@ -39,6 +39,18 @@ router.get('/played', async (req, res) => {
     // 30/11 (Christian): anche le giocate della scalata, in un elenco a parte (le casse dei siti le contano gia' da scalata_picks)
     try { const S = require('../services/scalata'), sr = (await pool.query(`SELECT id, day, commence_time, home, away, selection, book, odd, played_odd, played_at, result FROM scalata_picks ORDER BY commence_time, id`)).rows;
       out.scalata = require('../services/italia').scalataItems(S.ladder(sr, { ...((await S.getScalataCassa(pool)) || {}), keepAll: true }).steps).reverse(); } catch (e) { out.scalata = []; }
+    // 10/12 (Christian: "nelle giocate vuoi inserire anche le doppie chance ecc?"): doppie chance e colpaccio giocati, a parte
+    // (non in items: le casse dei siti li contano gia' da dc_paper e colpaccio)
+    const NM = { '888sport_it': '888sport', eurobet: 'Eurobet', goldbet: 'Goldbet', snai: 'Snai' }, pnlOf = (res, odd, st) => res === 'won' ? (odd - 1) * st : res === 'lost' ? -st : res === 'void' ? 0 : null;
+    try { const D = require('../services/doppia'), rows = (await pool.query(`SELECT d.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d WHERE d.played_stake > 0 ORDER BY d.commence_time DESC`)).rows;
+      out.doppie = rows.map(r => { const res = D.resultOf(r.dc, r.score) || (r.manual_result === 'won' || r.manual_result === 'lost' ? r.manual_result : null), odd = Number(r.played_odd), st = Number(r.played_stake);
+        return { kind: 'doppia', id: r.id, home: r.home, away: r.away, dc: r.dc, book: NM[r.book] || r.book, odd, stake: st, at: r.played_at, commence_time: r.commence_time, score: r.score || null, result: res, pnlEur: pnlOf(res, odd, st) }; });
+    } catch (e) { out.doppie = []; }
+    try { const C = require('../services/colpaccio'), rows = await C.withResults(pool, (await pool.query('SELECT * FROM colpaccio WHERE played_stake > 0 ORDER BY day DESC')).rows);
+      out.colpaccio = rows.map(r => { const last = Math.max(...(r.legs || []).map(l => Date.parse(l.commence_time)).filter(Number.isFinite)), res = r.result === 'won' || r.result === 'lost' || r.result === 'void' ? r.result : null;
+        return { kind: 'colpaccio', id: r.id, legs: (r.legs || []).map(l => ({ home: l.home, away: l.away, pick: l.pick, result: l.result })), book: NM[r.book] || r.book, odd: r.odd, stake: r.played_stake, at: r.played_at,
+          commence_time: Number.isFinite(last) ? new Date(last).toISOString() : r.played_at, result: res, pnlEur: pnlOf(res, r.odd, r.played_stake) }; });
+    } catch (e) { out.colpaccio = []; }
     res.json(out);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
