@@ -13,17 +13,18 @@
 <meta name="apple-mobile-web-app-title" content="Betting CRM">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <!-- 8/12 (Christian: "all'apertura vedo 135 con un altro font, poi torna quello normale"): i caratteri arrivavano da Google Fonts
-     dopo la pagina, quindi prima si vedeva quello di riserva. Ora sono nel CRM, scaricati subito e tenuti nel telefono. -->
+     dopo la pagina, quindi prima si vedeva quello di riserva. Ora sono nel CRM, scaricati subito e tenuti nel telefono.
+     10/12 ("sfarfalla"): font-display optional: il carattere si usa solo se e gia pronto, cosi la pagina non si sposta mai. -->
 <link rel="preload" href="/fonts/big-shoulders-display-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/figtree-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/figtree-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  @font-face { font-family:'Big Shoulders Display'; font-style:normal; font-weight:700; font-display:block; src:url(/fonts/big-shoulders-display-latin-700-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-  @font-face { font-family:'Big Shoulders Display'; font-style:normal; font-weight:800; font-display:block; src:url(/fonts/big-shoulders-display-latin-800-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-  @font-face { font-family:'Figtree'; font-style:normal; font-weight:400; font-display:swap; src:url(/fonts/figtree-latin-400-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-  @font-face { font-family:'Figtree'; font-style:normal; font-weight:500; font-display:swap; src:url(/fonts/figtree-latin-500-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-  @font-face { font-family:'Figtree'; font-style:normal; font-weight:600; font-display:swap; src:url(/fonts/figtree-latin-600-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-  @font-face { font-family:'Figtree'; font-style:normal; font-weight:700; font-display:swap; src:url(/fonts/figtree-latin-700-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Big Shoulders Display'; font-style:normal; font-weight:700; font-display:optional; src:url(/fonts/big-shoulders-display-latin-700-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Big Shoulders Display'; font-style:normal; font-weight:800; font-display:optional; src:url(/fonts/big-shoulders-display-latin-800-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Figtree'; font-style:normal; font-weight:400; font-display:optional; src:url(/fonts/figtree-latin-400-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Figtree'; font-style:normal; font-weight:500; font-display:optional; src:url(/fonts/figtree-latin-500-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Figtree'; font-style:normal; font-weight:600; font-display:optional; src:url(/fonts/figtree-latin-600-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Figtree'; font-style:normal; font-weight:700; font-display:optional; src:url(/fonts/figtree-latin-700-normal.woff2) format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
   /* Un campo di calcio visto dall'alto: erba scura per l'inchiostro, gesso per lo sfondo, cartellini per gli stati. */
   :root {
     --bg:#f3f5f1; --surface:#ffffff; --ink:#0f3d2e; --text:#1d2a24; --muted:#5d6b63; --line:#d6ddd4; --tint:#e8eee6;
@@ -551,6 +552,17 @@
 
 <script>
   const $ = id => document.getElementById(id);
+  // 10/12 (Christian: "alcune volte sfarfalla"): ogni aggiornamento (ritorno nell'app, dati nuovi, dopo un salvataggio) ridisegnava
+  // le sezioni intere anche quando non era cambiato niente: per un attimo sparivano, i riquadri aperti si chiudevano e si
+  // riaprivano, la pagina saltava. Ora le sezioni principali si ridisegnano solo se il contenuto e' davvero diverso.
+  const PAINT_IDS = new Set(['oggi', 'italia', 'anNow', 'advice', 'today', 'credits', 'contano', 'scalataSlot', 'playedBox', 'signals', 'kellyBox', 'todo']);
+  try {
+    if (typeof Element !== 'undefined' && Element.prototype) {
+      const D = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+      if (D && D.set && D.get) Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, enumerable: D.enumerable, get() { return D.get.call(this); },
+        set(v) { if (this.id && PAINT_IDS.has(this.id)) { const h = String(v); if (this.__painted === h && this.firstChild) return; this.__painted = h; } D.set.call(this, v); } });
+    }
+  } catch (e) { /* browser vecchio: si ridisegna sempre, come prima */ }
   const KEY_STORE = 'crmKey';
   let key = '';
   try { key = localStorage.getItem(KEY_STORE) || ''; } catch (e) { /* memoria del browser non disponibile */ }
