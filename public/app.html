@@ -1853,13 +1853,14 @@
       // 12/12: la scalata e' una riga tra le Altre giocate (aperta solo se c'e' da giocare o da segnare), non piu' una scheda grande come una ⭐
       { const nn = S.next, pl = nn && Number(nn.played_odd) > 1, pa = nn && Date.parse(nn.commence_time) < Date.now();
         const pk = nn ? `${esc(nn.pick || '')} ${esc(nn.pick === '1' ? nn.home : nn.pick === '2' ? nn.away : 'pareggio')}` : '';
-        SCAL_ACT = !!(nn && (!pl || pa)); SCAL_PLAY = !!(nn && !pl && !pa);
+        SCAL_ACT = !!(nn && (!pl || pa)) || !!(S.voided || []).length; SCAL_PLAY = !!(nn && !pl && !pa);
         SCAL_SUM = !nn ? `gradino ${S.step} di ${S.stop} · ${S.waiting ? 'in attesa del risultato' : 'nessuna partita adatta'}`
           : pa ? (pl ? `<b class="act">● com'è finita?</b> · ${pk}` : `<b class="act">● da segnare</b> · ${pk}`)
           : pl ? `giocata: ${pk} a ${num(nn.played_odd, 2)} · alle ${new Date(nn.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}`
           : `<b class="act">● da giocare</b> · ${pk} · ${num(((S.steps || []).find(x => x.open) || {}).stake || S.nextStake, 0)} €`; }
       SCALATA_HTML = `<p class="muted tnum" style="margin:0 0 6px;font-size:13px">gradino ${S.step} di ${S.stop}${S.cassa ? ` · cassa ${num(S.cassaNow, 0)} €` : ''}</p>
         ${S.withdrawAlert ? `<div class="callout ok" style="margin:4px 0 8px"><b>🎉 La cassa della scalata è raddoppiata: ritira ${num(S.withdrawAlert, 0)} €${S.firstWithdraw ? ' (i tuoi soldi iniziali)' : ' (metà del guadagno)'}.</b> ${S.firstWithdraw ? 'Da qui in poi giochi solo con i soldi vinti.' : 'Il resto continua a lavorare.'} <button class="chipbtn" onclick="scalWithdraw(${S.withdrawAlert}, this)">Ho ritirato</button></div>` : ''}
+        ${(S.voided || []).map(a => `<div class="callout" style="margin:4px 0 8px"><div>↩️ <strong>${esc(a.home)} – ${esc(a.away)}</strong> è segnata come <strong>rinviata</strong> (non conta). Sul sito la schedina è ancora in corso? Riaprila: resta in gioco fino al risultato.</div><div style="margin-top:8px"><button class="chipbtn" onclick="scalReopen(${Number(a.id)}, this)">⏳ Riapri: è ancora in corso</button></div></div>`).join('')}
         ${(S.autoSkipped || []).map(a => `<div class="callout" style="margin:4px 0 8px">⏭️ <b>${esc(a.home)} – ${esc(a.away)}</b> (${esc(a.pick || '')}) non era segnata: l'ho messa da sola come <b>non giocata</b> (non conta). L'avevi giocata? Scrivi la quota e torna in gioco.${scalOddForm(a, false)}</div>`).join('')}
         ${n && Number(n.played_odd) > 1 ? '' : `<div class="stakebox">💶 Prossima puntata <b>${num(((S.steps || []).find(x => x.open) || {}).stake || S.nextStake, 0)} €</b>
           <div class="pladder">${Array.from({ length: S.stop }, (_, i) => `${i ? '<i>→</i>' : ''}<span class="${i + 1 === S.step ? 'now' : i + 1 < S.step ? 'done' : ''}">${num(S.base * [1, 2, 4][i], 0)} €</span>`).join('')}</div>
@@ -1881,9 +1882,13 @@
           : `<p class="muted">${S.waiting ? 'In attesa del risultato della giocata in corso.' : `Nessuna partita adatta per ora: la cerca a ogni scansione${Date.now() < Date.parse(S.since) ? ` (si parte dal ${liveDay(S.since)})` : ''}.`}</p>`}
         <details class="pmore"><summary>come funziona${stepsHtml ? ' · ultimi gradini' : ''}</summary><p class="muted" style="font-size:13.5px">Una partita alla volta (anche più nello stesso giorno), scelta per perdere il meno possibile: pagata più del giusto (vantaggio dal 5%, dal 6/12; prima dal 3%), solo l'esito favorito (dal 25/11), mai il pareggio (dal 29/11), quota 2–4, la più probabile (meglio se favorita, in casa, con la quota ferma). Metodo Paroli 1-2-4 (dal 26/11, puntate solo in euro interi perché 888sport non accetta i centesimi): si parte da ${num(S.base, 0)} €; dopo una vinta si sale (${num(S.base, 0)} → ${num(S.base * 2, 0)} → ${num(S.maxStake, 0)} €) e si resta a ${num(S.maxStake, 0)} € finché si vince; alla prima persa si torna a ${num(S.base, 0)} €. Si sale solo con i soldi appena vinti: 9 perse di fila costano 9 €. La partenza è la cassa ÷ 250 (con 250 € è 1 €, con 500 € sono 2 €). Sulle 89 partite della scalata (dal 16/10 al 25/11): +55 €, calo peggiore −26 €; con quote 4% più basse +46 €. Rimescolando l'ordine 3.000 volte: tipico +24 €, mai un calo oltre 40 €. La D'Alembert 1→5 rendeva di più solo perché puntava molto di più (calo fino a −76 €). Con 150 € sui siti si passa alla puntata fissa da 3 € (tipico +41 €).</p>${stepsHtml}</details>`;
       // 29/11: senza partita da giocare, la scalata sta in una riga
-      if (!n && !S.withdrawAlert && !(S.autoSkipped || []).length) SCALATA_HTML = `<div class="scalmini">🪜 <b>Scalata</b> · prossima puntata <b>${num(S.nextStake, 0)} €</b> <span class="muted">(gradino ${S.step} di ${S.stop}, saldo ${signedMoney(S.pnl || 0)})</span><br><span class="muted">${S.waiting ? 'In attesa del risultato della giocata in corso.' : 'Nessuna partita adatta adesso.'}</span></div>`;
+      if (!n && !S.withdrawAlert && !(S.autoSkipped || []).length && !(S.voided || []).length) SCALATA_HTML = `<div class="scalmini">🪜 <b>Scalata</b> · prossima puntata <b>${num(S.nextStake, 0)} €</b> <span class="muted">(gradino ${S.step} di ${S.stop}, saldo ${signedMoney(S.pnl || 0)})</span><br><span class="muted">${S.waiting ? 'In attesa del risultato della giocata in corso.' : 'Nessuna partita adatta adesso.'}</span></div>`;
       const sl = $('scalataSlot'); if (sl) sl.innerHTML = SCALATA_HTML; const ss = $('scalSum'); if (ss) ss.innerHTML = SCAL_SUM;
     } catch (e) { SCALATA_HTML = ''; const sl = $('scalataSlot'); if (sl) sl.innerHTML = ''; if (kb) kb.hidden = true; }
+  }
+  async function scalReopen(id, btn) {
+    if (!confirm('Riapro la giocata? Torna «in corso» e la puntata torna in gioco sul sito, finché non segni Vinta o Persa.')) return;
+    return scalataResult(id, 'open', btn);
   }
   async function scalataResult(id, result, btn) {
     if (!(await ensureKey())) return; btn.disabled = true;

@@ -144,7 +144,10 @@ async function setPlayed(pool, id, odd) {
 async function setResult(pool, id, result, score = null) {
   // 'skip' (21/11): non giocata -> non conta nella scalata (stesso gradino, stessa puntata) e se ne propone un'altra
   // 'void' (12/12, Christian: Al-Saqer – Al-Zulfi rinviata): rinviata o rimborsata -> non conta, stesso gradino, la puntata torna sul sito
-  if (!['won', 'lost', 'skip', 'void'].includes(result)) throw new Error('Esito non valido (vinta, persa, rinviata o non giocata)');
+  if (!['won', 'lost', 'skip', 'void', 'open'].includes(result)) throw new Error('Esito non valido (vinta, persa, rinviata o non giocata)');
+  // 'open' (12/12): riapre una rinviata segnata per sbaglio (sul sito la schedina e' ancora in corso)
+  if (result === 'open') { const o = await pool.query(`UPDATE scalata_picks SET result = NULL, result_score = NULL, manual = FALSE, settled_at = NULL WHERE id = $1 AND result = 'void' RETURNING id`, [Number(id)]);
+    if (!o.rows.length) throw new Error('Si riapre solo una giocata segnata come rinviata'); return { id: Number(id), result: null }; }
   await ensure(pool);
   // vinta o persa segnata a mano = giocata (alla quota proposta se non hai scritto la tua)
   const r = await pool.query(`UPDATE scalata_picks SET result = $2, result_score = $3, manual = TRUE, auto_skip = FALSE, settled_at = NOW(),
@@ -209,7 +212,9 @@ async function getScalata(pool, { nowMs = Date.now() } = {}) {
   // 22/11: le partite segnate da sole come non giocate oggi (per scrivere la quota se invece l'avevi giocata)
   const dayR = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), today = dayR(nowMs);
   const autoSkipped = rows.filter(r => r.auto_skip && r.result === 'skip' && dayR(T(r.commence_time)) === today).map(r => ({ id: r.id, home: r.home, away: r.away, pick: r.pick, odd: r.odd, commence_time: r.commence_time }));
-  return { since: SINCE, rules: { base: BASE, stop: STOP, minOdd: MIN_ODD, maxOdd: MAX_ODD, minEdge: MIN_EDGE }, ...L, next: next || null, autoSkipped, autoSkipMin: AUTO_SKIP_MS / 60000 };
+  // 12/12: le rinviate degli ultimi 7 giorni, per riaprirle se sul sito la schedina e' ancora in corso
+  const voided = rows.filter(r => r.result === 'void' && T(r.commence_time) > nowMs - 7 * 86400000).map(r => ({ id: r.id, home: r.home, away: r.away, pick: r.pick, commence_time: r.commence_time }));
+  return { since: SINCE, rules: { base: BASE, stop: STOP, minOdd: MIN_ODD, maxOdd: MAX_ODD, minEdge: MIN_EDGE }, ...L, next: next || null, autoSkipped, voided, autoSkipMin: AUTO_SKIP_MS / 60000 };
 }
 
 /** 🪜 la cassa della scalata (dichiarata da Christian) e i ritiri. */
