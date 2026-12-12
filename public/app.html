@@ -348,6 +348,7 @@
 .agfold>summary{cursor:pointer;list-style:none;margin-top:8px}.agfold>summary::-webkit-details-marker{display:none}
 .golive{display:inline-block;margin-top:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;font-weight:700;text-decoration:none}.golive.on{border-color:#e5675b;color:#ff8a7f;background:rgba(229,103,91,.12)}
 .pm .bi{font-weight:700;color:var(--ink)}.dcl{display:block;margin-top:3px}.dcres{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}.dcl .bi{font-weight:700;color:var(--ink)}.dcl .bi.pos{color:var(--ok)}.dcsign.sm{display:inline-block;min-width:auto;height:auto;padding:1px 7px;font:800 13px/1.4 var(--body);border-radius:7px;margin-right:4px}
+.fold summary small .act{color:var(--ok);font-weight:800}
 .ordn{display:inline-grid;place-items:center;min-width:28px;height:28px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg,#0d1a14);font-size:17px;font-weight:800;vertical-align:middle}
 .fragile{margin:6px 0 2px;padding:6px 10px;border-radius:10px;background:rgba(224,180,90,.12);border:1px dashed #e0b45a;font-size:14px;max-width:340px}
 .ckgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ckgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.ckgrid .ckwide{grid-column:1 / -1}
@@ -1674,7 +1675,6 @@
             : best.length ? best.map(oggiRow).join('')
             : `<div class="oempty">${room ? `Niente adesso · prossimo controllo ${(() => { const h = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false }) * 1, nx = SCAN_HOURS.find(x => x > h); return nx != null ? 'alle ' + nx : 'domattina alle ' + SCAN_HOURS[0]; })()}` : 'Hai già fatto le giocate di oggi.'}</div>`}
         </section>
-        ${colpaccioHtml(d.colpaccio)}
         ${mine.length ? (() => {
           // 29/11 (Christian): in corso e da giocare sempre aperte; le finite in una riga col conto, si aprono con "vedi". Il giorno dopo restano solo in Giocate.
           const isDone = x => x.result === 'won' || x.result === 'lost' || x.result === 'void', open2 = mine.filter(x => !isDone(x)), dn = mine.filter(isDone);
@@ -1694,13 +1694,15 @@
             <div class="pact"><button class="playbtn" onclick="fixCheck(${x.id}, '${esc(x.official)}', this)">Usa ${esc(x.official)}</button><button class="playbtn skipbtn" onclick="keepCheck(${x.id}, this)">Il mio è giusto</button></div></div>`).join('')}</div></section>` : ''}
         ${alerts.length ? `<section class="block"><h3>Avvisi</h3><div class="list card3">${alerts.slice(0, 3).map(a => `<div>${sdot(a.lv)}<div><b>${esc(a.t)}</b><span class="muted">${esc(a.s)}</span></div></div>`).join('')}</div></section>` : ''}
         <h3 class="grp">🎲 Altre giocate <small>· piccole, a parte dalle ⭐</small></h3>
-        <section class="block scalata" id="scalataSlot">${SCALATA_HTML}</section>
+        ${colpaccioHtml(d.colpaccio)}
+        <details class="fold quiet scal"${SCAL_ACT ? ' open' : ''}><summary><span>🪜 Scalata</span><small id="scalSum">${SCAL_SUM}</small></summary><section class="block scalata" id="scalataSlot">${SCALATA_HTML}</section></details>
         ${(() => { const sb = d.svagoBudget; if (!sb || !sb.on) return '';
           const sv = (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
           const left = Math.max(0, sb.monthLossEur + Math.min(0, sb.pnlMonth));
-          return `<details class="fold quiet svago"><summary><span>🎈 Svago</span><small>per divertimento, 1 € l'una · oggi ${sb.playedToday} su ${sb.perDay}</small></summary>
+          const svAct = !sb.stopped && sv.length;
+          return `<details class="fold quiet svago"${svAct ? ' open' : ''}><summary><span>🎈 Svago</span><small>${svAct ? `<b class="act">● ${sv.length} da giocare</b> · ` : ''}1 € l'una · oggi ${sb.playedToday} su ${sb.perDay}</small></summary>
             <p class="muted" style="font-size:13.5px;margin:2px 0 6px;">Il risultato più probabile, non giocate di valore: in media si perde circa il 7%. Questo mese ${signedMoney(sb.pnlMonth)}, perdita massima ${money(sb.monthLossEur)} (restano ${money(left)}).</p>
-            ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : sv.length ? sv.map(oggiRow).join('') : `<div class="oempty">Niente Svago adesso: compaiono con le prossime scansioni (${scanTxt()}).</div>`}</details>`; })()}
+            ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : sv.length ? sv.map(oggiRow).join('') : `<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>`}</details>`; })()}
         ${doppieHtml(d.doppie)}
         <h3 class="grp">🧰 Strumenti</h3>
         <!-- 8/12 (Christian: "forse non mi serve a nulla" → "si togli"): tolto "Controlla una quota maggiorata" da Oggi (mai usato dal 6/12).
@@ -1758,7 +1760,7 @@
   // 20/11/2026: le migliori del giorno secondo l'IA (fiducia + valore + quadro buono), sulla carta
   // 📈 KELLY e 🪜 SCALATA (21/11/2026): due sezioni separate. Kelly = quanto puntare su ogni ⭐ in base alla cassa (lungo periodo);
   // Scalata = una partita alla volta scelta per perdere poco; dal 26/11 Paroli 1-2-4: si sale dopo una vinta (resta a 4 finché vinci), dopo una persa si torna a 1 €
-  let SCALATA_HTML = '<div class="sk box"></div>';
+  let SCAL_SUM = '', SCAL_ACT = false; let SCALATA_HTML = '<div class="sk box"></div>';
   // 🏦 casse per sito (21/11): saldo di ogni sito, aggiornato con le giocate; avviso se la puntata non ci sta
   let BOOKCASH = null;
   const bookNorm = b => { const k = String(b || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return k === '888sportit' ? '888sport' : k; };
@@ -1838,7 +1840,15 @@
       // Scalata
       const n = S.next, lossNow = S.lostInCycle || 0; try { window.__SCAL = { stake: ((S.steps || []).find(x => x.open) || {}).stake || S.nextStake }; } catch (e) { /* facoltativo */ }
       const stepsHtml = (S.steps || []).slice(0, 8).map(x => `<div class="prow"><span class="sdot ${x.open ? 'info' : x.pnl >= 0 ? 'ok' : 'bad'}"></span><div><b>${esc(x.home)} – ${esc(x.away)}</b> <span class="muted tnum">· ${esc(x.pick || '')} a ${num(Number(x.played_odd) > 1 ? x.played_odd : x.odd, 2)} · gradino ${x.step} · ${num(x.stake, x.stake % 1 ? 2 : 0)} €${x.open ? ' · in corso' : ` · ${x.result === 'won' ? '✅' : '❌'} ${x.result_score || ''} · ${signedMoney(x.pnl)}`}${x.cycleEnd === 'tetto' ? ' · 🔝 a 4 €, si resta' : ''}</span></div></div>`).join('');
-      SCALATA_HTML = `<h3>🪜 Scalata <small class="muted">· gradino ${S.step} di ${S.stop}${S.cassa ? ` · cassa ${num(S.cassaNow, 0)} €` : ''}</small></h3>
+      // 12/12: la scalata e' una riga tra le Altre giocate (aperta solo se c'e' da giocare o da segnare), non piu' una scheda grande come una ⭐
+      { const nn = S.next, pl = nn && Number(nn.played_odd) > 1, pa = nn && Date.parse(nn.commence_time) < Date.now();
+        const pk = nn ? `${esc(nn.pick || '')} ${esc(nn.pick === '1' ? nn.home : nn.pick === '2' ? nn.away : 'pareggio')}` : '';
+        SCAL_ACT = !!(nn && (!pl || pa));
+        SCAL_SUM = !nn ? `gradino ${S.step} di ${S.stop} · ${S.waiting ? 'in attesa del risultato' : 'nessuna partita adatta'}`
+          : pa ? (pl ? `<b class="act">● com'è finita?</b> · ${pk}` : `<b class="act">● da segnare</b> · ${pk}`)
+          : pl ? `giocata: ${pk} a ${num(nn.played_odd, 2)} · alle ${new Date(nn.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}`
+          : `<b class="act">● da giocare</b> · ${pk} · ${num(((S.steps || []).find(x => x.open) || {}).stake || S.nextStake, 0)} €`; }
+      SCALATA_HTML = `<p class="muted tnum" style="margin:0 0 6px;font-size:13px">gradino ${S.step} di ${S.stop}${S.cassa ? ` · cassa ${num(S.cassaNow, 0)} €` : ''}</p>
         ${S.withdrawAlert ? `<div class="callout ok" style="margin:4px 0 8px"><b>🎉 La cassa della scalata è raddoppiata: ritira ${num(S.withdrawAlert, 0)} €${S.firstWithdraw ? ' (i tuoi soldi iniziali)' : ' (metà del guadagno)'}.</b> ${S.firstWithdraw ? 'Da qui in poi giochi solo con i soldi vinti.' : 'Il resto continua a lavorare.'} <button class="chipbtn" onclick="scalWithdraw(${S.withdrawAlert}, this)">Ho ritirato</button></div>` : ''}
         ${(S.autoSkipped || []).map(a => `<div class="callout" style="margin:4px 0 8px">⏭️ <b>${esc(a.home)} – ${esc(a.away)}</b> (${esc(a.pick || '')}) non era segnata: l'ho messa da sola come <b>non giocata</b> (non conta). L'avevi giocata? Scrivi la quota e torna in gioco.${scalOddForm(a, false)}</div>`).join('')}
         ${n && Number(n.played_odd) > 1 ? '' : `<div class="stakebox">💶 Prossima puntata <b>${num(((S.steps || []).find(x => x.open) || {}).stake || S.nextStake, 0)} €</b>
@@ -1862,7 +1872,7 @@
         <details class="pmore"><summary>come funziona${stepsHtml ? ' · ultimi gradini' : ''}</summary><p class="muted" style="font-size:13.5px">Una partita alla volta (anche più nello stesso giorno), scelta per perdere il meno possibile: pagata più del giusto (vantaggio dal 5%, dal 6/12; prima dal 3%), solo l'esito favorito (dal 25/11), mai il pareggio (dal 29/11), quota 2–4, la più probabile (meglio se favorita, in casa, con la quota ferma). Metodo Paroli 1-2-4 (dal 26/11, puntate solo in euro interi perché 888sport non accetta i centesimi): si parte da ${num(S.base, 0)} €; dopo una vinta si sale (${num(S.base, 0)} → ${num(S.base * 2, 0)} → ${num(S.maxStake, 0)} €) e si resta a ${num(S.maxStake, 0)} € finché si vince; alla prima persa si torna a ${num(S.base, 0)} €. Si sale solo con i soldi appena vinti: 9 perse di fila costano 9 €. La partenza è la cassa ÷ 250 (con 250 € è 1 €, con 500 € sono 2 €). Sulle 89 partite della scalata (dal 16/10 al 25/11): +55 €, calo peggiore −26 €; con quote 4% più basse +46 €. Rimescolando l'ordine 3.000 volte: tipico +24 €, mai un calo oltre 40 €. La D'Alembert 1→5 rendeva di più solo perché puntava molto di più (calo fino a −76 €). Con 150 € sui siti si passa alla puntata fissa da 3 € (tipico +41 €).</p>${stepsHtml}</details>`;
       // 29/11: senza partita da giocare, la scalata sta in una riga
       if (!n && !S.withdrawAlert && !(S.autoSkipped || []).length) SCALATA_HTML = `<div class="scalmini">🪜 <b>Scalata</b> · prossima puntata <b>${num(S.nextStake, 0)} €</b> <span class="muted">(gradino ${S.step} di ${S.stop}, saldo ${signedMoney(S.pnl || 0)})</span><br><span class="muted">${S.waiting ? 'In attesa del risultato della giocata in corso.' : 'Nessuna partita adatta adesso.'}</span></div>`;
-      const sl = $('scalataSlot'); if (sl) sl.innerHTML = SCALATA_HTML;
+      const sl = $('scalataSlot'); if (sl) sl.innerHTML = SCALATA_HTML; const ss = $('scalSum'); if (ss) ss.innerHTML = SCAL_SUM;
     } catch (e) { SCALATA_HTML = ''; const sl = $('scalataSlot'); if (sl) sl.innerHTML = ''; if (kb) kb.hidden = true; }
   }
   async function scalataResult(id, result, btn) {
@@ -1930,9 +1940,10 @@
     const openL = (D.mine || []).filter(x => !isFin(x)), doneL = (D.mine || []).filter(x => isFin(x) && Date.now() - Date.parse(x.commence_time) < 18 * 3600000);
     const dw = doneL.filter(x => x.result === 'won').length, dp = doneL.reduce((a, x) => a + (x.result === 'won' ? Number(x.played_odd) - 1 : -1), 0);
     const mine = openL.map(dcRow).join('') + (doneL.length ? `<details class="pmore fin"><summary><b>✅ Finite: ${dw} ${dw === 1 ? 'vinta' : 'vinte'} su ${doneL.length} · <span class="${cls(dp)}">${signedMoney(dp)}</span></b> <span class="muted">vedi</span></summary>${doneL.map(dcRow).join('')}</details>` : '');
-    return `<details class="fold quiet doppie"${D.list.length ? ' open' : ''}><summary><span>🛡️ Doppia chance</span><small>svago: esce almeno 2 volte su 3, da 1,50 · 1 € l'una</small></summary>
+    const dAct = !D.stopped && D.list.length, dLive = openL.length;
+    return `<details class="fold quiet doppie"${dAct || dLive ? ' open' : ''}><summary><span>🛡️ Doppia chance</span><small>${dAct ? `<b class="act">● ${D.list.length} da giocare</b> · ` : dLive ? `${dLive} in gioco · ` : doneL.length ? `finite ${dw} vinte su ${doneL.length} · ` : ''}esce 2 volte su 3, da 1,50 · 1 €</small></summary>
       <p class="muted" style="font-size:13.5px;margin:2px 0 6px">La quota del sito è <b>stimata</b>: controlla quella vera, e giocala solo se è almeno <b>1,50</b>. Dentro il tetto dello Svago.${S.played ? ` Giocate ${S.played}${S.settled ? `, vinte ${S.won} su ${S.settled} · <b class="${cls(S.pnl)}">${signedMoney(S.pnl)}</b>` : ''}.` : ''}${S.paper && S.paper.n ? ` Sulla carta: ${S.paper.won} uscite su ${S.paper.n} (attese ${num(S.paper.expected, 1)}).` : ''}</p>
-      ${D.stopped ? '<div class="oempty">Svago fermo: niente doppie chance fino a domani o al mese prossimo.</div>' : D.list.length ? D.list.map(card).join('') : '<div class="oempty">Nessuna doppia chance che esca almeno 2 volte su 3 a 1,50: compaiono con le prossime letture.</div>'}
+      ${D.stopped ? '<p class="muted" style="margin:0;font-size:13.5px">Svago fermo: niente doppie chance fino a domani o al mese prossimo.</p>' : D.list.length ? D.list.map(card).join('') : '<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>'}
       ${mine ? `<div class="card3" style="margin-top:8px">${mine}</div>` : ''}</details>`;
   }
   async function dcPlayed(id, b) {
@@ -1957,7 +1968,9 @@
     if (!C) return '';
     const T0 = C.today, H = C.history || {};
     const hist = H.n ? `<p class="muted" style="margin:8px 0 0;font-size:13.5px">Colpacci giocati: ${H.n}${H.settled ? ` · vinti ${H.won} su ${H.settled} · <b class="${cls(H.pnl)}">${signedMoney(H.pnl)}</b>` : ''} · rimasti questo mese: ${money(C.capLeft)} su ${money(C.cap)}</p>` : `<p class="muted" style="margin:8px 0 0;font-size:13.5px">Tetto del mese: ${money(C.capLeft)} su ${money(C.cap)}.</p>`;
-    if (!T0) return C.weekend ? `<section class="block colp"><h3>🎰 Colpaccio del weekend</h3><p class="muted" style="margin:4px 0 0">Oggi ancora niente: serve almeno una ⭐ in 3 gironi diversi, sullo stesso sito. Il CRM ci riprova a ogni lettura.</p>${hist}</section>` : '';
+    // 12/12 (Christian: "quando arriva qualcosa mi sembra confuso e mi prende l'ansia"): niente piu' riquadro grande in cima;
+    // una riga tra le Altre giocate, aperta solo quando c'e' una multipla da giocare
+    if (!T0) return C.weekend ? `<details class="fold quiet colp"><summary><span>🎰 Colpaccio</span><small>oggi ancora niente · multipla del weekend, 1 €</small></summary><p class="muted" style="margin:2px 0 0;font-size:13.5px">Serve almeno una ⭐ in 3 gironi diversi, sullo stesso sito. Il CRM ci riprova a ogni lettura.</p>${hist}</details>` : '';
     const started = T0.legs.some(l => Date.parse(l.commence_time) <= Date.now());
     const legs = T0.legs.map(l => `<div class="cleg"><span class="sign sm">${esc(l.pick)}</span><div><b>${esc(l.pick === '1' ? l.home : l.pick === '2' ? l.away : 'pareggio')}</b> <small class="muted">${esc(l.home)} – ${esc(l.away)} · ${new Date(l.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })} · min ${num(l.min_odd, 2)}</small></div><b class="cq">${num(l.odd, 2)}</b>${!l.result ? `<button class="ccopy" title="copia per la ricerca" onclick="copyTeam(${JSON.stringify(shortTeam(l.selection === 'away' ? l.away : l.home)).replace(/"/g, '&quot;')}, this)">📋</button>` : ''}${l.result ? `<span class="cres">${l.result === 'won' ? '✅' : '❌'}</span>` : ''}</div>`).join('');
     const one = Math.max(1, Math.round(1 / T0.prob));
@@ -1966,11 +1979,13 @@
       : T0.skipped ? '<p class="muted" style="margin:10px 0 0">🚫 Non giocato.</p>'
       : started || C.capLeft < 1 ? `<p class="muted" style="margin:10px 0 0">${started ? 'Una partita è già iniziata: per oggi è tardi.' : 'Tetto del mese raggiunto: il prossimo il mese prossimo.'}</p>`
       : `<div class="pact" style="margin-top:10px">${bookLink({ book: T0.book, play: { book: T0.book }, home: T0.legs[0].home, away: T0.legs[0].away, selection: T0.legs[0].selection })}<button class="quickbtn" onclick="colpPlayed(${Number(T0.id)}, this)">✅ Fatto: 1 € su ${esc(T0.book)}</button><button class="playbtn skipbtn" onclick="colpSkip(${Number(T0.id)}, this)">🚫 Non lo gioco</button></div>`;
-    return `<section class="block colp"><h3>🎰 Colpaccio del weekend</h3>${head}
+    const can = !T0.result && !T0.played_stake && !T0.skipped && !started && C.capLeft >= 1;
+    const sum = T0.result ? (T0.result === 'won' ? '🎉 vinto' : 'perso') : T0.played_stake ? `giocato · 1 € diventa ${money(T0.odd * T0.played_stake)}` : T0.skipped ? 'non giocato' : can ? `<b class="act">● da giocare</b> · quota ${num(T0.odd, 2)} su ${esc(T0.book)}` : 'per oggi è tardi';
+    return `<details class="fold quiet colp"${can ? ' open' : ''}><summary><span>🎰 Colpaccio</span><small>${sum}</small></summary>${head}
       <div class="ctop"><div><small class="muted">Multipla su</small><b>${esc(T0.book)}</b></div><div><small class="muted">Quota totale</small><b>${num(T0.odd, 2)}</b></div><div class="win"><small class="muted">1 € diventa</small><b>${money(T0.odd)}</b></div></div>
       ${legs}
       <p class="muted" style="margin:8px 0 0;font-size:13.5px">Esce circa <b>1 volta su ${one}</b> · vantaggio della multipla <b class="pos">+${num(T0.ev * 100, 0)}%</b> · 3 ⭐ di gironi diversi. Perderai quasi sempre: è giusto così, conta quando esce. Mai aumentare dopo una persa.</p>
-      ${acts}${hist}</section>`;
+      ${acts}${hist}</details>`;
   }
   async function colpPlayed(id, b) {
     if (!(await ensureKey())) return; b.disabled = true; b.textContent = '⏳ Salvo…';
