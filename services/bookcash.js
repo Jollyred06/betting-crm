@@ -33,7 +33,7 @@ const scalPlacedAt = x => (x.played_at && Number.isFinite(T(x.played_at)) ? T(x.
 function dcBetsFrom(rows) {
   const D = require('./doppia');
   return (rows || []).filter(r => Number(r.played_stake) > 0).map(r => {
-    const res = D.resultOf(r.dc, r.score) || (r.manual_result === 'won' || r.manual_result === 'lost' ? r.manual_result : null);
+    const res = r.manual_result === 'void' ? 'void' : D.resultOf(r.dc, r.score) || (r.manual_result === 'won' || r.manual_result === 'lost' ? r.manual_result : null);
     return { book: norm(r.book), stake: Number(r.played_stake), odd: Number(r.played_odd), result: res, placedAt: r.played_at || r.commence_time, kickoff: r.commence_time, kind: 'doppia' };
   });
 }

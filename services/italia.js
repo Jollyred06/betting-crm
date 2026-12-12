@@ -1642,7 +1642,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     if (team) bc.noAwayThin = bc.noAwayThin && team.muro !== false;
     out.team = team;
     // 22/11: una partita gia' scelta dalla scalata (non ancora finita) non va anche nelle ⭐: ogni partita in un solo metodo
-    let scalEv = new Set(), scalOdd = new Map(); try { const sr = (await pool.query(`SELECT event_id, played_odd, book FROM scalata_picks WHERE result IS NULL OR result NOT IN ('won', 'lost', 'skip')`)).rows; scalEv = new Set(sr.map(r => r.event_id)); for (const x of sr) if (Number(x.played_odd) > 1) scalOdd.set(x.event_id, { odd: Number(x.played_odd), book: x.book }); } catch (e) { /* facoltativo */ }
+    let scalEv = new Set(), scalOdd = new Map(); try { const sr = (await pool.query(`SELECT event_id, played_odd, book FROM scalata_picks WHERE result IS NULL OR result NOT IN ('won', 'lost', 'skip', 'void')`)).rows; scalEv = new Set(sr.map(r => r.event_id)); for (const x of sr) if (Number(x.played_odd) > 1) scalOdd.set(x.event_id, { odd: Number(x.played_odd), book: x.book }); } catch (e) { /* facoltativo */ }
     for (const r of out.recent) if (scalEv.has(r.event_id)) { r.inScalata = true; if (scalOdd.has(r.event_id)) r.scalPlayed = scalOdd.get(r.event_id); }
     // 27/11 (Christian): CANONE = favorita di Pinnacle, non pareggio, quota fino a 3 (archivio: +22% su 118, stabile nei due periodi).
     // Pareggi e non favorite fuori dai soldi (-12% su 100): restano nei segnali e nell'archivio, misurati sulla carta.

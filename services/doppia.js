@@ -109,10 +109,10 @@ async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svago
   await ensure(pool);
   const rows = (await pool.query(`SELECT d.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d
     WHERE d.commence_time > NOW() - INTERVAL '40 days' ORDER BY d.commence_time DESC`).catch(() => pool.query(`SELECT d.*, NULL AS score FROM dc_paper d ORDER BY d.commence_time DESC LIMIT 300`))).rows
-    .map(r => ({ ...r, est: Number(r.est), prob: Number(r.prob), edge: Number(r.edge), played_odd: r.played_odd == null ? null : Number(r.played_odd), played_stake: r.played_stake == null ? null : Number(r.played_stake), result: resultOf(r.dc, r.score) || (r.manual_result === 'won' || r.manual_result === 'lost' ? r.manual_result : null) }));
+    .map(r => ({ ...r, est: Number(r.est), prob: Number(r.prob), edge: Number(r.edge), played_odd: r.played_odd == null ? null : Number(r.played_odd), played_stake: r.played_stake == null ? null : Number(r.played_stake), result: r.manual_result === 'void' ? 'void' : resultOf(r.dc, r.score) || (r.manual_result === 'won' || r.manual_result === 'lost' ? r.manual_result : null) }));
   const month = new Date(nowMs).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }).slice(0, 7);
-  const played = rows.filter(r => r.played_stake > 0), done = played.filter(r => r.result);
-  const pnl = L => L.reduce((a, r) => a + (r.result === 'won' ? (r.played_odd - 1) * r.played_stake : -r.played_stake), 0);
+  const played = rows.filter(r => r.played_stake > 0), done = played.filter(r => r.result && r.result !== 'void');
+  const pnl = L => L.reduce((a, r) => a + (r.result === 'won' ? (r.played_odd - 1) * r.played_stake : r.result === 'void' ? 0 : -r.played_stake), 0);
   const pnlMonth = pnl(done.filter(r => new Date(r.played_at || r.commence_time).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }).slice(0, 7) === month));
   const stopped = svagoStopped || svagoPnlMonth + pnlMonth <= -20;
   const seen = new Set(), today = [];
@@ -120,7 +120,7 @@ async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svago
     if (seen.has(r.event_id)) continue; seen.add(r.event_id); today.push({ ...r, bookName: NAMES[r.book] || r.book });
     if (today.length >= RULE.perDay) break;
   }
-  const paper = rows.filter(r => r.result && T(r.commence_time) < nowMs);
+  const paper = rows.filter(r => r.result && r.result !== 'void' && T(r.commence_time) < nowMs);
   return { list: stopped ? [] : today, stopped, mine: played.filter(r => !r.result || T(r.commence_time) > nowMs - 86400000).map(r => ({ ...r, bookName: NAMES[r.book] || r.book })),
     stats: { played: played.length, settled: done.length, won: done.filter(r => r.result === 'won').length, pnl: pnl(done), pnlMonth,
       paper: { n: paper.length, won: paper.filter(r => r.result === 'won').length, expected: paper.reduce((a, r) => a + r.prob, 0) } }, rule: RULE };
@@ -143,8 +143,8 @@ async function markSkipped(pool, id) {
 /** 9/12: esito scritto a mano (solo giocate gia' iniziate da almeno 90 minuti e senza risultato). */
 async function markResult(pool, id, result) {
   await ensure(pool);
-  if (result !== 'won' && result !== 'lost') return { error: 'Esito non valido' };
-  const q = await pool.query(`UPDATE dc_paper SET manual_result = $2, updated_at = NOW() WHERE id = $1 AND played_stake IS NOT NULL AND commence_time < NOW() - INTERVAL '90 minutes'`, [Number(id), result]);
+  if (result !== 'won' && result !== 'lost' && result !== 'void') return { error: 'Esito non valido' };   // void 12/12: rinviata o rimborsata
+  const q = await pool.query(`UPDATE dc_paper SET manual_result = $2, updated_at = NOW() WHERE id = $1 AND played_stake IS NOT NULL AND ($2 = 'void' OR commence_time < NOW() - INTERVAL '90 minutes')`, [Number(id), result]);
   return q.rowCount === 1 ? { ok: true } : { error: 'Non ancora finita o non giocata' };
 }
 

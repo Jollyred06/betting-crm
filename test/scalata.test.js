@@ -75,3 +75,9 @@ console.log('scalata Paroli 1-2-4: ok');
   console.log('ritiro a ogni raddoppio: ok'); }
 { const k = S.kellyNowOf(250, '2026-11-21T22:00:00Z', [{ at: '2026-11-22T10:00:00Z', result: 'won', pnlEur: 3, list: 'stelle' }, { at: '2026-11-22T11:00:00Z', result: 'lost', pnlEur: -1, list: 'svago' }, { at: '2026-11-20T10:00:00Z', result: 'lost', pnlEur: -2, list: 'stelle' }, { at: '2026-11-22T12:00:00Z', result: null, pnlEur: null, list: 'stelle' }]);
   assert.strictEqual(k.now, 253); assert.strictEqual(k.n, 1); console.log('cassa Kelly che si aggiorna: ok'); }
+
+// 12/12 rinviata/rimborsata: non conta (stesso gradino), ma per la cassa del sito la puntata torna (pnl 0)
+{ const V = S.ladder([{ day: day(0), odd: 2.5, result: 'won' }, { day: day(1), odd: 2.5, result: 'void' }, { day: day(2), odd: 2.5, result: null }], { keepAll: true });
+  assert.strictEqual(V.step, 2, 'dopo la rinviata si resta al gradino 2'); assert.strictEqual(V.nextStake, 2);
+  const v = V.steps.find(x => x.result === 'void'); assert.ok(v && v.pnl === 0 && v.stake === 2, 'la rinviata resta nelle casse con la sua puntata e pnl 0');
+  const V2 = S.ladder([{ day: day(0), odd: 2.5, result: 'void' }]); assert.strictEqual(V2.steps.length, 0, 'fuori dalla lista dei gradini'); }

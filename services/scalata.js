@@ -104,7 +104,7 @@ async function record(pool, merged, books, nowMs = Date.now()) {
   // Piu' giocate nello stesso giorno (21/11 sera): appena la precedente ha l'esito (automatico o segnato a mano) si sceglie la
   // prossima, tra le partite che iniziano da 30 minuti a 12 ore da adesso, mai una gia' usata.
   const all = (await pool.query(`SELECT id, day, event_id, selection, commence_time, odd, played_odd, result FROM scalata_picks ORDER BY commence_time, id`)).rows;
-  if (all.some(r => !['won', 'lost', 'skip'].includes(r.result))) return 0;
+  if (all.some(r => !['won', 'lost', 'skip', 'void'].includes(r.result))) return 0;
   const C = await getScalataCassa(pool), stake = ladder(all, C || {}).nextStake, used = new Set(all.map(r => r.event_id));
   // 22/11: ogni partita in un solo metodo. 23/11: le ⭐ ora sono le stesse partite buone (vantaggio dal 5%), quindi la scalata
   // sceglie per prima e la sua partita esce dalla lista Kelly (scalEv in italia.js); qui si saltano solo quelle gia' giocate con Kelly.
@@ -143,7 +143,8 @@ async function setPlayed(pool, id, odd) {
 /** Esito segnato a mano da Christian (per non aspettare i risultati automatici): vale subito per il calcolo della scalata. */
 async function setResult(pool, id, result, score = null) {
   // 'skip' (21/11): non giocata -> non conta nella scalata (stesso gradino, stessa puntata) e se ne propone un'altra
-  if (!['won', 'lost', 'skip'].includes(result)) throw new Error('Esito non valido (vinta, persa o non giocata)');
+  // 'void' (12/12, Christian: Al-Saqer – Al-Zulfi rinviata): rinviata o rimborsata -> non conta, stesso gradino, la puntata torna sul sito
+  if (!['won', 'lost', 'skip', 'void'].includes(result)) throw new Error('Esito non valido (vinta, persa, rinviata o non giocata)');
   await ensure(pool);
   // vinta o persa segnata a mano = giocata (alla quota proposta se non hai scritto la tua)
   const r = await pool.query(`UPDATE scalata_picks SET result = $2, result_score = $3, manual = TRUE, auto_skip = FALSE, settled_at = NOW(),
@@ -178,6 +179,7 @@ function ladder(rows, { base = BASE, stop = STOP, cassa = null, withdrawn = 0, l
   const steps = [];
   for (const r of list) {
     if (r.result === 'skip') continue;   // non giocata: non conta
+    if (r.result === 'void') { if (keepAll) steps.push({ ...r, step: k, stake: stakeAt(base, k), pnl: 0 }); continue; }   // rinviata/rimborsata: non conta, ma per la cassa del sito la puntata torna
     const stake = stakeAt(base, k), odd = Number(r.played_odd) > 1 ? Number(r.played_odd) : Number(r.odd), res = r.result;   // 22/11: la quota giocata davvero
     if (res !== 'won' && res !== 'lost') { steps.push({ ...r, step: k, stake, open: true }); waiting = true; continue; }
     staked += stake;
@@ -203,7 +205,7 @@ async function getScalata(pool, { nowMs = Date.now() } = {}) {
   const rows = (await pool.query(`SELECT id, day, event_id, selection, league, home, away, commence_time, prob, book, odd, edge_pct, reasons, quotes, result, result_score, manual, played_odd, played_at, auto_skip FROM scalata_picks ORDER BY commence_time, id`)).rows
     .map(r => ({ ...r, prob: Number(r.prob), odd: Number(r.odd), edgePct: Number(r.edge_pct), pick: PICK[r.selection], bookKey: r.book, book: BN[r.book] || r.book,
       quotes: Object.entries(r.quotes || {}).map(([k, q]) => ({ key: k, book: BN[k] || k, odd: Number(q), edgePct: (Number(q) * Number(r.prob) - 1) * 100 })).sort((a, b) => b.odd - a.odd) }));
-  const C = await getScalataCassa(pool), L = ladder(rows, C || {}), next = rows.find(r => !['won', 'lost', 'skip'].includes(r.result));   // la giocata in corso (una alla volta)
+  const C = await getScalataCassa(pool), L = ladder(rows, C || {}), next = rows.find(r => !['won', 'lost', 'skip', 'void'].includes(r.result));   // la giocata in corso (una alla volta)
   // 22/11: le partite segnate da sole come non giocate oggi (per scrivere la quota se invece l'avevi giocata)
   const dayR = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), today = dayR(nowMs);
   const autoSkipped = rows.filter(r => r.auto_skip && r.result === 'skip' && dayR(T(r.commence_time)) === today).map(r => ({ id: r.id, home: r.home, away: r.away, pick: r.pick, odd: r.odd, commence_time: r.commence_time }));
