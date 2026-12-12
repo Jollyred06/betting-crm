@@ -349,6 +349,9 @@
 .golive{display:inline-block;margin-top:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;font-weight:700;text-decoration:none}.golive.on{border-color:#e5675b;color:#ff8a7f;background:rgba(229,103,91,.12)}
 .pm .bi{font-weight:700;color:var(--ink)}.dcl{display:block;margin-top:3px}.dcres{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}.dcl .bi{font-weight:700;color:var(--ink)}.dcl .bi.pos{color:var(--ok)}.dcsign.sm{display:inline-block;min-width:auto;height:auto;padding:1px 7px;font:800 13px/1.4 var(--body);border-radius:7px;margin-right:4px}
 .fold summary small .act{color:var(--ok);font-weight:800}
+.qstrip{margin-top:10px;display:flex;flex-direction:column;gap:6px}.qstrip>small{font-size:13px;margin:2px 2px 0}
+.qrow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--ink);font:500 14.5px/1.3 var(--body);cursor:pointer}
+.qrow .qt{flex:1;min-width:0}.qrow .nw{white-space:nowrap}.qrow .qgo{color:var(--muted);font-size:13px;white-space:nowrap}
 .ordn{display:inline-grid;place-items:center;min-width:28px;height:28px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg,#0d1a14);font-size:17px;font-weight:800;vertical-align:middle}
 .fragile{margin:6px 0 2px;padding:6px 10px;border-radius:10px;background:rgba(224,180,90,.12);border:1px dashed #e0b45a;font-size:14px;max-width:340px}
 .ckgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ckgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}.ckgrid .ckwide{grid-column:1 / -1}
@@ -1673,7 +1676,8 @@
           <h3>⭐ Da giocare <small class="muted">${b.stopped ? '' : best.length ? `· ${best.length} adesso` : ''}</small></h3>
           ${b.stopped ? (dayOnly ? `<div class="callout warn"><b>${esc(b.stopWhy)}.</b> È il freno per le giornate storte: si riparte da solo${/settimana/.test(b.stopWhy) ? ' lunedì' : ' domani'}. La scalata non si ferma.</div>` : `<div class="callout warn"><b>Stop a ${money(b.stop)} raggiunto.</b> Niente giocate finché non controlliamo i numeri insieme: mandami il backup.</div>`)
             : best.length ? best.map(oggiRow).join('')
-            : `<div class="oempty">${room ? `Niente adesso · prossimo controllo ${(() => { const h = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false }) * 1, nx = SCAN_HOURS.find(x => x > h); return nx != null ? 'alle ' + nx : 'domattina alle ' + SCAN_HOURS[0]; })()}` : 'Hai già fatto le giocate di oggi.'}</div>`}
+            : `<div class="oempty">${room ? `Nessuna ⭐ adesso · prossimo controllo ${(() => { const h = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false }) * 1, nx = SCAN_HOURS.find(x => x > h); return nx != null ? 'alle ' + nx : 'domattina alle ' + SCAN_HOURS[0]; })()}` : 'Hai già fatto le giocate di oggi.'}</div>`}
+          ${quickStrip(d)}
         </section>
         ${mine.length ? (() => {
           // 29/11 (Christian): in corso e da giocare sempre aperte; le finite in una riga col conto, si aprono con "vedi". Il giorno dopo restano solo in Giocate.
@@ -1760,7 +1764,7 @@
   // 20/11/2026: le migliori del giorno secondo l'IA (fiducia + valore + quadro buono), sulla carta
   // 📈 KELLY e 🪜 SCALATA (21/11/2026): due sezioni separate. Kelly = quanto puntare su ogni ⭐ in base alla cassa (lungo periodo);
   // Scalata = una partita alla volta scelta per perdere poco; dal 26/11 Paroli 1-2-4: si sale dopo una vinta (resta a 4 finché vinci), dopo una persa si torna a 1 €
-  let SCAL_SUM = '', SCAL_ACT = false; let SCALATA_HTML = '<div class="sk box"></div>';
+  let SCAL_SUM = '', SCAL_ACT = false, SCAL_PLAY = false; let SCALATA_HTML = '<div class="sk box"></div>';
   // 🏦 casse per sito (21/11): saldo di ogni sito, aggiornato con le giocate; avviso se la puntata non ci sta
   let BOOKCASH = null;
   const bookNorm = b => { const k = String(b || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return k === '888sportit' ? '888sport' : k; };
@@ -1843,7 +1847,7 @@
       // 12/12: la scalata e' una riga tra le Altre giocate (aperta solo se c'e' da giocare o da segnare), non piu' una scheda grande come una ⭐
       { const nn = S.next, pl = nn && Number(nn.played_odd) > 1, pa = nn && Date.parse(nn.commence_time) < Date.now();
         const pk = nn ? `${esc(nn.pick || '')} ${esc(nn.pick === '1' ? nn.home : nn.pick === '2' ? nn.away : 'pareggio')}` : '';
-        SCAL_ACT = !!(nn && (!pl || pa));
+        SCAL_ACT = !!(nn && (!pl || pa)); SCAL_PLAY = !!(nn && !pl && !pa);
         SCAL_SUM = !nn ? `gradino ${S.step} di ${S.stop} · ${S.waiting ? 'in attesa del risultato' : 'nessuna partita adatta'}`
           : pa ? (pl ? `<b class="act">● com'è finita?</b> · ${pk}` : `<b class="act">● da segnare</b> · ${pk}`)
           : pl ? `giocata: ${pk} a ${num(nn.played_odd, 2)} · alle ${new Date(nn.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}`
@@ -1964,6 +1968,20 @@
   }
   // 🎰 7/12 (Christian: "vorrei fare anche delle vincite pazze" → "si strutturiamolo"): una multipla di 3 ⭐ di gironi diversi,
   // stesso sito, 1 €, solo nel weekend, tetto 8 € al mese. Sotto le ⭐ (prima le ⭐, poi il colpaccio).
+  // 12/12 (Christian: "quelle da giocare in fretta magari mettiamole qui"): sotto le ⭐, una riga piccola per ogni altra giocata
+  // che ha fretta (svago, doppia chance, scalata, colpaccio). Tocchi la riga e si apre la sua scheda: le ⭐ restano le uniche grandi.
+  function quickStrip(d) {
+    try {
+      const L = [], sel = { home: '1', draw: 'X', away: '2' }, row = (ic, txt, fold) => `<button class="qrow" onclick="openFold('${fold}')"><span>${ic}</span><span class="qt">${txt}</span><span class="qgo">apri ›</span></button>`;
+      const sb = d.svagoBudget;
+      if (sb && sb.on && !sb.stopped) (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean).forEach(r => L.push(row('🎈', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· 1 €</span>`, 'svago')));
+      const D = d.doppie; if (D && !D.stopped) (D.list || []).forEach(x => L.push(row('🛡️', `<b>${esc(x.dc)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da 1,50 <span class="nw">· 1 €</span>`, 'doppie')));
+      if (SCAL_PLAY) L.push(row('🪜', SCAL_SUM.replace(/<b class="act">● da giocare<\/b> · /, '<b>') + '</b>', 'scal'));
+      const C = d.colpaccio && d.colpaccio.today; if (C && !C.result && !C.played_stake && !C.skipped && d.colpaccio.capLeft >= 1 && !C.legs.some(l => Date.parse(l.commence_time) <= Date.now())) L.push(row('🎰', `<b>multipla di 3</b> · ${esc(C.book)} quota ${num(C.odd, 2)} <span class="nw">· 1 €</span>`, 'colp'));
+      return L.length ? `<div class="qstrip"><small class="muted">Anche da giocare, piccole a 1 €:</small>${L.join('')}</div>` : '';
+    } catch (e) { return ''; }
+  }
+  function openFold(k) { const d = document.querySelector('#oggi details.fold.' + k); if (!d) return; d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   function colpaccioHtml(C) {
     if (!C) return '';
     const T0 = C.today, H = C.history || {};
