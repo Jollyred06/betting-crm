@@ -1,5 +1,5 @@
 'use strict';
-// 7/12: colpaccio del weekend
+// 7/12: colpaccio del weekend; 13/12 sera: DOPPIETTA (2 partite, ogni giorno, le piu' probabili, tetto 15 € di perdita)
 const assert = require('assert');
 const C = require('../services/colpaccio');
 const now = Date.parse('2026-12-13T08:05:00Z');   // domenica 13/12, 9:05
@@ -9,21 +9,22 @@ const rows = [
   r(3, 'Tercera, Group 7', { Snai: 2.0, Eurobet: 2.05 }, 1.9, 0.53), r(4, 'Serie D, Group E', { Snai: 2.6, Eurobet: 2.7 }, 2.4, 0.42),
   r(5, 'Serie D, Group B', { Eurobet: 1.9 }, 1.8, 0.56), r(6, 'Pareggio', { Snai: 3.2 }, 3.0, 0.33, 'draw')];
 const p = C.pick(rows, { nowMs: now });
-assert.ok(p, 'deve esserci'); assert.strictEqual(p.legs.length, 3);
-assert.strictEqual(new Set(p.legs.map(l => l.league)).size, 3);                                  // gironi diversi
+assert.ok(p, 'deve esserci'); assert.strictEqual(p.legs.length, 2);
+assert.strictEqual(new Set(p.legs.map(l => l.league)).size, 2);                                  // campionati diversi
 assert.ok(p.legs.every(l => l.selection !== 'draw'));
-assert.ok(p.odd > 9 && p.odd < 16, String(p.odd)); assert.ok(p.ev > 0);
+assert.ok(p.odd > 3 && p.odd < 5.5, String(p.odd)); assert.ok(p.ev > 0);
+assert.deepStrictEqual(p.legs.map(l => l.id).sort(), [3, 5], 'le due piu\' probabili sullo stesso sito'); assert.strictEqual(p.book, 'Eurobet');
 assert.ok(p.legs.every(l => l.odd >= l.min_odd));                                                // sopra la minima sul sito scelto
 assert.strictEqual(p.stake, 1);
-// meno di 3 gironi diversi sullo stesso sito: niente colpaccio
-assert.strictEqual(C.pick(rows.slice(0, 3), { nowMs: now }), null);
+// meno di 2 campionati diversi sullo stesso sito: niente doppietta
+assert.strictEqual(C.pick(rows.slice(0, 2), { nowMs: now }), null);
 // gia' iniziata o tra meno di 10 minuti: esclusa
 assert.strictEqual(C.pick(rows.map(x => ({ ...x, commence_time: '2026-12-13T08:10:00Z' })), { nowMs: now }), null);
 // esito
 assert.strictEqual(C.outcome(['won', 'won', 'won']), 'won'); assert.strictEqual(C.outcome(['won', 'lost', null]), 'lost'); assert.strictEqual(C.outcome(['won', null, 'won']), null);
 assert.ok(C.isWeekend(now) && !C.isWeekend(Date.parse('2026-12-14T08:00:00Z')));
 (async () => {
-  // la proposta si congela: una al giorno, solo nel weekend
+  // la proposta si congela: una al giorno (dal 13/12 anche in settimana)
   const ins = []; let stored = null;
   const pool = { query: async (q, a) => {
     if (/^CREATE/.test(q)) return { rows: [] };
@@ -33,11 +34,13 @@ assert.ok(C.isWeekend(now) && !C.isWeekend(Date.parse('2026-12-14T08:00:00Z')));
     if (/FROM italia_signals/.test(q)) return { rows: [] };
     return { rows: [], rowCount: 1 }; } };
   const out = { best: [1, 2, 3, 4, 5], planB: [], recent: rows };
-  const a = await C.forItalia(pool, out, { nowMs: now }); assert.ok(a.today && a.today.legs.length === 3); assert.strictEqual(a.capLeft, 8);
+  const a = await C.forItalia(pool, out, { nowMs: now }); assert.ok(a.today && a.today.legs.length === 2); assert.strictEqual(a.capLeft, 15);
   const b = await C.forItalia(pool, { ...out, recent: rows.map(x => ({ ...x, alt: { Snai: 9 } })) }, { nowMs: now + 3600000 });
   assert.strictEqual(ins.length, 1); assert.strictEqual(b.today.book, a.today.book);              // non cambia a ogni lettura
-  stored = null; const c = await C.forItalia(pool, out, { nowMs: Date.parse('2026-12-14T08:05:00Z') });
-  assert.strictEqual(c.today, null);                                                               // lunedi': niente
+  stored = null; const c = await C.forItalia(pool, { ...out, recent: rows.map(x => ({ ...x, commence_time: '2026-12-14T13:30:00Z' })) }, { nowMs: Date.parse('2026-12-14T08:05:00Z') });
+  assert.ok(c.today && c.today.legs.length === 2);                                                  // lunedi': anche in settimana
+  // con le 🎯 Sicure: anche loro possono entrare
+  stored = null; const d = await C.forItalia(pool, { best: [], sicList: [3, 5], planB: [], recent: rows }, { nowMs: now }); assert.ok(d.today && d.today.legs.length === 2);
   assert.strictEqual((await C.markPlayed(pool, 1, 9)).error !== undefined, true);
   console.log('colpaccio: ok');
 })().catch(e => { console.error(e); process.exit(1); });

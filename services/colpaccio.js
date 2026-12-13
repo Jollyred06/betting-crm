@@ -8,7 +8,10 @@
  *     fa su un sito solo) e ognuna sopra la sua quota minima su quel sito; si sceglie il sito con il vantaggio totale migliore;
  *   - puntata fissa 1 €, tetto 8 € al mese (conto a parte, come lo Svago); mai aumentare dopo una persa.
  */
-const LEGS = 3, STAKE = 1, MONTH_CAP = 8;
+// 🎰 13/12 sera (Christian: "il colpaccio dobbiamo cambiarlo" -> "si"): da quando c'era non ne era uscito nessuno. Diventa la DOPPIETTA:
+// 2 partite tra ⭐ e 🎯 Sicure, OGNI GIORNO, di campionati diversi, sullo stesso sito, le piu' probabili; 1 €; tetto 15 € di PERDITA al mese
+// (prima 8 € giocati). Archivio 58 giorni: 27 doppiette, vinte 13 (probabilita' media 38%, quota media 3,2), +14,3 € a 1 €.
+const LEGS = 2, STAKE = 1, MONTH_CAP = 15, SINCE2 = '2026-12-13';
 const T = x => (x instanceof Date ? x.getTime() : Date.parse(x));
 const romeDay = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 const isWeekend = ms => ['Sat', 'Sun'].includes(new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Europe/Rome' }));
@@ -20,12 +23,12 @@ function pick(rows, { nowMs = Date.now() } = {}) {
   let best = null;
   for (const book of books) {
     const ok = stars.map(r => ({ r, odd: Number(r.alt[book]), p: Number(r.win_prob) })).filter(x => x.odd >= Number(x.r.min_odd))
-      .sort((a, b) => b.p * b.odd - a.p * a.odd);
+      .sort((a, b) => (b.p - a.p) || (b.p * b.odd - a.p * a.odd));   // 13/12: prima le piu' probabili
     const legs = [], leagues = new Set();
     for (const x of ok) { const lg = String(x.r.league || x.r.event_id); if (leagues.has(lg)) continue; leagues.add(lg); legs.push(x); if (legs.length === LEGS) break; }
     if (legs.length < LEGS) continue;
     const odd = legs.reduce((a, x) => a * x.odd, 1), prob = legs.reduce((a, x) => a * x.p, 1), ev = prob * odd - 1;
-    if (ev > 0 && (!best || ev > best.ev)) best = { book, odd, prob, ev, legs };
+    if (ev > 0 && (!best || prob > best.prob + 1e-9 || (Math.abs(prob - best.prob) < 1e-9 && ev > best.ev))) best = { book, odd, prob, ev, legs };   // 13/12: il sito con la doppietta piu' probabile
   }
   if (!best) return null;
   const sign = { home: '1', draw: 'X', away: '2' };
@@ -60,14 +63,16 @@ async function forItalia(pool, out, { nowMs = Date.now() } = {}) {
   await ensure(pool);
   const day = romeDay(nowMs);
   let today = (await pool.query('SELECT * FROM colpaccio WHERE day = $1', [day])).rows[0] || null;
-  if (!today && isWeekend(nowMs)) {
-    const ids = new Set(out.best || []), planB = new Set(out.planB || []);
+  if (!today) {   // 13/12: ogni giorno, con le ⭐ e le 🎯 Sicure
+    const ids = new Set([...(out.best || []), ...(out.sicList || [])]), planB = new Set(out.planB || []);
     const p = pick((out.recent || []).filter(r => ids.has(r.id) && !planB.has(r.id)), { nowMs });
     if (p) today = (await pool.query(`INSERT INTO colpaccio (day, book, legs, odd, prob, ev, stake) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (day) DO NOTHING RETURNING *`,
       [day, p.book, JSON.stringify(p.legs), p.odd, p.prob, p.ev, p.stake])).rows[0] || (await pool.query('SELECT * FROM colpaccio WHERE day = $1', [day])).rows[0];
   }
   const hist = await withResults(pool, (await pool.query('SELECT * FROM colpaccio ORDER BY day DESC LIMIT 60')).rows);
-  const month = day.slice(0, 7), usedMonth = hist.filter(h => h.day.slice(0, 7) === month).reduce((a, h) => a + (h.played_stake || 0), 0);
+  // 13/12: il tetto conta la PERDITA del mese (perse e giocate ancora aperte meno le vinte), non i soldi giocati
+  const month = day.slice(0, 7), mh = hist.filter(h => h.day.slice(0, 7) === month && h.played_stake > 0);
+  const usedMonth = Math.max(0, mh.reduce((a, h) => a + (h.result === 'won' ? -(h.odd - 1) * h.played_stake : h.played_stake), 0));
   const played = hist.filter(h => h.played_stake > 0), done = played.filter(h => h.result);
   return { today: today ? hist.find(h => h.day === day) || (await withResults(pool, [today]))[0] : null, capLeft: Math.max(0, MONTH_CAP - usedMonth), cap: MONTH_CAP,
     history: { n: played.length, settled: done.length, won: done.filter(h => h.result === 'won').length,
