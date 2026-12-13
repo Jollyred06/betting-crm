@@ -29,8 +29,11 @@
 // calo oltre 40 € 0 volte su 3.000 (D'Alembert 1-5: tipico +60 € ma calo oltre 40 € 28 volte su 100, calo -76 €).
 // Con 150 € sui siti si valuta la piatta 3 € (tipico +41 €, calo -49 €). STEP resta per compatibilita'.
 const PAROLI = [1, 2, 4];
-const BASE = 1, STEP = 0.5, STOP = PAROLI.length, MIN_ODD = 2, MAX_ODD = 4,   // 22/11 sera: da 3,50 a 4 (+12% di partite, stesso guadagno sullo storico)
-    MIN_EDGE = 5,   // 6/12 (Christian, "si"): dal 5% come le ⭐ (banca dati: vantaggio 3-5% = +0% su 161 partite)   // 24/11 (Christian: regole piu' morbide): sui suoi siti, quota 2-4, dal 3% = 7,7 partite al giorno, +5,0% alla chiusura (dal 5%: 4,2 e +6,4%)
+// 13/12 sera (Christian: "la scalata non fermarla ma trova partite ottimali che vincono sempre, tanto facciamo la scalata aumentando gli euro"):
+// favorita a quota 1,40-1,80 con valore dal 3% (le stesse delle 🎯 Sicure). Simulazione sull'archivio, Paroli 1-2-4 una alla volta:
+// 73 giocate, vinte 68% (prima 46%), +15 € (prima +58 €: si vince piu' spesso ma si guadagna meno per vinta), calo peggiore -12 € (prima -13 €).
+const BASE = 1, STEP = 0.5, STOP = PAROLI.length, MIN_ODD = 1.4, MAX_ODD = 1.8,   // 22/11 sera: 2-4; 13/12 sera: 1,40-1,80
+    MIN_EDGE = 3,   // 13/12 sera: dal 3% (prima 5%)   // 6/12 (Christian, "si"): dal 5% come le ⭐ (banca dati: vantaggio 3-5% = +0% su 161 partite)   // 24/11 (Christian: regole piu' morbide): sui suoi siti, quota 2-4, dal 3% = 7,7 partite al giorno, +5,0% alla chiusura (dal 5%: 4,2 e +6,4%)
     SINCE = '2026-11-22T00:00:00Z';
 const PICK = { home: '1', draw: 'X', away: '2' };
 // puntata minima per sito (21/11, verificati da Christian): sotto 1 euro si puo' giocare solo su 888sport
@@ -72,7 +75,7 @@ function pickScalata(cands, stake = 0) {
     let odd = x.odd, book = x.book;
     if (stake > 0) { const ok = Object.entries(x.quotes || {}).filter(([k]) => minOf(k) <= stake + 1e-9).sort((a, b) => b[1] - a[1]); if (!ok.length) continue; [book, odd] = ok[0]; }
     const edgePct = (odd * x.prob - 1) * 100;
-    if (odd < MIN_ODD || odd > MAX_ODD || edgePct < MIN_EDGE) continue;
+    if (odd < MIN_ODD || odd >= MAX_ODD || edgePct < MIN_EDGE) continue;
     // 25/11 (Christian): solo l'esito favorito. Sui suoi siti, quota 2-4, dal 3%: favorite vinte 42%, utile +3,6%, +5,3% alla chiusura;
     // non favorite vinte 30%, utile -0,9% (pareggi -9,7%). Nella scalata ogni persa fa salire la puntata: meno perse di fila.
     if (!x.isFav) continue;

@@ -1,14 +1,14 @@
 const assert = require('assert');
 const S = require('../services/scalata');
-// scelta: fuori le quote sotto 2 e sopra 3,50 e senza valore; prima la piu' probabile, poi i premi
+// 13/12 sera: quota 1,40-1,80 (fuori da 1,80 in su), valore dal 3%, solo favorite; prima la piu' probabile
 const c = [
-  { event_id: 'a', odd: 1.8, edgePct: 5, prob: 0.6, isFav: true },
-  { event_id: 'b', odd: 2.3, edgePct: 3, prob: 0.46, isFav: true, isHome: true, isMajor: true, movedPts: 0.5 },
-  { event_id: 'c', odd: 2.6, edgePct: 6, prob: 0.40, isFav: false, isHome: false },
-  { event_id: 'd', odd: 3.0, edgePct: 1, prob: 0.337 },
-  { event_id: 'e', odd: 4.2, edgePct: 9, prob: 0.26 }   // 22/11: tetto a 4: sopra resta fuori
+  { event_id: 'a', odd: 1.85, edgePct: 5, prob: 0.57, isFav: true },                                                  // da 1,80 in su: fuori
+  { event_id: 'b', odd: 1.6, edgePct: 4, prob: 0.65, isFav: true, isHome: true, isMajor: true, movedPts: 0.5 },
+  { event_id: 'c', odd: 1.7, edgePct: 6, prob: 0.62, isFav: false, isHome: false },                                  // non favorita: fuori
+  { event_id: 'd', odd: 1.5, edgePct: 1, prob: 0.673 },                                                               // valore sotto il 3%: fuori
+  { event_id: 'e', odd: 1.35, edgePct: 9, prob: 0.81, isFav: true }                                                   // sotto 1,40: fuori
 ];
-assert.deepStrictEqual(S.pickScalata(c).map(x => x.event_id), ['b']);   // 25/11: solo favorite (c ha +4% ma non e' l'esito favorito)
+assert.deepStrictEqual(S.pickScalata(c).map(x => x.event_id), ['b']);
 assert.ok(S.reasonsOf({ ...c[1], movedPts: 0.5 }).some(r => /IA d'accordo/.test(r)));
 // 26/11: Paroli 1-2-4. persa 1 €, vinta 1 € a 2,5 (+1,5) -> 2 €, vinta (+3) -> 4 €, aperta
 const day = i => `2026-11-${String(22 + i).padStart(2, '0')}`;
@@ -28,16 +28,16 @@ assert.strictEqual(S.ladder([], { cassa: 500 }).maxStake, 8);
 // 22/11: la quota giocata davvero (1,96 invece di 2,12) e' quella del saldo
 { const P = S.ladder([{ id: 1, commence_time: '2026-12-01T12:00:00Z', odd: 2.12, played_odd: '1.960', result: 'won' }]);
   assert.ok(Math.abs(P.pnl - 0.96) < 1e-9, 'vinta a 1,96 con 1 €: +0,96 ' + P.pnl); }
-{ const base = { event_id: 'd1', isFav: true, odd: 3, prob: 0.36, book: '888sport_it', quotes: { '888sport_it': 3 } };
+{ const base = { event_id: 'd1', isFav: true, odd: 1.7, prob: 0.62, book: '888sport_it', quotes: { '888sport_it': 1.7 } };
   assert.strictEqual(S.pickScalata([{ ...base, selection: 'draw' }]).length, 0, 'mai il pareggio');
   assert.strictEqual(S.pickScalata([{ ...base, selection: 'home' }]).length, 1); }
 console.log('scalata Paroli 1-2-4: ok');
 // 21/11: sotto 1 euro solo 888sport, con la sua quota e il suo valore
 {
   const cc = [
-    { event_id: 'x', prob: 0.45, isFav: true, odd: 2.5, edgePct: 12.5, quotes: { eurobet: 2.5, '888sport_it': 2.3 } },   // su 888 vale +3,5%: ok
-    { event_id: 'y', prob: 0.46, isFav: true, odd: 2.4, edgePct: 10.4, quotes: { goldbet: 2.4 } },                         // niente 888: fuori a 0,20
-    { event_id: 'z', prob: 0.47, isFav: true, odd: 2.3, edgePct: 8.1, quotes: { eurobet: 2.3, '888sport_it': 2.15 } }     // su 888 +1%: fuori
+    { event_id: 'x', prob: 0.62, isFav: true, odd: 1.75, edgePct: 8.5, quotes: { eurobet: 1.75, '888sport_it': 1.68 } },
+    { event_id: 'y', prob: 0.63, isFav: true, odd: 1.7, edgePct: 7.1, quotes: { goldbet: 1.7 } },
+    { event_id: 'z', prob: 0.64, isFav: true, odd: 1.65, edgePct: 5.6, quotes: { eurobet: 1.65, '888sport_it': 1.6 } }
   ];
   // 22/11: anche 888sport ha il minimo di 1 €: sotto 1 € nessun sito
   const low = S.pickScalata(cc, 0.2);

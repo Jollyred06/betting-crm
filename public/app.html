@@ -1083,7 +1083,7 @@
       ${li('⭐', '<b>Stelle</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata ¼ Kelly sulla cassa, massimo 2% (dal 13/12 anche sopra il 12% di vantaggio). Si giocano in ordine ①②③, dalla quota più sopra il minimo; in coda la 4ª dello stesso girone e quelle trovate a meno di 2 ore dal via. A quota 2,50–3 +25% quando la fascia è confermata a 100 partite.')}
       ${li('🎈', '<b>Svago</b>: il risultato più probabile ma mai il pareggio, quota da 1,60; 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
       ${li('🛡️', '<b>Doppia chance</b>: esce almeno 2 volte su 3, si gioca solo da 1,50; 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
-      ${li('🪜', '<b>Scalata</b>: Paroli 1 → 2 → 4 € (sale dopo una vinta, torna a 1 dopo una persa), favorita ma mai il pareggio, vantaggio dal 5%, quota 2–4.')}
+      ${li('🪜', '<b>Scalata</b>: Paroli 1 → 2 → 4 € (sale dopo una vinta, torna a 1 dopo una persa), favorita ma mai il pareggio, vantaggio dal 3%, quota 1,40–1,80 (dal 13/12: si vince più spesso).')}
       ${li('🎰', '<b>Colpaccio</b>: nel weekend una multipla di 3 ⭐ di gironi diversi sullo stesso sito, 1 €, massimo 8 € al mese.')}
       ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate in euro interi su 888, ai 5 centesimi sugli altri.')}
       ${li('⛔', '<b>Mai</b>: pareggi e sfavorite (solo sulla carta), partite già iniziate, quote sotto il minimo, mercato girato contro.')}
@@ -1128,8 +1128,8 @@
         ${row('💪', 'Fascia 2,50–3: +25%', bo ? bo.settled : g('⭐ Favorita a quota 2,50–3') && g('⭐ Favorita a quota 2,50–3').settled, 100, bo && bo.active ? 'attiva: le ⭐ di questa fascia puntano il 25% in più' : 'parte da sola se resa e valore restano positivi', res(g('⭐ Favorita a quota 2,50–3')))}
         ${row('📈', 'Kelly da ¼ a ⅓', stars, 100, '⭐ giocate con soldi veri: a 100 si decide insieme se puntare di più', clvTxt(realClv))}
         ${row('🟡', 'Goldbet', gb && gb.settled, 50, '⭐ su Goldbet: a 50 si decide se tenerlo', res(gb))}
-        ${(() => { const sf = g('🐺 Sfavorite'), days = Math.max(0, Math.floor((Date.now() - Date.parse('2026-12-13T15:00:00Z')) / 86400000));
-          return row('🐺', 'Sfavorite', days, 28, 'giorni di prova (1 €, massimo 2 al giorno): a 28 si decide dal valore alla chiusura', sf && sf.settled ? ` · ${sf.settled} chiuse sulla carta${res(sf)}` : ''); })()}
+        ${(() => { const sf = g('🎯 Sicure'), n = sf ? sf.settled : 0;
+          return row('🎯', 'Sicure', n, 50, 'partite chiuse (favorita a quota 1,40–1,80 con valore): a 50 si controlla che vincano davvero 7 su 10 e rendano', sf && sf.settled ? ` · vinte ${sf.won} su ${sf.settled}${res(sf)}` : ''); })()}
         ${(() => { const up = g('📉 Pinnacle in calo'), fl = g('📉 Pinnacle fermo o contro'), n = (up ? up.settled : 0) + (fl ? fl.settled : 0);
           return row('📉', 'Pinnacle in calo', n, 400, 'segnali chiusi con la storia di Pinnacle: a 400 si decide se dare la precedenza a quelle "in calo"', up && fl && up.avgClvPct != null && fl.avgClvPct != null ? ` · valore alla chiusura <b><span class="${cls(up.avgClvPct)}">${sg(up.avgClvPct)}</span></b> in calo, <b><span class="${cls(fl.avgClvPct)}">${sg(fl.avgClvPct)}</span></b> le altre` : ''); })()}
         ${row('🗓️', '⭐ in anticipo', AN && AN.withClose, 50, 'con quota di chiusura: a 50 si decide se giocarle davvero', clvTxt(AN && AN.withClose ? AN.clv : null))}
@@ -1202,8 +1202,8 @@
         <h4 style="margin:12px 0 4px">🧪 Altre idee</h4>
         ${row('🤝 IA e Pinnacle d\'accordo', g('🤝 IA e Pinnacle d\'accordo'), 'schede complete dal 28/11')}
         ${row('👥 5+ siti sopra Pinnacle', g('👥 5+ siti sopra Pinnacle'), 'Pinnacle poi si corregge? (dal 29/11)')}
-        ${row('🐺 Sfavorite', g('🐺 Sfavorite'), 'dal 13/12: tutte quelle che rispondono alla regola, giocate o no')}
-        ${row('🐺 Sfavorite (regola su tutto l\'archivio)', g('🐺 Sfavorite (regola su tutto l\'archivio)'), 'la stessa regola sulle partite di prima: il confronto')}
+        ${row('🎯 Sicure', g('🎯 Sicure'), 'dal 13/12: tutte quelle che rispondono alla regola, giocate o no')}
+        ${row('🎯 Sicure (regola su tutto l\'archivio)', g('🎯 Sicure (regola su tutto l\'archivio)'), 'la stessa regola sulle partite di prima: il confronto')}
         ${row('📉 Pinnacle in calo', g('📉 Pinnacle in calo'), 'Pinnacle aveva già alzato la nostra scelta nelle ore prima: il sito italiano era rimasto indietro (dal 13/12, a 400 si decide)')}
         ${row('📉 ⭐ con Pinnacle in calo', g('📉 ⭐ con Pinnacle in calo'), 'solo le ⭐')}
         ${row('📈 Mercato a favore', g('📈 Mercato a favore'), 'possibile indice di accordo')}
@@ -1488,7 +1488,7 @@
   function probLine(r) {
     const p = r && Number(r.win_prob), odd = r && Number(r.play ? r.play.odd : r.odd);
     if (!(p > 0 && p < 1) || !(odd > 1)) return '';
-    const stk = (r.svago || r.sfavPick) && !r.best ? 1 : 2, ev = stk * (odd * p - 1);   // 25/11: lo svago si gioca da 1 €
+    const stk = r.svago && !r.sicPick && !r.best ? 1 : 2, ev = stk * (odd * p - 1);   // 25/11: lo svago si gioca da 1 €
     const m = r.market, mk = !m ? '' : m.dir === 'contro' ? ` · <b class="neg">📉 mercato contro (−${num(Math.abs(m.mv), 1)} punti)</b>` : m.dir === 'con' ? ` · <b class="pos">📈 mercato con noi (+${num(m.mv, 1)})</b>` : ' · ➖ mercato fermo';
     return `<div class="probline">📊 Vince il <b>${num(p * 100, 0)}%</b> (circa ${num(p * 10, 0)} su 10) · guadagno atteso <b class="${ev >= 0 ? 'pos' : 'neg'}">${ev >= 0 ? '+' : '−'}${money(Math.abs(ev))}</b> su ${stk} €${mk}</div>`;
   }
@@ -1527,7 +1527,7 @@
   const risky = r => !!(r && (r.__gr > 3 || r.__soon));   // 8/12: ⭐ in coda (4ª dello stesso girone o trovata a meno di 2 ore): 1 € fisso
   function stakeFor(r, bk, odd) {
     const mn = BOOK_MIN[String(bk || '').toLowerCase()] || 1, draw = r.selection === 'draw' || r.pick === 'X';
-    if (!KELLY || r.planB || r.svago || r.sfav || (r.best && (!isFav(r) || draw)) || (r.best && risky(r))) return mn;   // 13/12: niente piu' 1 € sopra il 12%
+    if (!KELLY || r.planB || (r.svago && !r.sicPick) || (r.best && (!isFav(r) || draw)) || (r.best && risky(r))) return mn;   // 13/12: niente piu' 1 € sopra il 12%
     const pNow = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : r.fair_prob, k = stakeOf(odd, pNow, BANK, boostOf(r, odd));
     if (!(k > 0)) return null;
     return Math.max(mn, /888/.test(bk) ? Math.round(k) : Math.round(k * 20) / 20);
@@ -1571,7 +1571,7 @@
   function oggiNoGo(r) {
     if (r.played || r.skipped) return null;
     if (r.svagoWarn) return r.svagoWarn;
-    if (r.sfavWarn) return r.sfavWarn;   // 🐺 13/12
+    if (r.sicWarn) return r.sicWarn;   // 🎯 13/12
     if (r.market && r.market.dir === 'contro') return 'il mercato si è girato contro';
     const cur = r.play ? r.play.odd : r.odd; if (r.min_odd && cur < r.min_odd) return `la quota è scesa sotto ${num(r.min_odd, 2)}`;
     if (!r.svago || r.best) { const h = stakeLine0(r); if (/niente valore adesso/.test(h)) return 'adesso non ha più valore'; }
@@ -1612,10 +1612,10 @@
   const stakeShown = {};   // id → { book, stake } della scheda ⭐/🅱️/🎈 mostrata
   function oggiRow(r) {
     const t = Date.parse(r.commence_time), hm = x => new Date(x).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-    const until = hm(t - 30 * 60000), from = hm(t - 3 * 3600000), sf = r.sfavPick && !r.best, sv = r.svago && !r.best && !sf, no = oggiNoGo(r);
-    const kind = no ? ['no', '⛔ NON GIOCARE'] : r.planB ? ['b', '🅱️ PIANO B'] : sv ? ['sv', '🎈 SVAGO'] : sf ? ['sv', '🐺 SFAVORITA'] : ['go', '✅ GIOCA'];
+    const until = hm(t - 30 * 60000), from = hm(t - 3 * 3600000), sf = r.sicPick && !r.best, sv = r.svago && !r.best && !sf, no = oggiNoGo(r);
+    const kind = no ? ['no', '⛔ NON GIOCARE'] : r.planB ? ['b', '🅱️ PIANO B'] : sv ? ['sv', '🎈 SVAGO'] : sf ? ['go', '🎯 SICURA'] : ['go', '✅ GIOCA'];
     const full = r.played || r.skipped ? '' : sv ? `<div class="stakebox">💶 Punta <b>1 €</b><small class="muted tnum">🎈 svago: sempre 1 €, solo per divertimento</small></div>`
-      : sf ? `<div class="stakebox">💶 Punta <b>1 €</b><small class="muted tnum">🐺 sfavorita: sempre 1 €. Vince circa 3 volte su 10, ma in media rende</small></div>` : stakeLine0(r);
+      : stakeLine0(r);
     const m = /Punta <b>([\d.,]+) €/.exec(full), stake = m ? m[1] : null, warn = no || r.played || r.skipped ? '' : cashCheck(r, stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1);
     const book = r.play ? r.play.book : r.book;
     // 6/12 (Christian: "anche cosa devo giocare deve essere ben visibile"): l'esito va nella casella grande in cima, non piu' nella riga verde
@@ -1626,7 +1626,7 @@
     // 6/12 (Christian: "quando gioco vado di fretta: sito, quota, euro devono essere chiarissimi"): le tre cose da fare in tre caselle
     // grandi (quanto, dove, quota minima), sotto il secondo sito e l'orario. La puntata si ricorda per "Ho giocato" (prima era sempre 1 €).
     if (!no && !r.played && !r.skipped) stakeShown[r.id] = { book, odd: Number(r.play ? r.play.odd : r.odd), stake: stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1 };
-    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b${String(book).length > 7 ? ' style="font-size:18px"' : String(book).length > 5 ? ' style="font-size:21px"' : ''}>${esc(book)}</b></div><div${/💪/.test(full) ? ' class="boost"' : ''}><small>Punta${/💪/.test(full) ? ' · 💪 +25%' : ''}</small><b>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${r.__soon && !(r.__gr > 3) ? `<div class="fragile">🔬 Trovata a meno di 2 ore dal via: 1 € fisso e in coda (finora quelle così hanno reso meno), giocala dopo le altre</div>` : ''}${r.__gr > 3 ? `<div class="fragile">🔬 ${r.__gr}ª ⭐ di ${esc(r.league || 'questo girone')} oggi: 1 € fisso e in coda (dalla 4ª dello stesso girone hanno reso meno), giocala dopo le altre</div>` : ''}${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `⏰ gioca tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
+    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b${String(book).length > 7 ? ' style="font-size:18px"' : String(book).length > 5 ? ' style="font-size:21px"' : ''}>${esc(book)}</b></div><div${/💪/.test(full) ? ' class="boost"' : ''}><small>Punta${/💪/.test(full) ? ' · 💪 +25%' : ''}</small><b${String(stake || '1').length > 3 ? ' style="font-size:17px"' : String(stake || '1').length > 2 ? ' style="font-size:19px"' : ''}>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${r.__soon && !(r.__gr > 3) ? `<div class="fragile">🔬 Trovata a meno di 2 ore dal via: 1 € fisso e in coda (finora quelle così hanno reso meno), giocala dopo le altre</div>` : ''}${r.__gr > 3 ? `<div class="fragile">🔬 ${r.__gr}ª ⭐ di ${esc(r.league || 'questo girone')} oggi: 1 € fisso e in coda (dalla 4ª dello stesso girone hanno reso meno), giocala dopo le altre</div>` : ''}${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `⏰ gioca tra le ${from} e le ${until}`}</span>${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, full)}</details>`;
     // 8/12 sera: tolta la riga 📚 dello storico del campionato. Backup del 8/12: su 40 campionati con 30+ partite nessuno si
     // scosta davvero da Pinnacle e chi va male nella prima meta' non va male nella seconda (correlazione -0,13): era rumore.
@@ -1719,6 +1719,7 @@
             <div class="pact"><button class="playbtn" onclick="fixCheck(${x.id}, '${esc(x.official)}', this)">Usa ${esc(x.official)}</button><button class="playbtn skipbtn" onclick="keepCheck(${x.id}, this)">Il mio è giusto</button></div></div>`).join('')}</div></section>` : ''}
         ${alerts.length ? `<section class="block"><h3>Avvisi</h3><div class="list card3">${alerts.slice(0, 3).map(a => `<div>${sdot(a.lv)}<div><b>${esc(a.t)}</b><span class="muted">${esc(a.s)}</span></div></div>`).join('')}</div></section>` : ''}
         <h3 class="grp">🎲 Altre giocate <small>· piccole, a parte dalle ⭐</small></h3>
+        ${sicHtml(d)}
         ${colpaccioHtml(d.colpaccio)}
         <details class="fold quiet scal"${SCAL_ACT ? ' open' : ''}><summary><span>🪜 Scalata</span><small id="scalSum">${SCAL_SUM}</small></summary><section class="block scalata" id="scalataSlot">${SCALATA_HTML}</section></details>
         ${(() => { const sb = d.svagoBudget; if (!sb || !sb.on) return '';
@@ -1728,7 +1729,6 @@
           return `<details class="fold quiet svago"${svAct ? ' open' : ''}><summary><span>🎈 Svago</span><small>${svAct ? `<b class="act">● ${sv.length} da giocare</b> · ` : ''}1 € l'una · oggi ${sb.playedToday} su ${sb.perDay}</small></summary>
             <p class="muted" style="font-size:13.5px;margin:2px 0 6px;">Il risultato più probabile, non giocate di valore: in media si perde circa il 7%. Questo mese ${signedMoney(sb.pnlMonth)}, perdita massima ${money(sb.monthLossEur)} (restano ${money(left)}).</p>
             ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : sv.length ? sv.map(oggiRow).join('') : `<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>`}</details>`; })()}
-        ${sfavHtml(d)}
         ${doppieHtml(d.doppie)}
         <h3 class="grp">🧰 Strumenti</h3>
         <!-- 8/12 (Christian: "forse non mi serve a nulla" → "si togli"): tolto "Controlla una quota maggiorata" da Oggi (mai usato dal 6/12).
@@ -2011,24 +2011,24 @@
   function quickStrip(d) {
     try {
       const L = [], sel = { home: '1', draw: 'X', away: '2' }, row = (ic, txt, fold) => `<button class="qrow" onclick="openFold('${fold}')"><span>${ic}</span><span class="qt">${txt}</span><span class="qgo">apri ›</span></button>`;
+      const fb = d.sicBudget;
+      if (fb && fb.on && !fb.stopped) (d.sicList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(r => r && !r.sicWarn && !r.played && !r.skipped).forEach(r => L.push(row('🎯', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· puntata sulla scheda</span>`, 'sic')));
       const sb = d.svagoBudget;
       if (sb && sb.on && !sb.stopped) (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean).forEach(r => L.push(row('🎈', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· 1 €</span>`, 'svago')));
-      const fb = d.sfavBudget;
-      if (fb && fb.on && !fb.stopped) (d.sfavList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(r => r && !r.sfavWarn && !r.played && !r.skipped).forEach(r => L.push(row('🐺', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· 1 €</span>`, 'sfav')));
       const D = d.doppie; if (D && !D.stopped) (D.list || []).forEach(x => L.push(row('🛡️', `<b>${esc(x.dc)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da 1,50 <span class="nw">· 1 €</span>`, 'doppie')));
       if (SCAL_PLAY) L.push(row('🪜', SCAL_SUM.replace(/<b class="act">● da giocare<\/b> · /, '<b>') + '</b>', 'scal'));
       const C = d.colpaccio && d.colpaccio.today; if (C && !C.result && !C.played_stake && !C.skipped && d.colpaccio.capLeft >= 1 && !C.legs.some(l => Date.parse(l.commence_time) <= Date.now())) L.push(row('🎰', `<b>multipla di 3</b> · ${esc(C.book)} quota ${num(C.odd, 2)} <span class="nw">· 1 €</span>`, 'colp'));
-      return L.length ? `<div class="qstrip"><small class="muted">Anche da giocare, piccole a 1 €:</small>${L.join('')}</div>` : '';
+      return L.length ? `<div class="qstrip"><small class="muted">Anche da giocare:</small>${L.join('')}</div>` : '';
     } catch (e) { return ''; }
   }
-  // 🐺 13/12 (Christian: "prepara 4"): le Sfavorite, chiuse come lo Svago; si aprono da sole solo quando c'e' qualcosa da giocare
-  function sfavHtml(d) {
+  // 🎯 13/12 sera (Christian: "indovinare quante piu' scommesse"): le Sicure, favorite a quota 1,40-1,80 con valore. Puntata normale.
+  // Chiuse quando non c'e' niente; si aprono da sole quando ce n'e' una da giocare (e compaiono nella striscia sotto le ⭐).
+  function sicHtml(d) {
     try {
-      const fb = d.sfavBudget; if (!fb || !fb.on) return '';
-      const L = (d.sfavList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean), n = L.filter(r => !r.sfavWarn).length, act = !fb.stopped && n > 0;
-      const days = Math.max(0, Math.floor((Date.now() - Date.parse(fb.since)) / 86400000));
-      return `<details class="fold quiet sfav"${act ? ' open' : ''}><summary><span>🐺 Sfavorite</span><small>${act ? `<b class="act">● ${n} da giocare</b> · ` : ''}1 € l'una · oggi ${fb.playedToday} su ${fb.perDay}</small></summary>
-        <p class="muted" style="font-size:13.5px;margin:2px 0 6px;">La squadra meno quotata da Pinnacle, ma pagata più del giusto (quota 2,50–5, vantaggio dal 5%). Vince circa 3 volte su 10, in media rende: archivio +3,9% alla chiusura su 140. Prova di 4 settimane: giorno ${Math.min(days + 1, fb.days)} di ${fb.days}${fb.settled ? ` · finora ${fb.won} vinte su ${fb.settled}, ${signedMoney(fb.pnlAll)}` : ''}.</p>
+      const fb = d.sicBudget; if (!fb || !fb.on) return '';
+      const L = (d.sicList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean), n = L.filter(r => !r.sicWarn).length, act = !fb.stopped && n > 0;
+      return `<details class="fold quiet sic"${act ? ' open' : ''}><summary><span>🎯 Sicure</span><small>${act ? `<b class="act">● ${n} da giocare</b> · ` : ''}vincono 7 su 10${fb.playedToday ? ` · oggi ${fb.playedToday}` : ''}</small></summary>
+        <p class="muted" style="font-size:13.5px;margin:2px 0 6px;">La favorita a quota 1,40–1,80, ma pagata più del giusto (valore dal 3%). Nell'archivio vincono 7 volte su 10 e rendono; senza valore si vince lo stesso spesso ma alla lunga si perde. Puntata normale${fb.settled ? ` · finora vinte ${fb.won} su ${fb.settled}, ${signedMoney(fb.pnlAll)}` : ''}.</p>
         ${fb.stopped ? `<p class="muted" style="margin:0;font-size:13.5px">${esc(fb.stopWhy || 'Ferme.')}</p>` : L.length ? L.map(oggiRow).join('') : `<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>`}</details>`;
     } catch (e) { return ''; }
   }
@@ -2554,7 +2554,7 @@
     const vbox = !V ? '' : `<div class="myval ${V.verdict}"><div class="mvh">🎯 <b>Il tuo valore</b><span>${V.verdict === 'good' ? '🟢 stai battendo il mercato' : V.verdict === 'bad' ? '🔴 stai prendendo quote peggiori del mercato' : V.need ? `🟡 giudizio dopo 20 giocate misurate (ne mancano ${V.need})` : '🟡 ancora incerto'}</span></div>
       <div class="mvbig ${V.measured ? cls(V.avgClvPct) : ''}">${V.measured ? pct(V.avgClvPct, 1) : '—'}</div>
       <p class="muted">${V.measured ? `La quota che hai preso tu contro la chiusura di Pinnacle, su ${V.measured} giocate${V.clvCi95 ? ` · forchetta da ${pct(V.clvCi95[0], 1)} a ${pct(V.clvCi95[1], 1)}` : ''} · positive ${num(V.positivePct, 0)}%` : 'Si misura poco prima del calcio d\'inizio di ogni partita che giochi.'}</p>
-      ${V.measured ? `<p class="muted">⭐ Stelle: ${byL('stelle')} · 🅱️ Piano B: ${byL('pianoB')} · 🎈 Svago: ${byL('svago')}${RS.ms.some(x => x.list === 'sfavorite') ? ` · 🐺 Sfavorite: ${byL('sfavorite')}` : ''}</p>
+      ${V.measured ? `<p class="muted">⭐ Stelle: ${byL('stelle')} · 🅱️ Piano B: ${byL('pianoB')} · 🎈 Svago: ${byL('svago')}${RS.ms.some(x => x.list === 'sicure') ? ` · 🎯 Sicure: ${byL('sicure')}` : ''}</p>
       <p class="muted">👍 ${V.best.map(x => `${esc(shortTeam(x.home))}–${esc(shortTeam(x.away))} ${sl[x.selection] || ''} <b class="pos">${pct(x.clvPct, 1)}</b>`).join(' · ')}<br>👎 ${V.worst.map(x => `${esc(shortTeam(x.home))}–${esc(shortTeam(x.away))} ${sl[x.selection] || ''} <b class="${cls(x.clvPct)}">${pct(x.clvPct, 1)}</b>`).join(' · ')}</p>` : ''}
       <p class="muted" style="font-size:13px">Più alto è, meglio stai giocando: anche con qualche partita persa, se è positivo stai facendo la cosa giusta. Solo soldi veri, dal 22/11.</p>${testLine}</div>`;
     const stl = x => x.pnlEur === null ? 'info' : x.pnlEur >= 0 ? 'ok' : 'bad';
@@ -2604,7 +2604,7 @@
     // 4/12 (Christian: "fai ordine"): una riga per tipo, come era la giocata nella banca dati; il primo weekend a parte, in grigio
     const SC = window.__SCAL && window.__SCAL.pnl != null ? window.__SCAL : await getJson('/api/tracker/scalata').catch(() => null);
     const scRow = SC && SC.staked ? `<div class="prow"><span class="sdot info"></span><div><b>🪜 Scalata</b> <span class="muted tnum">puntati ${money(SC.staked)} · saldo ${signedMoney(SC.pnl)} · conto nella pagina Oggi</span></div></div>` : '';
-    const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato <small class="muted">· soldi veri dal 22/11</small></h4>${lrow('ok', '⭐ Stelle', grp('stelle'), 'favorita, vantaggio dal 5%')}${grp('pianoB').n ? lrow('info', '🅱️ Piano B', grp('pianoB'), 'fermo dal 6/12') : ''}${lrow('info', '🎈 Svago', grp('svago'), 'per divertimento')}${grp('sfavorite').n ? lrow('info', '🐺 Sfavorite', grp('sfavorite'), '1 €, prova di 4 settimane dal 13/12') : ''}${grp('doppia').n ? lrow('info', '🛡️ Doppia chance', grp('doppia'), '1 €, per divertimento') : ''}${grp('colpaccio').n ? lrow('info', '🎰 Colpaccio', grp('colpaccio'), 'multipla del weekend') : ''}${scRow}${grp('fuori').n ? lrow('bad', '⚠️ Fuori regola', grp('fuori'), 'giocate fuori da ⭐, 🅱️ e 🎈') : ''}${grp('primo').n ? `<div style="opacity:.6">${lrow('', '🧪 Primo weekend', grp('primo'), 'prima delle regole: non le giudica')}</div>` : ''}</div>`;
+    const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato <small class="muted">· soldi veri dal 22/11</small></h4>${lrow('ok', '⭐ Stelle', grp('stelle'), 'favorita, vantaggio dal 5%')}${grp('pianoB').n ? lrow('info', '🅱️ Piano B', grp('pianoB'), 'fermo dal 6/12') : ''}${lrow('info', '🎈 Svago', grp('svago'), 'per divertimento')}${grp('sicure').n ? lrow('ok', '🎯 Sicure', grp('sicure'), 'favorite a quota bassa con valore, dal 13/12') : ''}${grp('doppia').n ? lrow('info', '🛡️ Doppia chance', grp('doppia'), '1 €, per divertimento') : ''}${grp('colpaccio').n ? lrow('info', '🎰 Colpaccio', grp('colpaccio'), 'multipla del weekend') : ''}${scRow}${grp('fuori').n ? lrow('bad', '⚠️ Fuori regola', grp('fuori'), 'giocate fuori da ⭐, 🅱️ e 🎈') : ''}${grp('primo').n ? `<div style="opacity:.6">${lrow('', '🧪 Primo weekend', grp('primo'), 'prima delle regole: non le giudica')}</div>` : ''}</div>`;
     const listsBox = L3 ? `<div class="block" style="margin:10px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato</h4>${lrow('ok', '⭐ Le liste del CRM', L3.stelle, 'Justice League, Prova e Coppe')}${lrow('info', '🎈 Svago', L3.svago, 'per divertimento, in media −7%')}${lrow(L3.fuori.n ? 'bad' : 'ok', '⚠️ Fuori lista', L3.fuori, 'in media perdono circa il 9%: meglio lo Svago')}</div>` : '';
     $('playedBox').innerHTML = listsBox2 + `<h3 style="margin-top:14px">Le giocate</h3>` + list
       // 8/12: "Il tuo valore" e "Tutti i numeri" in un riquadro solo
@@ -2701,7 +2701,7 @@
       const html = d.days.map((g, i) => {
         const items = g.items.filter(sel).sort((x, y) => todoOnly ? ((!!y.played - !!x.played) || (y.final4 - x.final4)) : 0); if (!items.length) return '';
         // 24/11 (Christian: "a prima vista non e' chiaro"): a destra solo l'esito della puntata; sotto: cosa si puntava, chi aveva ragione, il valore
-        const KC = { stella: ['st', '⭐ STELLA'], pianoB: ['pb', '🅱️ PIANO B'], svago: ['sv', '🎈 SVAGO'], sfav: ['sv', '🐺 SFAVORITA'] };
+        const KC = { stella: ['st', '⭐ STELLA'], pianoB: ['pb', '🅱️ PIANO B'], svago: ['sv', '🎈 SVAGO'], sicura: ['st', '🎯 SICURA'] };
         const chipOf = r => { const c = r.kind ? KC[r.kind] : r.played ? ['fr', '⚠️ FUORI REGOLA'] : null; return c ? `<span class="kchip ${c[0]}">${c[1]}</span>` : ''; };
         const rowOf = r => { const m = String(r.result_score || '').match(/(\d+)\s*-\s*(\d+)/), o = m ? (+m[1] > +m[2] ? '1' : +m[1] === +m[2] ? 'X' : '2') : null, mk = p => o ? (p === o ? ' ✅' : ' ❌') : '';
             const esito = r.result === 'won' ? `<span class="res won">✅ VINTA</span>` : r.result === 'lost' ? `<span class="res lost">❌ PERSA</span>` : r.result === 'void' ? `<span class="res">annullata</span>` : `<span class="res wait">⏳ da leggere</span>`;

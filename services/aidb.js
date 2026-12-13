@@ -28,7 +28,8 @@ async function ensure(pool) {
   await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS books_above INTEGER');
   // 13/12 (Christian: "prepara 3"): 📉 Pinnacle in calo prima del segnale (punti di probabilita' guadagnati nelle 6 ore prima). Solo misura.
   await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS pin_rise NUMERIC');
-  await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS sfav BOOLEAN');   // 🐺 13/12: risponde alla regola delle Sfavorite
+  await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS sfav BOOLEAN');   // 🐺 13/12: Sfavorite (spente la sera stessa, colonna lasciata)
+  await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS sicura BOOLEAN');   // 🎯 13/12 sera: risponde alla regola delle Sicure
   await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS pin_rise_done BOOLEAN');
   // 5/12 (Christian: "aggiungi dati alla banca dati IA"): la quota c'era ancora alla chiusura sui suoi siti? giocata o no (e perche')?
   // giorno, ora e livello del campionato. Solo misure: nessuna regola le usa.
@@ -66,7 +67,7 @@ function snapshot(r, { best = new Set(), cup = false, nowMs = Date.now() } = {})
     ai_pick: ai ? ai.pick : null, ai_prob: ai ? ai.prob : null, is_fav: g.pick ? g.pick === r.pick : null, is_draw: r.pick === 'X',
     agree_ai: ai ? ai.pick === r.pick : null, agree_pin: g.pick ? g.pick === r.pick : null, cup: !!cup, market_dir: r.market ? r.market.dir || null : null,
     my_books: r.alt ? Object.keys(r.alt).length : null, canon: !!(g.pick && g.pick === r.pick && r.pick !== 'X' && odd <= 3 && Number(r.edge_pct) >= 5),
-    plan_b: !!(r.planB || r.planBPaper), best: best.has(r.id), svago: !!r.svago, sfav: !!r.sfav };
+    plan_b: !!(r.planB || r.planBPaper), best: best.has(r.id), svago: !!r.svago, sicura: !!r.sicura };
 }
 
 /** Registra le schede nuove (una volta per partita ed esito, prima del calcio d'inizio). Non blocca mai la pagina. */
@@ -77,7 +78,7 @@ async function record(pool, items, { best = [], cupOf = () => false, nowMs = Dat
     const k = r.event_id + '|' + (r.selection || SEL[r.pick]); if (seen.has(k)) continue;
     const s = snapshot(r, { best: bs, cup: cupOf(r), nowMs }), cols = Object.keys(s);
     const q = await pool.query(`INSERT INTO ai_db (${cols.join(',')}) VALUES (${cols.map((_, i) => '$' + (i + 1)).join(',')})
-      ON CONFLICT (event_id, selection) DO UPDATE SET best = ai_db.best OR EXCLUDED.best, plan_b = ai_db.plan_b OR EXCLUDED.plan_b, svago = ai_db.svago OR EXCLUDED.svago, sfav = ai_db.sfav OR EXCLUDED.sfav,
+      ON CONFLICT (event_id, selection) DO UPDATE SET best = ai_db.best OR EXCLUDED.best, plan_b = ai_db.plan_b OR EXCLUDED.plan_b, svago = ai_db.svago OR EXCLUDED.svago, sicura = ai_db.sicura OR EXCLUDED.sicura,
         ai_pick = COALESCE(ai_db.ai_pick, EXCLUDED.ai_pick), ai_prob = COALESCE(ai_db.ai_prob, EXCLUDED.ai_prob), agree_ai = COALESCE(ai_db.agree_ai, EXCLUDED.agree_ai)`, cols.map(c => s[c]));
     seen.add(k); n += q.rowCount;
   }
@@ -150,8 +151,8 @@ function summarize(rows) {
     ['🏟️ Campionati principali', r => r.major === true],
     ['🏟️ Serie minori', r => r.major === false],
     // 13/12 (Christian: "prepara 3"): Pinnacle aveva gia' alzato la nostra scelta di almeno 1 punto nelle 6 ore prima (niente pareggi). A 400 si decide.
-    // 🐺 13/12 (Christian: "prepara 4"): le Sfavorite dal giorno del gruppo (sulla carta, tutte quelle che rispondono alla regola) e la stessa regola su tutto l'archivio
-    ['🐺 Sfavorite', r => r.sfav === true], ['🐺 Sfavorite (regola su tutto l\'archivio)', r => r.is_fav === false && !r.is_draw && r.odd >= 2.5 && r.odd < 5 && r.edge >= 5 && r.h >= 2],
+    // 🎯 13/12 sera (Christian): le Sicure dal giorno del gruppo (sulla carta, tutte quelle che rispondono alla regola) e la stessa regola su tutto l'archivio
+    ['🎯 Sicure', r => r.sicura === true], ['🎯 Sicure (regola su tutto l\'archivio)', r => r.is_fav === true && !r.is_draw && r.odd >= 1.4 && r.odd < 1.8 && r.edge >= 3],
     ['📉 Pinnacle in calo', r => !r.is_draw && r.pr !== null && r.pr >= 1], ['📉 Pinnacle fermo o contro', r => !r.is_draw && r.pr !== null && r.pr < 1],
     ['📉 ⭐ con Pinnacle in calo', r => isStar(r) && r.pr !== null && r.pr >= 1],
     ['👥 5+ siti sopra Pinnacle', r => r.ba !== null && r.ba >= 5], ['👤 1–2 siti sopra Pinnacle', r => r.ba !== null && r.ba >= 1 && r.ba <= 2],

@@ -145,18 +145,18 @@ async function getPlayed(pool) {
     // Il primo weekend dei soldi veri (21-22/11) era prima delle regole: riga a parte, non giudica le regole. Prima ⭐ mescolava
     // le liste vecchie (Justice League, Prova, Coppe) e il primo weekend: sembrava -1% quando le ⭐ vere erano in attivo.
     let flags = new Map();
-    try { await require('./aidb').ensure(pool); } catch (e) { /* la colonna sfav (13/12) prima della lettura */ }
-    try { const keys = [...new Set(rows.map(r => key(r)))]; if (keys.length) flags = new Map((await pool.query(`SELECT event_id, selection, canon, plan_b, svago, sfav FROM ai_db WHERE (event_id || '|' || selection) = ANY($1)`, [keys])).rows.map(f => [key(f), f])); } catch (e) { /* facoltativo */ }
+    try { await require('./aidb').ensure(pool); } catch (e) { /* la colonna sicura (13/12) prima della lettura */ }
+    try { const keys = [...new Set(rows.map(r => key(r)))]; if (keys.length) flags = new Map((await pool.query(`SELECT event_id, selection, canon, plan_b, svago, sicura FROM ai_db WHERE (event_id || '|' || selection) = ANY($1)`, [keys])).rows.map(f => [key(f), f])); } catch (e) { /* facoltativo */ }
     const groupOf = x => { const r = byId.get(Number(x.id)); if (!r) return 'fuori';
       // il database da' created_at come oggetto Date: come testo ("Sat Nov 21...") il confronto con '2026-11-23' era sbagliato
       const atIso = x.at instanceof Date ? x.at.toISOString() : String(x.at || '');
       if (atIso < FIRST_RULES) return 'primo';
       const f = flags.get(key(r)) || {};
-      if (f.canon) return 'stelle'; if (f.plan_b) return 'pianoB'; if (f.svago) return 'svago'; if (f.sfav) return 'sfavorite';   // 🐺 13/12
+      if (f.canon) return 'stelle'; if (f.plan_b) return 'pianoB'; if (f.sicura) return 'sicure'; if (f.svago) return 'svago';   // 🎯 13/12: le Sicure prima dello Svago
       const sg = { strategy: 'I', league: r.league, selection: r.selection, odd: Number(r.signal_odd), edge_pct: r.edge_pct, pin_h: r.pin_h, pin_d: r.pin_d, pin_a: r.pin_a, commence_time: r.commence_time, play: { odd: Number(x.odd) } };
       return I.isSvago(sg) ? 'svago' : 'fuori'; };
     void jlKeys;
-    const acc = () => ({ n: 0, settled: 0, pnl: 0, staked: 0 }), lists = { stelle: acc(), pianoB: acc(), svago: acc(), sfavorite: acc(), primo: acc(), fuori: acc() };
+    const acc = () => ({ n: 0, settled: 0, pnl: 0, staked: 0 }), lists = { stelle: acc(), pianoB: acc(), svago: acc(), sicure: acc(), primo: acc(), fuori: acc() };
     for (const x of out.items) { const g = lists[groupOf(x)]; x.list = Object.keys(lists).find(k => lists[k] === g); g.n++; if (x.pnlEur !== null) { g.settled++; g.pnl += x.pnlEur; g.staked += Number(x.stake) || 0; } }
     for (const g of Object.values(lists)) g.roiPct = g.staked ? 100 * g.pnl / g.staked : null;
     out.lists = lists;
