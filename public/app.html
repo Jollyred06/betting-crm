@@ -1080,7 +1080,7 @@
     const li = (e, t) => `<div class="prow"><span style="width:22px;text-align:center">${e}</span><div>${t}</div></div>`;
     // 8/12: chiusa (si sa a memoria), aggiornata con doppia chance, colpaccio, ordine ①②③ e fascia 2,50–3; i gruppi fermati in una riga
     return `<details class="fold"><summary><span>📏 Le regole di adesso</span><small>Stelle, Svago, Doppia chance, Scalata, Colpaccio e protezioni</small></summary><div class="card3" style="margin-bottom:10px">
-      ${li('⭐', '<b>Stelle</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata ¼ Kelly sulla cassa, massimo 2% (dal 13/12 anche sopra il 12% di vantaggio). Si giocano in ordine ①②③, dalla quota più sopra il minimo; in coda la 4ª dello stesso girone e quelle trovate a meno di 2 ore dal via. A quota 2,50–3 +25% quando la fascia è confermata a 100 partite.')}
+      ${li('⭐', '<b>Stelle</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata: 2% della cassa (1% se la cassa scende del 20% sotto il massimo), anche per le 🎯 Sicure. Si giocano in ordine ①②③, dalla quota più sopra il minimo; in coda la 4ª dello stesso girone e quelle trovate a meno di 2 ore dal via. A quota 2,50–3 +25% quando la fascia è confermata a 100 partite.')}
       ${li('🎈', '<b>Svago</b>: il risultato più probabile ma mai il pareggio, quota da 1,60; 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
       ${li('🛡️', '<b>Doppia chance</b>: esce almeno 2 volte su 3, si gioca solo da 1,50; 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
       ${li('🪜', '<b>Scalata</b>: Paroli 1 → 2 → 4 € (sale dopo una vinta, torna a 1 dopo una persa), favorita ma mai il pareggio, vantaggio dal 3%, quota 1,40–1,80 (dal 13/12: si vince più spesso).')}
@@ -1126,7 +1126,6 @@
         return `<div class="ndrow${done ? ' done' : ''}"><div class="ndtop"><span>${ic} <b>${lab}</b></span><b class="tnum">${n || 0}/${need}</b></div><div class="ndbar"><i style="width:${(k * 100).toFixed(0)}%"></i></div><small class="muted">${then}${extra}</small></div>`; };
       return `<section class="block"><h3>🎯 Prossime decisioni</h3><div class="card3">
         ${row('💪', 'Fascia 2,50–3: +25%', bo ? bo.settled : g('⭐ Favorita a quota 2,50–3') && g('⭐ Favorita a quota 2,50–3').settled, 100, bo && bo.active ? 'attiva: le ⭐ di questa fascia puntano il 25% in più' : 'parte da sola se resa e valore restano positivi', res(g('⭐ Favorita a quota 2,50–3')))}
-        ${row('📈', 'Kelly da ¼ a ⅓', stars, 100, '⭐ giocate con soldi veri: a 100 si decide insieme se puntare di più', clvTxt(realClv))}
         ${row('🟡', 'Goldbet', gb && gb.settled, 50, '⭐ su Goldbet: a 50 si decide se tenerlo', res(gb))}
         ${(() => { const sf = g('🎯 Sicure'), n = sf ? sf.settled : 0;
           return row('🎯', 'Sicure', n, 50, 'partite chiuse (favorita a quota 1,40–1,80 con valore): a 50 si controlla che vincano davvero 7 su 10 e rendano', sf && sf.settled ? ` · vinte ${sf.won} su ${sf.settled}${res(sf)}` : ''); })()}
@@ -1431,6 +1430,8 @@
   // 20/11/2026: quanto puntare. Sotto i 300 euro di cassa 2 euro fissi; sopra, un quarto di Kelly (minimo 2, massimo 2% della cassa)
   // puntata minima per sito (21/11: Eurobet 1 euro, detto da Christian; gli altri quando li sappiamo)
   const BOOK_MIN = { eurobet: 1, goldbet: 1, '888sport': 1, '888sport_it': 1, snai: 1 };   // 23/11 Snai da 1 €   // 22/11: anche 888sport da 1 €   // 21/11 da Christian, verificati sui siti
+  // 13/12 sera (Christian: "ok"): ogni ⭐ e ogni 🎯 Sicura = 2% della cassa vera; 1% col freno (cassa scesa del 20% sotto il massimo, lo dice il server)
+  let STAKE_PCT = 2, PEAK = null;
   let BANK = null, KELLY = null, KCAL = null;   // KCAL (3/12): quanto vantaggio resta alla chiusura per fascia, dai dati   // KELLY: la cassa dichiarata per Kelly (21/11); se c'e', comanda lei
   // 7/12 (Christian: "puntare di piu' dove si puo'" → "voglio solo quest'ultimo"): ⭐ a quota 2,50–3 +25% quando la fascia e' confermata
   // a 100 partite (resa e valore alla chiusura positivi). Lo decide il server (d.boost2530.active); il tetto del 2% della cassa resta.
@@ -1439,7 +1440,8 @@
     odd = Number(odd); p = Number(p);
     // 21/11 sera (backup): il valore annunciato al 2-4% alla chiusura vale ~1,8% -> Kelly lo conta al 60%; dal 4% in su all'85%
     // 3/12 (Christian, "2"): i fattori arrivano dai dati per fascia (sotto 4, 4-8, 8-12, 12+), ricalcolati ogni settimana; senza dati restano 60/85
-    if (KELLY) { const e = odd * p - 1, eCal = e * kFactor(e), k = eCal / (odd - 1); return k > 0 ? Math.max(0.1, Math.min(KELLY * k / 4 * boost, KELLY * 0.02)) : 0; }
+    // 13/12 sera: niente piu' ¼ Kelly (dava quasi sempre 1 €): una percentuale fissa della cassa, se la quota ha ancora valore
+    if (KELLY) { const e = odd * p - 1; return e > 0 ? KELLY * STAKE_PCT / 100 * boost : 0; }
     if (!(odd > 1 && p > 0 && bank > 0)) return 2;
     if (bank < 300) return 2;
     const k = (odd * p - 1) / (odd - 1); if (!(k > 0)) return 2;
@@ -1467,7 +1469,7 @@
     // Kelly dava 0 e la scheda diceva "punta 0,01 €"
     const odd = r.play ? r.play.odd : r.odd, pNow = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : r.fair_prob, bf = boostOf(r, odd), s = stakeOf(odd, pNow, BANK, bf);
     if (KELLY) { const bk = String(r.play ? r.play.book : r.book || ''), mn = BOOK_MIN[bk.toLowerCase()];
-      if (!(s > 0)) return `<div class="stakebox warnbox">💶 Kelly: <b>niente valore adesso</b> a ${num(odd, 2)}: non giocarla</div>`;
+      if (!(s > 0)) return `<div class="stakebox warnbox">💶 <b>Niente valore adesso</b> a ${num(odd, 2)}: non giocarla</div>`;
       // 26/11: 888sport accetta solo euro interi; Goldbet, Eurobet e Snai i multipli di 5 centesimi (minimo 1 €)
       const whole = /888/.test(bk), st = Math.max(mn || 1, whole ? Math.round(s) : Math.round(s * 20) / 20);
       // 25/11 (Christian, via di mezzo): le ⭐ non favorite e non scelte dall'IA si giocano col minimo (sui dati: +4,1% alla chiusura
@@ -1480,9 +1482,9 @@
       if (r.planB) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">🅱️ piano B: sempre 1 € (fino a 4 al giorno)</small></div>`;
       // 8/12 (Christian: "il 3 punto"): le ⭐ a rischio a 1 € fisso finche' non arrivano a 100 partite. Archivio: trovate a meno di
       // 2 ore dal via -23% su 38 (le altre +34% su 108); dalla 4ª dello stesso girone -41% su 7
-      if (r.best && risky(r)) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${r.__gr > 3 ? `${r.__gr}ª ⭐ dello stesso girone oggi` : 'trovata a meno di 2 ore dal via'}: 1 € fisso finché non si sa se rendono (Kelly direbbe ${num(s, 2)} €)</small></div>`;
-      if (r.best && (!isFav(r) || draw)) return `<div class="stakebox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${draw ? 'pareggio' : 'non favorita'}: puntata minima (Kelly direbbe ${num(s, 2)} €)</small></div>`;
-      return `<div class="stakebox">💶 Punta <b>${num(st, st % 1 ? 2 : 0)} €</b>${bf > 1 ? `<small class="pos" style="display:block">💪 fascia 2,50–3 confermata: +${num((bf - 1) * 100, 0)}%</small>` : ''}<small class="muted tnum">¼ Kelly sulla cassa di ${num(KELLY, 0)} €, massimo 2%${Math.abs(st - s) > 0.004 ? ` (Kelly dice ${num(s, 2)} €, ${whole ? 'su 888 solo euro interi' : 'arrotondato ai 5 centesimi'})` : ''}${mn && s < mn ? ` · Kelly dice ${num(s, 2)} €, su ${esc(bk)} il minimo è ${num(mn, mn < 1 ? 2 : 0)} €` : ''}</small>${cashWarn(bk, st)}</div>`; }
+      if (r.best && risky(r)) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${r.__gr > 3 ? `${r.__gr}ª ⭐ dello stesso girone oggi` : 'trovata a meno di 2 ore dal via'}: 1 € fisso finché non si sa se rendono (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
+      if (r.best && (!isFav(r) || draw)) return `<div class="stakebox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${draw ? 'pareggio' : 'non favorita'}: puntata minima (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
+      return `<div class="stakebox">💶 Punta <b>${num(st, st % 1 ? 2 : 0)} €</b>${bf > 1 ? `<small class="pos" style="display:block">💪 fascia 2,50–3 confermata: +${num((bf - 1) * 100, 0)}%</small>` : ''}<small class="muted tnum">${STAKE_PCT}% della cassa di ${num(KELLY, 0)} €${STAKE_PCT < 2 ? ' (🧯 freno: cassa 20% sotto il massimo)' : ''}${Math.abs(st - s) > 0.004 ? ` (${num(s, 2)} €, ${whole ? 'su 888 solo euro interi' : 'arrotondato ai 5 centesimi'})` : ''}${mn && s < mn ? ` · il ${STAKE_PCT}% sarebbe ${num(s, 2)} €, su ${esc(bk)} il minimo è ${num(mn, mn < 1 ? 2 : 0)} €` : ''}</small>${cashWarn(bk, st)}</div>`; }
     return `<small class="muted tnum" style="display:block;margin-top:2px">💶 Punta <b>${num(Math.max(1, Math.round(s)), 0)} €</b> · ${BANK && BANK >= 300 ? '¼ Kelly sulla cassa di ' + num(BANK, 0) + ' €, massimo 2%' : '2 € fissi finché la cassa è sotto i 300 €' + (BANK ? ' (ora ' + num(BANK, 0) + ' €)' : '')}</small>`;
   }
   function probLine(r) {
@@ -1841,22 +1843,22 @@
       const kcWas = KCAL; if (KC && Array.isArray(KC.bands)) { KCAL = KC; window.__KCAL = KC; }
       if (BC) { window.__BC = BC; const tb = $('thermoBox'); if (tb) tb.innerHTML = thermoHtml(); }
       BOOKCASH = BC;
-      const kWas = KELLY;
+      const kWas = KELLY, pctWas = STAKE_PCT;
       // 27/11 (Christian): Kelly sulla cassa VERA (saldi dei siti + giocate aperte), non sulla cassa dichiarata di 250 €
       const realCash = BC && Number(BC.total) > 0 ? Math.round((Number(BC.total) + (BC.books || []).reduce((a, x) => a + (Number(x.open) || 0), 0)) * 100) / 100 : 0;
       KELLY = realCash || (S.kelly && S.kelly.now > 0 ? S.kelly.now : S.kellyCassa) || null;
+      PEAK = BC && BC.peak ? BC.peak : null; STAKE_PCT = PEAK && PEAK.pct ? PEAK.pct : 2;
       try { cashPaint(realCash, BC); } catch (e) { /* facoltativo */ }
       loadPagella();   // 6/12: in parallelo, riempie il riquadro quando arriva
       // 24/11: Oggi a volte si disegnava prima di sapere la cassa Kelly ("2 € l'una" invece della puntata Kelly): appena arriva, si ridisegna
-      if (KELLY !== kWas || KCAL !== kcWas) setTimeout(() => { try { loadOggi(); } catch (e) { /* facoltativo */ } }, 0);
+      if (KELLY !== kWas || KCAL !== kcWas || STAKE_PCT !== pctWas) setTimeout(() => { try { loadOggi(); } catch (e) { /* facoltativo */ } }, 0);
       const hhmm = x => new Date(x).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
       // 8/12 (Christian: "organizza Altro"): le casse in un riquadro solo. Kelly usa da sola la cassa vera (saldi dei siti + in gioco,
       // dal 27/11): la cassa scritta a mano serve solo se mancano i saldi, quindi sta chiusa. Siti: una riga ciascuno, ✏️ per correggere.
       if (kb) kb.innerHTML = `<h3>💶 Le tue casse</h3>
-        <div class="kcash"><div><small class="muted">Cassa per Kelly</small><b class="num">${KELLY ? money(KELLY) : '–'}</b><small class="muted">${realCash ? 'saldi dei siti + giocate in corso, si aggiorna da sola' : 'cassa scritta a mano (mancano i saldi dei siti)'}</small></div>
+        <div class="kcash"><div><small class="muted">Cassa per le puntate</small><b class="num">${KELLY ? money(KELLY) : '–'}</b><small class="muted">${realCash ? 'saldi dei siti + giocate in corso, si aggiorna da sola' : 'cassa scritta a mano (mancano i saldi dei siti)'}</small></div>
           <div><small class="muted">Cassa scalata</small><b class="num">${S.cassa ? money(S.cassaNow) : '–'}</b><small class="muted">${S.cassa ? `partenza ${num(S.base, 2)} €${S.withdrawn ? ` · ritirati ${num(S.withdrawn, 0)} €` : ''}` : 'non impostata'}</small></div></div>
-        <p class="muted" style="font-size:13.5px;margin:8px 0 4px;">Su ogni ⭐ punti ¼ di Kelly sulla cassa, mai più del 2%.</p>
-        ${KCAL && KCAL.bands ? `<p class="muted tnum" style="font-size:13px;margin:0 0 8px;">🧮 Vantaggio che resta alla chiusura, ricalcolato ogni settimana (ultimo ${new Date(KCAL.updatedAt).toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })}): ${KCAL.bands.map(b => `${b.hi == null ? 'sopra ' + b.lo : b.lo ? b.lo + '–' + b.hi : 'sotto ' + b.hi}% <b>${num(b.factor * 100, 0)}%</b>${b.fromData ? '' : ' (fisso, poche partite)'}`).join(' · ')}</p>` : ''}
+        <p class="muted" style="font-size:13.5px;margin:8px 0 4px;">Su ogni ⭐ e ogni 🎯 Sicura punti il <b>${STAKE_PCT}%</b> della cassa${KELLY ? ` (${money(KELLY * STAKE_PCT / 100)})` : ''}. ${PEAK ? (PEAK.brake ? `🧯 <b>Freno attivo</b>: la cassa è ${num(PEAK.dropPct, 0)}% sotto il massimo (${money(PEAK.cash)}), quindi 1% finché non risale.` : PEAK.dropPct >= 1 ? `Sei ${num(PEAK.dropPct, 0)}% sotto il massimo (${money(PEAK.cash)}): al 20% scatta il freno (1%).` : 'Sei al massimo: al 20% sotto scatta il freno (1%).') : ''}</p>
         ${bookCashHtml()}
         <details class="why"><summary>cambia la cassa scritta a mano o quella della scalata</summary>
           <div class="prow" style="margin:6px 0 4px"><span class="sdot ${S.kellyCassa ? 'ok' : 'info'}"></span><div><b>Cassa Kelly di riserva:</b> <input autocomplete="off" id="kellyIn" type="number" inputmode="decimal" min="10" step="10" value="${S.kellyCassa || ''}" placeholder="es. 500" style="width:100px"> € <button class="chipbtn" onclick="saveKelly(this)">Salva</button><br><small class="muted">si usa solo se mancano i saldi dei siti</small></div></div>

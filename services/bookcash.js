@@ -84,7 +84,20 @@ async function getBookCash(pool, { nowMs = Date.now() } = {}) {
     const extra = (st.deposits || []).filter(d => d.book === b.key).reduce((a, d) => a + Number(d.amount || 0), 0); if (b.deposit !== null) b.deposit = Math.round((b.deposit + extra) * 100) / 100; b.extraDeposits = Math.round(extra * 100) / 100; }
   const known = books.filter(b => b.saldo !== null), r2 = x => Math.round(x * 100) / 100;
   const deposited = known.reduce((a, b) => a + (b.deposit || 0), 0), now = known.reduce((a, b) => a + b.saldo + (b.open || 0), 0);
-  return { books, total: known.length ? r2(known.reduce((a, b) => a + b.saldo, 0)) : null, deposited: known.length ? r2(deposited) : null, realPnl: known.length ? r2(now - deposited) : null };
+  const out = { books, total: known.length ? r2(known.reduce((a, b) => a + b.saldo, 0)) : null, deposited: known.length ? r2(deposited) : null, realPnl: known.length ? r2(now - deposited) : null };
+  // 13/12 sera (Christian: "ok" al 2% della cassa con freno): il massimo raggiunto, misurato sul guadagno (cosi' versamenti e prelievi
+  // non sembrano vincite o perdite). Freno quando la cassa e' scesa del 20% sotto il massimo: la puntata passa dal 2% all'1%.
+  if (known.length) try {
+    const C = require('./calib'); let pk = await C.loadState(pool, 'cassa_peak');
+    if (!pk || !(out.realPnl <= pk.pnl)) { pk = { pnl: out.realPnl, at: new Date(nowMs).toISOString() }; await C.saveState(pool, 'cassa_peak', pk); }
+    out.peak = peakOf(now, out.realPnl, pk.pnl);
+  } catch (e) { /* facoltativo */ }
+  return out;
+}
+/** Puro: il freno. cash = cassa vera adesso, pnl = guadagno adesso, peakPnl = guadagno massimo raggiunto. */
+function peakOf(cash, pnl, peakPnl) {
+  const top = cash + (peakPnl - pnl), drop = top > 0 ? (top - cash) / top : 0;
+  return { cash: Math.round(top * 100) / 100, dropPct: Math.round(drop * 1000) / 10, brake: drop >= 0.2, pct: drop >= 0.2 ? 1 : 2 };
 }
 
 async function setBookCash(pool, book, saldo, versato = 0) {
@@ -101,4 +114,4 @@ async function setBookCash(pool, book, saldo, versato = 0) {
   return { book: k, saldo: v, at, versato: dep };
 }
 
-module.exports = { colpBetsFrom, dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
+module.exports = { peakOf, colpBetsFrom, dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
