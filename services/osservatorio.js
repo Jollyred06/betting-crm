@@ -18,7 +18,7 @@ function verdictOf(r) {
   if (clv !== null && clv < 0) why.push(`il mercato si è girato contro (valore alla chiusura ${n2(clv)}%)`);
   if (r.isDraw) why.push('era un pareggio');
   else if (r.isFav === false) why.push('non era la favorita');
-  if (Number(r.edge) > 12) why.push('vantaggio sopra il 12%: spesso è una quota sbagliata');
+  // 13/12 (backup): le ⭐ sopra il 12% non sono quote sbagliate (valore alla chiusura +13,6% su 17, vinte 9 su 8,9 attese): non e' piu' un motivo
   // 2/12 (backup): il rischio pareggio alto (Pinnacle 30%+) non fa perdere le favorite (+37%, stabile nei due periodi): non e' piu' un motivo
   if (r.marketDir === 'contro') why.push('Pinnacle era già contro prima');
   if (clv === null) return { code: won ? 'won' : 'lost', emoji: won ? '✅' : '❔', label: won ? 'vinta' : 'persa (manca la chiusura)', why: 'manca la quota di chiusura: si giudica solo dal risultato' };

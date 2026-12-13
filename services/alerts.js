@@ -49,9 +49,10 @@ function messageOf(r) {
   const minO = Number(r.min_odd) || 0, alt2 = Object.entries(r.alt || {}).filter(([b2, v]) => b2 !== book && Number(v) >= minO && Number(v) > 1).sort((x, y) => Number(y[1]) - Number(x[1]))[0] || null;
   // 8/12: anche le ⭐ trovate a meno di 2 ore dal via sono a 1 € fisso (come sulla scheda)
   const soon = Date.parse(r.commence_time) - Date.parse(r.created_at || r.commence_time) < 2 * 3600000;
-  const stake = r.planB || r.svagoPick || Number(r.edge_pct) > 12 || soon ? '1 €' : 'la puntata è sulla scheda';
+  // 13/12 (Christian: "prepara 2"): le ⭐ sopra il 12% non sono piu' a 1 € fisso
+  const stake = r.planB || r.svagoPick || r.sfavPick || soon ? '1 €' : 'la puntata è sulla scheda';
   return {
-    title: `${r.svagoPick ? '🎈 Svago' : r.planB ? '🅱️ Piano B' : '⭐ Da giocare'}: ${r.home} – ${r.away}`,
+    title: `${r.svagoPick ? '🎈 Svago' : r.sfavPick ? '🐺 Sfavorita' : r.planB ? '🅱️ Piano B' : '⭐ Da giocare'}: ${r.home} – ${r.away}`,
     message: `${pick} su ${book} a ${n2(odd)} (minimo ${n2(r.min_odd || odd)})${alt2 ? `\noppure ${alt2[0]} a ${n2(alt2[1])}` : ''}\n💶 ${stake} · entro le ${hm(T(r.commence_time) - 30 * 60000)}`,
   };
 }
@@ -88,47 +89,49 @@ function cushion(r) {
 const FRAGILE = 0.04;   // 6/12: sotto il +4% sopra la minima, il 6/12 alle 9 sono scese tutte (0 su 7 giocabili)
 const CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
 /** Puro: UNA notifica per piu' segnali della stessa scansione, in ordine di gioco (dalla piu' robusta). */
-function batchMessageOf(rows, { svago = false } = {}) {
+function batchMessageOf(rows, { svago = false, sfav = false } = {}) {
   const L = rows.slice().sort((a, b) => cushion(b) - cushion(a));
   const first = L[0], who = r => r.pick === '1' ? r.home : r.pick === '2' ? r.away : 'pareggio';
-  const n = L.length, label = svago ? '🎈 Svago' : '⭐ Da giocare';
+  const n = L.length, label = svago ? '🎈 Svago' : sfav ? '🐺 Sfavorite' : '⭐ Da giocare';
   const sites = [...new Set(L.map(r => r.play ? r.play.book : r.book))];
   const line = (r, i) => `${CIRCLED[i] || (i + 1) + '.'} ${r.pick} ${who(r)} · ${r.play ? r.play.book : r.book} ${n2(r.play ? r.play.odd : r.odd)} (min ${n2(r.min_odd || (r.play ? r.play.odd : r.odd))})${cushion(r) < FRAGILE ? ' 🐢' : ''}`;
   const shown = L.slice(0, 6).map(line);
   if (n > 6) shown.push(`…e altre ${n - 6} nella pagina`);
   return {
-    title: `${label}: ${n} ${svago ? 'partite' : 'segnali'}${sites.length === 1 ? ` su ${sites[0]}` : ''} · inizia da ${who(first)}`,
-    message: `${shown.join('\n')}\n${svago ? '1 € l\'una, per divertimento' : 'Tocca per la lista in ordine: dalla più sicura alla più fragile (🐢)'}`,
+    title: `${label}: ${n} ${svago || sfav ? 'partite' : 'segnali'}${sites.length === 1 ? ` su ${sites[0]}` : ''} · inizia da ${who(first)}`,
+    message: `${shown.join('\n')}\n${sfav ? '1 € l\'una: vincono 3 su 10, ma in media rendono' : svago ? '1 € l\'una, per divertimento' : 'Tocca per la lista in ordine: dalla più sicura alla più fragile (🐢)'}`,
   };
 }
 
 async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = Date.now(), subs = null } = {}) {
   // 5/12 (Christian, "si"): anche lo 🎈 Svago, ma SENZA suono (solo nella tendina): il suono resta delle ⭐ e 🅱️
   const sv = new Set(Array.isArray(out && out.svagoList) ? out.svagoList : []);
-  if (!out || ((!Array.isArray(out.best) || !out.best.length) && !sv.size)) return 0;
+  // 🐺 13/12: anche le Sfavorite, mute come lo Svago
+  const sf = new Set(Array.isArray(out && out.sfavList) ? out.sfavList : []);
+  if (!out || ((!Array.isArray(out.best) || !out.best.length) && !sv.size && !sf.size)) return 0;
   if (!env.NTFY_TOPIC && !(subs != null ? subs : await require('./webpush').countSubs(pool))) return 0;   // nessun canale: niente da fare
   await ensure(pool);
-  const ids = new Set([...(out.best || []), ...sv]), fresh = { play: [], svago: [] };
+  const ids = new Set([...(out.best || []), ...sv, ...sf]), fresh = { play: [], svago: [], sfav: [] };
   for (const r of out.recent || []) {
     if (!ids.has(r.id) || r.played || r.skipped || T(r.commence_time) <= nowMs) continue;
     const key = `${r.event_id}|${r.selection}`;
     const q = await pool.query('INSERT INTO alerts_sent (key) VALUES ($1) ON CONFLICT (key) DO NOTHING', [key]);
     if (!q.rowCount) continue;
-    (sv.has(r.id) && !(out.best || []).includes(r.id) ? fresh.svago : fresh.play).push({ r, key });
+    ((out.best || []).includes(r.id) ? fresh.play : sv.has(r.id) ? fresh.svago : sf.has(r.id) ? fresh.sfav : fresh.play).push({ r, key });
   }
   // 6/12 (Christian: "me ne escono talmente tante che e' difficile giocarle tutte"): una sola notifica per scansione, in ordine di gioco
   let n = 0;
   for (const [kind, list] of Object.entries(fresh)) {
     if (!list.length) continue;
-    const svago = kind === 'svago', keys = list.map(x => x.key);
+    const svago = kind === 'svago', sfav = kind === 'sfav', mute = svago || sfav, keys = list.map(x => x.key);
     let msg, tag;
-    if (list.length === 1) { msg = messageOf(svago ? { ...list[0].r, svagoPick: true } : list[0].r); tag = keys[0]; }
+    if (list.length === 1) { msg = messageOf(svago ? { ...list[0].r, svagoPick: true } : sfav ? { ...list[0].r, sfavPick: true } : list[0].r); tag = keys[0]; }
     else {
-      msg = batchMessageOf(list.map(x => x.r), { svago });
-      tag = `batch:${Math.floor(nowMs / 1000).toString(36)}${svago ? 's' : 'p'}`;
+      msg = batchMessageOf(list.map(x => x.r), { svago, sfav });
+      tag = `batch:${Math.floor(nowMs / 1000).toString(36)}${svago ? 's' : sfav ? 'f' : 'p'}`;
       await pool.query('UPDATE alerts_sent SET batch = $1 WHERE key = ANY($2)', [tag, keys]);
     }
-    const res = await push({ ...msg, tag, silent: svago, priority: svago ? 2 : 4 }, { env, http, pool });
+    const res = await push({ ...msg, tag, silent: mute, priority: mute ? 2 : 4 }, { env, http, pool });
     if (res.sent) n += list.length; else await pool.query('DELETE FROM alerts_sent WHERE key = ANY($1)', [keys]).catch(() => null);   // riprova alla prossima
   }
   return n;

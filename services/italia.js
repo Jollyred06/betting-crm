@@ -1198,6 +1198,9 @@ function quickRise(r, hist) {
   const pc = selProb(cur, r.selection), pp = Math.min(...prev.map(x => selProb(x, r.selection)).filter(v => v !== null));
   return pc === null || !Number.isFinite(pp) ? null : 100 * (pc - pp);
 }
+/** 📉 13/12 (Christian: "prepara 3"): di quanti punti di probabilita' Pinnacle ha alzato la nostra scelta nelle 6 ore prima del segnale
+ *  (backup 13/12: dal punto in su valore alla chiusura +4,1% su 130, sotto +0,8% su 31; a parita' di vantaggio t=2,6). Solo misura. */
+function pinRiseOf(r, hist) { if (!r || !hist) return null; const v = quickRise(r, hist); return v === null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10; }
 function markQuick(rows, hist) {
   const out = new Map(), seen = new Set();
   for (const r of [...rows].sort((a, b) => T(a.created_at) - T(b.created_at))) {
@@ -1291,6 +1294,36 @@ function isSvago(r) {
   if (odd < SVAGO.minOdd && Date.parse(r.commence_time) >= Date.parse(SVAGO.minOddSince)) return false;
   return r.selection === fav && odd <= SVAGO.maxOdd;
 }
+/**
+ * 🐺 SFAVORITE (13/12/2026, Christian: "prepara 4"). Backup del 13/12 su 1.224 partite chiuse: la squadra NON favorita di Pinnacle
+ * (mai il pareggio), quota 2,50-5, vantaggio dal 5%, trovata almeno 2 ore prima = 140 partite, valore alla chiusura +3,9%
+ * (+4,1% e +3,7% nelle due meta'), 44 vinte su 39,7 attese. Vince 3 volte su 10 (serie peggiore: 8 perse di fila): 1 € fisso,
+ * al massimo 2 al giorno, notifica muta. Si misura per 4 settimane (Analisi → Prossime decisioni) e poi si decide.
+ */
+const SFAV = { since: '2026-12-13T15:00:00Z', minOdd: 2.5, maxOdd: 5, minEdge: 5, minLeadH: 2, days: 28 };
+const sfavCfg = (env = process.env) => ({ perDay: Number(env.SFAV_PER_DAY) > 0 ? Number(env.SFAV_PER_DAY) : 2, on: env.SFAV_ENABLED !== 'false' });
+/** Puro. r = scheda (o segnale) con pin_h/d/a, fair_prob, odd (o play.odd); first = prima uscita del segnale (per le 2 ore). */
+function isSfav(r, first = r) {
+  if ((r.strategy || 'I') !== 'I' || r.selection === 'draw' || isOceani(r) || isProva(r) || isCoppe(r)) return false;
+  const h = Number(r.pin_h), d = Number(r.pin_d), a = Number(r.pin_a); if (!(h > 1 && d > 1 && a > 1)) return false;
+  const mine = r.selection === 'home' ? h : a, other = r.selection === 'home' ? a : h;
+  if (!(mine > other)) return false;   // e' la favorita (o alla pari): non e' una sfavorita
+  const odd = r.play ? Number(r.play.odd) : Number(r.odd), fair = Number(r.fair_prob);
+  if (!(odd >= SFAV.minOdd && odd < SFAV.maxOdd) || !(fair > 0)) return false;
+  if (!((odd * fair - 1) * 100 >= SFAV.minEdge)) return false;   // vantaggio sulla quota da giocare, non solo su quella del segnale
+  const f = first || r;
+  return T(r.commence_time) - T(f.created_at || r.created_at) >= SFAV.minLeadH * 3600000;
+}
+/** Puro: quante sfavorite oggi e se si possono ancora giocare. */
+function sfavBudget(items, c, nowMs = Date.now()) {
+  const today = ROME_DAY.format(new Date(nowMs)), mine = (items || []).filter(x => x.sfav);
+  const playedToday = mine.filter(x => ROME_DAY.format(new Date(x.at)) === today).length;
+  const done = mine.filter(x => x.result === 'won' || x.result === 'lost');
+  const stopped = !c.on || playedToday >= c.perDay;
+  return { on: c.on, perDay: c.perDay, playedToday, left: Math.max(0, c.perDay - playedToday), count: mine.length, settled: done.length, won: done.filter(x => x.result === 'won').length,
+    pnlAll: mine.reduce((a, x) => a + (x.pnlEur || 0), 0), since: SFAV.since, days: SFAV.days, stopped, stopWhy: !c.on ? 'spento' : playedToday >= c.perDay ? `già ${playedToday} sfavorite oggi` : null };
+}
+
 /** Budget Svago del mese (ora italiana). Parte pura. */
 function svagoBudget(items, c, nowMs = Date.now()) {
   const month = ROME_DAY.format(new Date(nowMs)).slice(0, 7), today = ROME_DAY.format(new Date(nowMs));
@@ -1320,13 +1353,13 @@ function budgetOf(played, c, nowMs = Date.now()) {
   const pnl = items.reduce((a, x) => a + (x.pnlEur || 0), 0);
   const open = items.filter(x => x.pnlEur === null && x.result !== 'void').reduce((a, x) => a + (x.stake || 0), 0);
   const today = ROME_DAY.format(new Date(nowMs));
-  const playedToday = items.filter(x => !x.svago && !x.scalata && ROME_DAY.format(new Date(x.at)) === today).length;
+  const playedToday = items.filter(x => !x.svago && !x.sfav && !x.scalata && ROME_DAY.format(new Date(x.at)) === today).length;
   // 29/11 sera (Christian): il tetto conta solo i soldi ancora IN GIOCO (partite non finite); appena una finisce si liberano.
   // Le perdite del giorno le ferma gia' il freno da 10 €.
   const stakedToday = Math.round(items.filter(x => !['won', 'lost', 'void'].includes(x.result)).reduce((a, x) => a + (Number(x.stake) || 0), 0) * 100) / 100;
   const balance = c.start + pnl;
   // 5 novembre 2026: freni sulle perdite. Giorno: 3 perse oggi = basta per oggi. Settimana (da lunedi', ora italiana): -15 euro = pausa fino a lunedi'
-  const lostToday = items.filter(x => !x.svago && !x.scalata && ROME_DAY.format(new Date(x.at)) === today && x.result === 'lost').length;
+  const lostToday = items.filter(x => !x.svago && !x.sfav && !x.scalata && ROME_DAY.format(new Date(x.at)) === today && x.result === 'lost').length;
   const wd = (new Date(new Date(nowMs).toLocaleString('en-US', { timeZone: 'Europe/Rome' })).getDay() + 6) % 7;   // 0 = lunedi'
   const weekStart = nowMs - wd * 86400000, wkDays = new Set(Array.from({ length: wd + 1 }, (_, i) => ROME_DAY.format(new Date(weekStart + i * 86400000))));
   const weekPnl = items.filter(x => wkDays.has(ROME_DAY.format(new Date(x.at)))).reduce((a, x) => a + (x.pnlEur || 0), 0);
@@ -1394,7 +1427,7 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
   // 6/12 (Christian: le "Justice League" dell'archivio confondevano, erano la regola vecchia): ogni partita con il gruppo che il CRM
   // le ha DAVVERO dato in Oggi (⭐ / 🅱️ / 🎈), dalla banca dati IA, che lo registra a ogni scansione
   let kindsA = new Map();
-  try { kindsA = new Map((await pool.query(`SELECT event_id, selection, best, plan_b, svago, canon FROM ai_db WHERE source = 'live'`)).rows.map(f => [`${f.event_id}|${f.selection}`, f])); } catch (e) { /* facoltativo */ }
+  try { kindsA = new Map((await pool.query(`SELECT event_id, selection, best, plan_b, svago, sfav, canon FROM ai_db WHERE source = 'live'`)).rows.map(f => [`${f.event_id}|${f.selection}`, f])); } catch (e) { /* facoltativo */ }
   const romeDay = ms => ROME_DAY.format(new Date(ms));   // AAAA-MM-GG
   const past = latestRows(all).filter(r => T(r.commence_time) <= nowMs && (!before || romeDay(T(r.commence_time)) < before));
   const dayList = [...new Set(past.map(r => romeDay(T(r.commence_time))))].slice(0, Math.max(1, Math.min(31, days)));
@@ -1440,12 +1473,13 @@ function kindOfArchive(f, played = false) {
   if (f.plan_b && f.best) return 'pianoB';   // 6/12: dal piano B fermato, plan_b senza best = solo sulla carta
   if (f.best || (played && f.canon)) return 'stella';
   if (f.svago) return 'svago';
+  if (f.sfav) return 'sfav';   // 🐺 13/12
   return null;
 }
 /** Puro: riepilogo del giorno per ⭐ / 🅱️ / 🎈 (a 1 € l'una, "se le giocavi tutte") e le giocate vere (puntata e quota tue). */
 function archiveGroups(items, R = require('./results')) {
   const g = {};
-  for (const k of ['stella', 'pianoB', 'svago']) { const xs = items.filter(i => i.kind === k), st = R.resultStats(xs, 1); g[k] = { count: xs.length, won: st.won, settled: st.settled, pnlEur: st.pnlEur }; }
+  for (const k of ['stella', 'pianoB', 'svago', 'sfav']) { const xs = items.filter(i => i.kind === k), st = R.resultStats(xs, 1); g[k] = { count: xs.length, won: st.won, settled: st.settled, pnlEur: st.pnlEur }; }
   const mine = items.filter(i => i.played), done = mine.filter(i => i.result === 'won' || i.result === 'lost');
   const stakeOf = i => Number(i.played.stake) > 0 ? Number(i.played.stake) : 1;
   g.mine = { count: mine.length, won: done.filter(i => i.result === 'won').length, settled: done.length, staked: mine.reduce((a, i) => a + stakeOf(i), 0),
@@ -1543,7 +1577,8 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   const pinNow = new Map();
   if (isI) { try { for (const g of ((await pre.pin) || { rows: [] }).rows) pinNow.set(g.event_id, g); } catch (e) { /* tabella facoltativa */ } }
   // ⚡ Quicksilver: storia di Pinnacle delle partite in lista
-  let qsMap = new Map(); if (strategy === 'I') { const ids = [...new Set(latestRows(all).slice(0, 30).map(r => r.event_id))]; if (ids.length) qsMap = markQuick(all.filter(r => ids.includes(r.event_id)), (await pre.hist) || await pinHistory(pool, ids)); }
+  // 13/12: histI serve anche per "📉 Pinnacle in calo" sulle schede (stessa misura di Quicksilver, senza filtri)
+  let qsMap = new Map(), histI = null; if (strategy === 'I') { const ids = [...new Set(latestRows(all).slice(0, 30).map(r => r.event_id))]; if (ids.length) { histI = (await pre.hist) || await pinHistory(pool, ids); qsMap = markQuick(all.filter(r => ids.includes(r.event_id)), histI); } }
   TM.letture = Date.now() - T0;
   const quickKeys = new Set(all.filter(r => qsMap.get(r.id)).map(sigKey));
   const latestPin = r => { const g = pinNow.get(r.event_id); return g && T(g.updated_at) > T(r.created_at) + 60000 ? { ...g, id: 'gw:' + r.event_id, selection: r.selection } : r; };
@@ -1578,7 +1613,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     ],
     requestsThisMonth: used, quotaRemaining: last && last.quota_remaining !== null ? Number(last.quota_remaining) : null, lastRequest: last,
     recent: latestRows(all).slice(0, 30).map(r => ({
-      market: marketOf(firstRowOf.get(sigKey(r)), latestPin(r)), quick: quickKeys.has(sigKey(r)),
+      market: marketOf(firstRowOf.get(sigKey(r)), latestPin(r)), quick: quickKeys.has(sigKey(r)), pinRise: pinRiseOf(firstRowOf.get(sigKey(r)), histI),
       id: r.id, event_id: r.event_id, created_at: r.created_at, commence_time: r.commence_time, league: r.league, home: r.home, away: r.away,
       selection: r.selection, pick: SEL_NAME[r.selection], book: BOOK_NAMES[r.book] || r.book, odd: Number(r.odd), edge_pct: Number(r.edge_pct),
       netwin_odd: r.netwin_odd !== null ? Number(r.netwin_odd) : null, clv_pct: r.clv_pct !== null ? Number(r.clv_pct) : null,
@@ -1595,6 +1630,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
       prova: isProva(r),
       coppe: isCoppe(r),
       svago: isSvago(r),
+      sfav: isSfav(r, firstRowOf.get(sigKey(r)) || r),   // 🐺 13/12
       guess: (() => { const GS = require('./guess'), f = firstRowOf.get(sigKey(r)) || r, g = GS.guessOf(f.pin_h, f.pin_d, f.pin_a), a = GS.aiGuess(f, latestPin(r), calAi, require('./calib').adjust, wAi, eloAi ? eloAi(r.home, r.away) : null);
         return g ? { pick: g.pick, prob: g.prob, ai: a ? { pick: a.pick, prob: a.prob, movedPts: a.movedPts } : null } : null; })(),
       paper: PAPER.groups.filter(g => isPaperGroup(r, g)).map(g => g.key),
@@ -1620,8 +1656,10 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 16/11/2026: le giocate fatte dalla lista Svago (dal suo avvio) si riconoscono dal segnale e hanno un budget a parte
     try {
       const its = (playedSum && playedSum.items) || [], ids = its.map(x => Number(x.signalId)).filter(Boolean);
-      const sg = ids.length ? new Map((await pool.query(`SELECT id, strategy, selection, odd, edge_pct, league, pin_h, pin_d, pin_a FROM italia_signals WHERE id = ANY($1::int[])`, [ids])).rows.map(r => [Number(r.id), r])) : new Map();
-      for (const x of its) { const r = sg.get(Number(x.signalId)); x.svago = !!(r && T(x.at) >= T(SVAGO.since) && isSvago({ ...r, play: { odd: Number(x.odd) } })); }
+      const sg = ids.length ? new Map((await pool.query(`SELECT id, strategy, selection, odd, edge_pct, league, pin_h, pin_d, pin_a, fair_prob, created_at, commence_time FROM italia_signals WHERE id = ANY($1::int[])`, [ids])).rows.map(r => [Number(r.id), r])) : new Map();
+      for (const x of its) { const r = sg.get(Number(x.signalId)); x.svago = !!(r && T(x.at) >= T(SVAGO.since) && isSvago({ ...r, play: { odd: Number(x.odd) } }));
+        // 🐺 13/12: una sfavorita giocata (da quando c'e' il gruppo): la regola sulla quota giocata; il vantaggio puo' essere sceso un po' (fino al 3%)
+        x.sfav = !!(r && !x.svago && T(x.at) >= T(SFAV.since) && isSfav({ ...r, fair_prob: Number(r.fair_prob) * 1.02, play: { odd: Number(x.odd) } })); }
     } catch (e) { /* senza classificazione: tutto come prima */ }
     // 30/11 (Christian): la scalata resta FUORI dal freno dei 10 €, dalla settimana e dal tetto (ha gia' il suo limite di 4 €)
     let budget = budgetOf(playedSum, budgetCfg(env));
@@ -1633,6 +1671,8 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
       for (const r of out.recent) { if (r.played || !r.alt || !r.min_odd) continue; const p = choosePlay(r.alt, Number(r.min_odd), { cash }); if (p) { r.play = { book: p.book, odd: p.odd }; if (p.bonus) r.snaiBonus = true; } } }
     const sc = svagoCfg(env), sb = svagoBudget((playedSum && playedSum.items) || [], sc);
     out.svagoBudget = sb;
+    const sfc = sfavCfg(env), sfb = sfavBudget((playedSum && playedSum.items) || [], sfc);
+    out.sfavBudget = sfb;
     try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12
     try { const remS = await pre.rem; const pl = remS !== null ? await planOf(pool, c, remS) : null; out.scanHours = pl && pl.hours ? pl.hours : c.scanHours; } catch (e) { out.scanHours = c.scanHours; }
     out.budget = budget;
@@ -1683,6 +1723,22 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
       if (changed) await require('./calib').saveState(pool, 'svago_shown', [...keep].map(([id, t]) => ({ id, t })));
     } catch (e) { /* facoltativo */ }
     const svSet = new Set(out.svagoList);
+    // 🐺 13/12: le sfavorite, come lo Svago (una volta in lista ci restano finche' non le giochi, le scarti o iniziano), al massimo quelle che restano oggi
+    const sfavOk = r => r.sfav && !bestSet.has(r.id) && !svSet.has(r.id) && !r.inScalata && r.play && !r.played && !r.skipped && T(r.commence_time) > nowV && !(r.market && r.market.dir === 'contro') && !budget.stopped;
+    let shownF = new Map(); try { shownF = new Map(((await require('./calib').loadState(pool, 'sfav_shown')) || []).map(x => [Number(x.id), x.t])); } catch (e) { /* facoltativo */ }
+    const stickyF = sfb.stopped ? [] : out.recent.filter(r => shownF.has(Number(r.id)) && alive(r) && !svSet.has(r.id));
+    for (const r of stickyF) if (!sfavOk(r)) r.sfavWarn = !r.play ? 'la quota è scesa sotto la minima sui tuoi siti' : (r.market && r.market.dir === 'contro') ? 'il mercato si è girato contro' : 'la quota non ha più abbastanza valore';
+    const freshF = sfb.stopped ? [] : out.recent.filter(r => sfavOk(r) && !shownF.has(Number(r.id))).sort((a, b) => T(a.commence_time) - T(b.commence_time));
+    const listF = [...stickyF, ...freshF.slice(0, Math.max(0, sfb.left - stickyF.length))].sort((a, b) => T(a.commence_time) - T(b.commence_time));
+    out.sfavList = listF.map(r => r.id);
+    try {
+      const keep = new Map([...shownF].filter(([, t]) => t > nowV - 6 * 3600000)); let changed = keep.size !== shownF.size;
+      for (const r of listF) if (!keep.has(Number(r.id))) { keep.set(Number(r.id), T(r.commence_time)); changed = true; }
+      if (changed) await require('./calib').saveState(pool, 'sfav_shown', [...keep].map(([id, t]) => ({ id, t })));
+    } catch (e) { /* facoltativo */ }
+    for (const r of listF) r.sfavPick = true;
+    for (const r of listF) r.verdict = r.sfavWarn ? { play: 'no', text: `⚠️ Sfavorita: non giocarla, ${r.sfavWarn}.` }
+      : { play: 'sfav', text: `🐺 Sfavorita con valore, 1 € fisso: vince circa 3 volte su 10, ma in media rende (archivio: valore alla chiusura +3,9%). ${r.play.book} a ${String(Number(r.play.odd).toFixed(2)).replace('.', ',')} o più.` };
     for (const r of out.recent) if (svSet.has(r.id) && r.svagoWarn) r.verdict = { play: 'no', text: `⚠️ Svago: non giocarla, ${r.svagoWarn}.` };
     for (const r of out.recent) if (svSet.has(r.id) && !r.svagoWarn) r.verdict = { play: 'svago', text: `🎈 Svago: è il risultato più probabile, ma non è una giocata di valore (in media si perde circa il 7%). Giocala solo per divertimento, ${r.play.book} a ${Number(r.play.odd).toFixed(2).replace('.', ',')}` };
     // vinte contro attese della lista da giocare (stesse regole: selezione, niente coppe, quota fino al massimo)
@@ -1736,4 +1792,4 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   return out;
 }
 
-module.exports = { scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
+module.exports = { SFAV, sfavCfg, isSfav, sfavBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
