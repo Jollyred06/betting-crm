@@ -21,7 +21,13 @@ function verdictOf(r) {
   // 13/12 (backup): le ⭐ sopra il 12% non sono quote sbagliate (valore alla chiusura +13,6% su 17, vinte 9 su 8,9 attese): non e' piu' un motivo
   // 2/12 (backup): il rischio pareggio alto (Pinnacle 30%+) non fa perdere le favorite (+37%, stabile nei due periodi): non e' piu' un motivo
   if (r.marketDir === 'contro') why.push('Pinnacle era già contro prima');
-  if (clv === null) return { code: won ? 'won' : 'lost', emoji: won ? '✅' : '❔', label: won ? 'vinta' : 'persa (manca la chiusura)', why: 'manca la quota di chiusura: si giudica solo dal risultato' };
+  // 13/12 sera (Christian, Jong PSV – De Graafschap: "non dice il motivo"): il perche' manca la chiusura e gli altri motivi che si conoscono.
+  // La chiusura e' l'ultima lettura di Pinnacle DOPO il segnale e prima del via: una ⭐ trovata all'ultima lettura prima della partita non ce l'ha.
+  if (clv === null) {
+    const lead = Number(r.leadMin), late = Number.isFinite(lead) && lead >= 0 && lead < 125;
+    const miss = late ? `manca la quota di chiusura: trovata ${Math.round(lead)} minuti prima del via, all'ultima lettura prima della partita (dopo non ce ne sono state)` : 'manca la quota di chiusura (nessuna lettura di Pinnacle dopo il segnale)';
+    return { code: won ? 'won' : 'lost', emoji: won ? '✅' : '❔', label: won ? 'vinta' : 'persa (manca la chiusura)', why: [miss, ...why].join(' · ') + ': si giudica solo dal risultato' };
+  }
   if (won && clv >= 0) return { code: 'meritata', emoji: '✅', label: 'vinta meritata', why: `scelta giusta: valore alla chiusura ${n2(clv)}%` };
   if (won) return { code: 'fortuna', emoji: '🍀', label: 'vinta con fortuna', why: why.join(' · ') };
   if (clv >= 0) return { code: 'sfortuna', emoji: '🎲', label: 'persa per sfortuna', why: `scelta giusta: valore alla chiusura ${n2(clv)}%${why.length ? ' · ' + why.join(' · ') : ''}` };
@@ -54,28 +60,30 @@ function buildDiary({ played = [], scalata = [], unplayed = [], all = [] }) {
   return { mine: count(mine), skipped: count(skipped), since: REAL_SINCE, entries: entries.slice(0, 60), all: count(allE), allN: allE.length, allSince, allEntries: allE.slice(0, 25) };
 }
 
+const leadOf = r => { const a = Date.parse(isoOf(r.first_at)), b = Date.parse(isoOf(r.commence_time)); return Number.isFinite(a) && Number.isFinite(b) ? (b - a) / 60000 : null; };
 async function getOsservatorio(pool) {
   const CLOSE = `(SELECT s2.closing_fair_prob FROM italia_signals s2 WHERE s2.event_id = X.event_id AND s2.selection = X.selection AND s2.closing_fair_prob IS NOT NULL ORDER BY s2.created_at DESC LIMIT 1)`;
   // 13/12 sera (Christian: "mettimi i link per controllare le partite e inserisco io se ha vinto o perso"): l'id per correggere
-  const played = (await pool.query(`SELECT p.odd, p.stake, p.book, p.created_at, s.id AS sid, s.event_id, s.selection, s.home, s.away, s.commence_time, s.edge_pct AS edge, s.pin_h, s.pin_d, s.pin_a, s.result,
+  const FIRST = `(SELECT MIN(s3.created_at) FROM italia_signals s3 WHERE s3.event_id = X.event_id AND s3.selection = X.selection)`;
+  const played = (await pool.query(`SELECT p.odd, p.stake, p.book, p.created_at, s.id AS sid, ${FIRST.replace(/X\./g, 's.')} AS first_at, s.event_id, s.selection, s.home, s.away, s.commence_time, s.edge_pct AS edge, s.pin_h, s.pin_d, s.pin_a, s.result,
       ${CLOSE.replace(/X\./g, 's.')} AS cf, a.is_fav, a.market_dir, a.canon, a.plan_b, a.svago
     FROM played_bets p JOIN italia_signals s ON s.id = p.signal_id LEFT JOIN ai_db a ON a.event_id = s.event_id AND a.selection = s.selection
     WHERE s.result IN ('won', 'lost') AND p.created_at >= NOW() - INTERVAL '60 days'`)).rows
-    .map(r => ({ ...r, clv: r.cf ? (Number(r.odd) * Number(r.cf) - 1) * 100 : null, isFav: r.is_fav == null ? null : !!r.is_fav, marketDir: r.market_dir,
+    .map(r => ({ ...r, clv: r.cf ? (Number(r.odd) * Number(r.cf) - 1) * 100 : null, isFav: r.is_fav == null ? null : !!r.is_fav, marketDir: r.market_dir, leadMin: leadOf(r),
       tag: r.svago ? '🎈' : r.plan_b ? '🅱️' : r.canon ? '⭐' : '' }));
   let scalata = [];
   try {
     scalata = (await pool.query(`SELECT sp.id AS scal_id, sp.event_id, sp.selection, sp.home, sp.away, sp.commence_time, sp.book, sp.odd, sp.played_odd, sp.edge_pct AS edge, sp.result,
-        ${CLOSE.replace(/X\./g, 'sp.')} AS cf FROM scalata_picks sp WHERE sp.played_odd IS NOT NULL AND sp.result IN ('won', 'lost')`)).rows
-      .map(r => ({ ...r, clv: r.cf ? (Number(r.played_odd) * Number(r.cf) - 1) * 100 : null }));
+        ${CLOSE.replace(/X\./g, 'sp.')} AS cf, ${FIRST.replace(/X\./g, 'sp.')} AS first_at FROM scalata_picks sp WHERE sp.played_odd IS NOT NULL AND sp.result IN ('won', 'lost')`)).rows
+      .map(r => ({ ...r, clv: r.cf ? (Number(r.played_odd) * Number(r.cf) - 1) * 100 : null, leadMin: leadOf(r) }));
   } catch (e) { /* facoltativo */ }
   let unplayed = [];
   try {
-    unplayed = (await pool.query(`SELECT a.signal_id AS sid, a.event_id, a.selection, a.home, a.away, a.commence_time, a.book, a.odd, a.edge_pct AS edge, a.is_fav, a.market_dir, a.canon, a.plan_b, a.svago, a.result,
+    unplayed = (await pool.query(`SELECT a.signal_id AS sid, ${FIRST.replace(/X\./g, 'a.')} AS first_at, a.event_id, a.selection, a.home, a.away, a.commence_time, a.book, a.odd, a.edge_pct AS edge, a.is_fav, a.market_dir, a.canon, a.plan_b, a.svago, a.result,
         ${CLOSE.replace(/X\./g, 'a.')} AS cf FROM ai_db a
       WHERE a.source = 'live' AND a.best AND a.result IN ('won', 'lost')
         AND NOT EXISTS (SELECT 1 FROM played_bets p JOIN italia_signals s ON s.id = p.signal_id WHERE s.event_id = a.event_id AND s.selection = a.selection)`)).rows
-      .map(r => ({ ...r, clv: r.cf ? (Number(r.odd) * Number(r.cf) - 1) * 100 : null, isFav: !!r.is_fav, marketDir: r.market_dir,
+      .map(r => ({ ...r, clv: r.cf ? (Number(r.odd) * Number(r.cf) - 1) * 100 : null, isFav: !!r.is_fav, marketDir: r.market_dir, leadMin: leadOf(r),
         tag: r.svago ? '🎈' : r.plan_b ? '🅱️' : r.canon ? '⭐' : '' }));
   } catch (e) { /* facoltativo */ }
   let all = [];
