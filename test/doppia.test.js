@@ -9,17 +9,18 @@ const ev = (id, pin, snai, ko = '2026-12-08T19:00:00Z') => ({ event_id: id, home
 assert.ok(Math.abs(D.estDc({ home: 2.4, draw: 3.3, away: 3.2 }, '1X') - 1.361) < 0.002);
 const L = D.candidates([
   ev('a', [2.6, 3.0, 3.2], [2.9, 3.4, 3.0]),          // 1X: prob ~0,68, stima ~1,53 -> dentro
-  ev('b', [2.3, 3.2, 3.6], [2.65, 3.45, 3.3]),        // 1X: prob ~0,71 ma stima ~1,47 -> fuori (sotto 1,50)
-  ev('e', [3.0, 3.1, 2.4], [3.6, 3.3, 2.5]),          // 1X: stima alta ma prob ~0,59 -> fuori (sotto 2/3); X2 stima ~1,40 -> fuori
+  ev('b', [2.3, 3.2, 3.6], [2.65, 3.45, 3.3]),        // 1X: prob ~0,71, stima ~1,47 -> dentro dal 13/12 (da 1,40 e sopra 1/prob = 1,41)
+  ev('e', [3.0, 3.1, 2.4], [3.6, 3.3, 2.5]),          // 1X: prob ~0,59 -> fuori; dal 13/12 dentro il 12 (stima ~1,45, esce 70%)
   ev('c', [1.6, 4.0, 6.0], [1.7, 4.2, 5.5]),          // 1X probabilissima ma stima ~1,23 -> fuori
   ev('d', [2.3, 3.2, 3.6], [2.65, 3.45, 3.3], '2026-12-08T09:10:00Z'),   // inizia tra 10 minuti -> fuori
 ], now);
-assert.deepStrictEqual(L.map(x => x.event_id + ':' + x.dc), ['a:1X'], JSON.stringify(L));
-assert.ok(L[0].prob >= 2 / 3 && L[0].est >= 1.5 && L[0].edge >= 0);
+assert.deepStrictEqual(L.map(x => x.event_id + ':' + x.dc), ['b:1X', 'e:12', 'a:1X'], JSON.stringify(L));   // 13/12: anche e (12 a ~1,45, esce 70%: +1%)
+assert.ok(L.every(x => x.prob >= 2 / 3 && x.est >= 1.4 && x.edge >= 0), 'mai in perdita sulla carta');
+assert.strictEqual(D.minOddOf(0.75), 1.4); assert.strictEqual(D.minOddOf(0.7), 1.43); assert.strictEqual(D.minOddOf(2 / 3), 1.5);
 assert.strictEqual(D.resultOf('1X', '1-1'), 'won'); assert.strictEqual(D.resultOf('1X', '0-2'), 'lost'); assert.strictEqual(D.resultOf('12', '2-2'), 'lost'); assert.strictEqual(D.resultOf('X2', null), null);
 (async () => {
   const pool = { query: async () => ({ rows: [], rowCount: 1 }) };
-  assert.ok((await D.markPlayed(pool, 1, '1,45')).error);           // sotto 1,50: non si gioca
+  assert.ok((await D.markPlayed(pool, 1, '1,35')).error);           // sotto 1,40: non si gioca
   assert.ok((await D.markPlayed(pool, 1, '1,52')).ok);
   console.log('doppia chance: ok');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1083,7 +1083,7 @@
     return `<details class="fold"><summary><span>📏 Le regole di adesso</span><small>Stelle, Svago, Doppia chance, Scalata, Colpaccio e protezioni</small></summary><div class="card3" style="margin-bottom:10px">
       ${li('⭐', '<b>Stelle</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata: 2% della cassa (1% se la cassa scende del 20% sotto il massimo), anche per le 🎯 Sicure. Si giocano in ordine ①②③, dalla quota più sopra il minimo; in coda la 4ª dello stesso girone e quelle trovate a meno di 2 ore dal via. A quota 2,50–3 +25% quando la fascia è confermata a 100 partite.')}
       ${li('🎈', '<b>Svago</b>: il risultato più probabile ma mai il pareggio, quota da 1,60; 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
-      ${li('🛡️', '<b>Doppia chance</b>: esce almeno 2 volte su 3, si gioca solo da 1,50; 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
+      ${li('🛡️', '<b>Doppia chance</b>: da quota 1,40, mai in perdita sulla carta (a 1,40 deve uscire almeno 7 volte su 10, da 1,50 2 su 3); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
       ${li('👑', '<b>La più sicura di oggi</b> (scalata): una al giorno, la favorita più probabile a quota 1,40–1,80 con valore dal 3%, mai il pareggio. Paroli 2 → 4 → 8 €: dopo una vinta sali, dopo 3 vinte di fila incassi e riparti da 2, dopo una persa torni a 2.')}
       ${li('🎰', '<b>Colpaccio</b>: nel weekend una multipla di 3 ⭐ di gironi diversi sullo stesso sito, 1 €, massimo 8 € al mese.')}
       ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate in euro interi su 888, ai 5 centesimi sugli altri.')}
@@ -1957,15 +1957,17 @@
   // Soldi veri (dal 22/11), giocate chiuse; la settimana parte dal lunedi' (ora di Roma).
   // 🛡️ 7/12 (Christian: doppie chance "da almeno 1,50 ma probabili", singole, 1 €): sotto lo Svago, come lo Svago.
   // La quota e' una STIMA dalle quote 1X2 del sito: si gioca solo se sul sito e' davvero almeno 1,50.
+  // 13/12 sera: la quota minima di ogni doppia (da 1,40, mai sotto 1 / probabilita')
+  const dcMin = x => Math.max(1.4, Math.ceil(100 / Number(x.prob) - 1e-9) / 100);
   function doppieHtml(D) {
     if (!D) return '';
     const S = D.stats || {}, nm = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'una delle due, niente pareggio' };
     const card = x => `<article class="dcard"><div class="dtop"><span class="dcsign">${esc(x.dc)}</span><div><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted">${esc(nm[x.dc])} · ${esc(x.league || '')} · ${new Date(x.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })} ${dt(x.commence_time, { weekday: 'short', day: 'numeric' })}</small></div></div>
-      <div class="pgrid"><div><small>Su</small><b>${esc(x.bookName)}</b></div><div class="min"><small>Gioca solo da</small><b>1,50</b></div></div>
+      <div class="pgrid"><div><small>Su</small><b>${esc(x.bookName)}</b></div><div class="min"><small>Gioca solo da</small><b>${num(dcMin(x), 2)}</b></div></div>
       <p class="muted" style="margin:4px 0 6px;font-size:13.5px">Esce circa <b>${num(x.prob * 10, 1)} volte su 10</b> · quota stimata ${num(x.est, 2)} · 1 €</p>
       <div class="pact">${bookLink({ play: { book: x.bookName }, home: x.home, away: x.away, selection: x.dc === 'X2' ? 'away' : 'home' })}
-        <label class="dcodd">Quota trovata<input autocomplete="off" id="dco_${x.id}" type="number" inputmode="decimal" step="0.01" placeholder="1,52"></label>
-        <button class="quickbtn" onclick="dcPlayed(${Number(x.id)}, this)">✅ Fatto: 1 €</button><button class="playbtn skipbtn" onclick="dcSkip(${Number(x.id)}, this)">🚫 Non c'era a 1,50</button></div></article>`;
+        <label class="dcodd">Quota trovata<input autocomplete="off" id="dco_${x.id}" type="number" inputmode="decimal" step="0.01" placeholder="${num(dcMin(x) + 0.02, 2)}"></label>
+        <button class="quickbtn" onclick="dcPlayed(${Number(x.id)}, this)">✅ Fatto: 1 €</button><button class="playbtn skipbtn" onclick="dcSkip(${Number(x.id)}, this)">🚫 Non c'era a ${num(dcMin(x), 2)}</button></div></article>`;
     // 9/12 (Christian: "poche informazioni"): la doppia giocata come le altre giocate di Oggi: cosa vuol dire, ora o stato,
     // risultato, quanto vinci, quante volte esce e il tasto per seguirla
     // 10/12 (Christian: "come sistemiamo qui quando la lista aumentera'?"): aperte e in corso per intero; le finite in una riga
@@ -1983,8 +1985,8 @@
     const dw = doneL.filter(x => x.result === 'won').length, dp = doneL.reduce((a, x) => a + (x.result === 'won' ? Number(x.played_odd) - 1 : x.result === 'void' ? 0 : -1), 0);
     const mine = openL.map(dcRow).join('') + (doneL.length ? `<details class="pmore fin"><summary><b>✅ Finite: ${dw} ${dw === 1 ? 'vinta' : 'vinte'} su ${doneL.length} · <span class="${cls(dp)}">${signedMoney(dp)}</span></b> <span class="muted">vedi</span></summary>${doneL.map(dcRow).join('')}</details>` : '');
     const dAct = !D.stopped && D.list.length, dLive = openL.length;
-    return `<details class="fold quiet doppie"${dAct || dLive ? ' open' : ''}><summary><span>🛡️ Doppia chance</span><small>${dAct ? `<b class="act">● ${D.list.length} da giocare</b> · ` : dLive ? `${dLive} in gioco · ` : doneL.length ? `finite ${dw} vinte su ${doneL.length} · ` : ''}esce 2 volte su 3, da 1,50 · 1 €</small></summary>
-      <p class="muted" style="font-size:13.5px;margin:2px 0 6px">La quota del sito è <b>stimata</b>: controlla quella vera, e giocala solo se è almeno <b>1,50</b>. Dentro il tetto dello Svago.${S.played ? ` Giocate ${S.played}${S.settled ? `, vinte ${S.won} su ${S.settled} · <b class="${cls(S.pnl)}">${signedMoney(S.pnl)}</b>` : ''}.` : ''}${S.paper && S.paper.n ? ` Sulla carta: ${S.paper.won} uscite su ${S.paper.n} (attese ${num(S.paper.expected, 1)}).` : ''}</p>
+    return `<details class="fold quiet doppie"${dAct || dLive ? ' open' : ''}><summary><span>🛡️ Doppia chance</span><small>${dAct ? `<b class="act">● ${D.list.length} da giocare</b> · ` : dLive ? `${dLive} in gioco · ` : doneL.length ? `finite ${dw} vinte su ${doneL.length} · ` : ''}esce 7 volte su 10, da 1,40 · 1 €</small></summary>
+      <p class="muted" style="font-size:13.5px;margin:2px 0 6px">La quota del sito è <b>stimata</b>: controlla quella vera, e giocala solo se è almeno la <b>quota minima</b> della scheda (da 1,40: più è bassa, più deve essere probabile). Dentro il tetto dello Svago.${S.played ? ` Giocate ${S.played}${S.settled ? `, vinte ${S.won} su ${S.settled} · <b class="${cls(S.pnl)}">${signedMoney(S.pnl)}</b>` : ''}.` : ''}${S.paper && S.paper.n ? ` Sulla carta: ${S.paper.won} uscite su ${S.paper.n} (attese ${num(S.paper.expected, 1)}).` : ''}</p>
       ${D.stopped ? '<p class="muted" style="margin:0;font-size:13.5px">Svago fermo: niente doppie chance fino a domani o al mese prossimo.</p>' : D.list.length ? D.list.map(card).join('') : '<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>'}
       ${mine ? `<div class="card3" style="margin-top:8px">${mine}</div>` : ''}</details>`;
   }
@@ -2026,7 +2028,7 @@
       if (fb && fb.on && !fb.stopped) (d.sicList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(r => r && !r.sicWarn && !r.played && !r.skipped).forEach(r => L.push(row('🎯', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· puntata sulla scheda</span>`, 'sic')));
       const sb = d.svagoBudget;
       if (sb && sb.on && !sb.stopped) (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean).forEach(r => L.push(row('🎈', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· 1 €</span>`, 'svago')));
-      const D = d.doppie; if (D && !D.stopped) (D.list || []).forEach(x => L.push(row('🛡️', `<b>${esc(x.dc)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da 1,50 <span class="nw">· 1 €</span>`, 'doppie')));
+      const D = d.doppie; if (D && !D.stopped) (D.list || []).forEach(x => L.push(row('🛡️', `<b>${esc(x.dc)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da ${num(dcMin(x), 2)} <span class="nw">· 1 €</span>`, 'doppie')));
       if (SCAL_PLAY) L.push(row('👑', SCAL_SUM.replace(/<b class="act">● da giocare<\/b> · /, '<b>') + '</b>', 'scal'));
       const C = d.colpaccio && d.colpaccio.today; if (C && !C.result && !C.played_stake && !C.skipped && d.colpaccio.capLeft >= 1 && !C.legs.some(l => Date.parse(l.commence_time) <= Date.now())) L.push(row('🎰', `<b>multipla di 3</b> · ${esc(C.book)} quota ${num(C.odd, 2)} <span class="nw">· 1 €</span>`, 'colp'));
       return L.length ? `<div class="qstrip"><small class="muted">Anche da giocare:</small>${L.join('')}</div>` : '';
