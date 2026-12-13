@@ -37,18 +37,18 @@ function buildDiary({ played = [], scalata = [], unplayed = [], all = [] }) {
   const entries = [];
   const add = (kind, r, extra) => { const v = verdictOf(r); if (v) entries.push({ kind, ...extra, ...v, result: r.result, clv: r.clv == null ? null : Number(r.clv) }); };
   for (const r of played) add('giocata', { ...r, pDraw: pDrawOf(r), isDraw: r.selection === 'draw' },
-    { at: r.commence_time, home: r.home, away: r.away, selection: r.selection, odd: Number(r.odd), stake: Number(r.stake), book: r.book, tag: r.tag,
+    { at: r.commence_time, home: r.home, away: r.away, selection: r.selection, odd: Number(r.odd), stake: Number(r.stake), book: r.book, tag: r.tag, sid: r.sid == null ? null : Number(r.sid),
       pnl: r.result === 'won' ? Number(r.stake) * (Number(r.odd) - 1) : r.result === 'lost' ? -Number(r.stake) : null, real: isoOf(r.created_at) >= REAL_SINCE });
   for (const r of scalata) add('scalata', { ...r, isFav: true, isDraw: false },
-    { at: r.commence_time, home: r.home, away: r.away, selection: r.selection, odd: Number(r.played_odd || r.odd), book: r.book, tag: '🪜', real: true });
+    { at: r.commence_time, home: r.home, away: r.away, selection: r.selection, odd: Number(r.played_odd || r.odd), book: r.book, tag: '🪜', real: true, scalId: r.scal_id == null ? null : Number(r.scal_id) });
   for (const r of unplayed) add('non giocata', { ...r, isDraw: r.selection === 'draw' },
-    { at: r.commence_time, home: r.home, away: r.away, selection: r.selection, odd: Number(r.odd), book: r.book, tag: r.tag });
+    { at: r.commence_time, home: r.home, away: r.away, selection: r.selection, odd: Number(r.odd), book: r.book, tag: r.tag, sid: r.sid == null ? null : Number(r.sid) });
   entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const count = xs => { const c = { meritata: 0, fortuna: 0, sfortuna: 0, evitare: 0, won: 0, lost: 0 }; for (const e of xs) c[e.code]++; return c; };
   const mine = entries.filter(e => e.kind !== 'non giocata' && e.real), skipped = entries.filter(e => e.kind === 'non giocata');
   // 30/11 (Christian): anche TUTTI i segnali del CRM (banca dati IA), contati a parte: servono alle lezioni, non toccano i tuoi numeri
   const allE = [];
-  for (const r of all) { const v = verdictOf({ ...r, isDraw: r.selection === 'draw' }); if (v) allE.push({ kind: 'segnale', at: r.commence_time, home: r.home, away: r.away, selection: r.selection, odd: Number(r.odd), tag: r.tag, ...v }); }
+  for (const r of all) { const v = verdictOf({ ...r, isDraw: r.selection === 'draw' }); if (v) allE.push({ kind: 'segnale', at: r.commence_time, home: r.home, away: r.away, selection: r.selection, odd: Number(r.odd), tag: r.tag, sid: r.sid == null ? null : Number(r.sid), ...v }); }
   allE.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const allSince = all.reduce((m, r) => { const t = isoOf(r.commence_time); return t && (!m || t < m) ? t : m; }, '');
   return { mine: count(mine), skipped: count(skipped), since: REAL_SINCE, entries: entries.slice(0, 60), all: count(allE), allN: allE.length, allSince, allEntries: allE.slice(0, 25) };
@@ -56,7 +56,8 @@ function buildDiary({ played = [], scalata = [], unplayed = [], all = [] }) {
 
 async function getOsservatorio(pool) {
   const CLOSE = `(SELECT s2.closing_fair_prob FROM italia_signals s2 WHERE s2.event_id = X.event_id AND s2.selection = X.selection AND s2.closing_fair_prob IS NOT NULL ORDER BY s2.created_at DESC LIMIT 1)`;
-  const played = (await pool.query(`SELECT p.odd, p.stake, p.book, p.created_at, s.event_id, s.selection, s.home, s.away, s.commence_time, s.edge_pct AS edge, s.pin_h, s.pin_d, s.pin_a, s.result,
+  // 13/12 sera (Christian: "mettimi i link per controllare le partite e inserisco io se ha vinto o perso"): l'id per correggere
+  const played = (await pool.query(`SELECT p.odd, p.stake, p.book, p.created_at, s.id AS sid, s.event_id, s.selection, s.home, s.away, s.commence_time, s.edge_pct AS edge, s.pin_h, s.pin_d, s.pin_a, s.result,
       ${CLOSE.replace(/X\./g, 's.')} AS cf, a.is_fav, a.market_dir, a.canon, a.plan_b, a.svago
     FROM played_bets p JOIN italia_signals s ON s.id = p.signal_id LEFT JOIN ai_db a ON a.event_id = s.event_id AND a.selection = s.selection
     WHERE s.result IN ('won', 'lost') AND p.created_at >= NOW() - INTERVAL '60 days'`)).rows
@@ -64,13 +65,13 @@ async function getOsservatorio(pool) {
       tag: r.svago ? '🎈' : r.plan_b ? '🅱️' : r.canon ? '⭐' : '' }));
   let scalata = [];
   try {
-    scalata = (await pool.query(`SELECT sp.event_id, sp.selection, sp.home, sp.away, sp.commence_time, sp.book, sp.odd, sp.played_odd, sp.edge_pct AS edge, sp.result,
+    scalata = (await pool.query(`SELECT sp.id AS scal_id, sp.event_id, sp.selection, sp.home, sp.away, sp.commence_time, sp.book, sp.odd, sp.played_odd, sp.edge_pct AS edge, sp.result,
         ${CLOSE.replace(/X\./g, 'sp.')} AS cf FROM scalata_picks sp WHERE sp.played_odd IS NOT NULL AND sp.result IN ('won', 'lost')`)).rows
       .map(r => ({ ...r, clv: r.cf ? (Number(r.played_odd) * Number(r.cf) - 1) * 100 : null }));
   } catch (e) { /* facoltativo */ }
   let unplayed = [];
   try {
-    unplayed = (await pool.query(`SELECT a.event_id, a.selection, a.home, a.away, a.commence_time, a.book, a.odd, a.edge_pct AS edge, a.is_fav, a.market_dir, a.canon, a.plan_b, a.svago, a.result,
+    unplayed = (await pool.query(`SELECT a.signal_id AS sid, a.event_id, a.selection, a.home, a.away, a.commence_time, a.book, a.odd, a.edge_pct AS edge, a.is_fav, a.market_dir, a.canon, a.plan_b, a.svago, a.result,
         ${CLOSE.replace(/X\./g, 'a.')} AS cf FROM ai_db a
       WHERE a.source = 'live' AND a.best AND a.result IN ('won', 'lost')
         AND NOT EXISTS (SELECT 1 FROM played_bets p JOIN italia_signals s ON s.id = p.signal_id WHERE s.event_id = a.event_id AND s.selection = a.selection)`)).rows
@@ -79,7 +80,7 @@ async function getOsservatorio(pool) {
   } catch (e) { /* facoltativo */ }
   let all = [];
   try {
-    all = (await pool.query(`SELECT a.event_id, a.selection, a.home, a.away, a.commence_time, a.odd, a.edge_pct AS edge, a.is_fav, a.market_dir, a.canon, a.plan_b, a.svago, a.result,
+    all = (await pool.query(`SELECT a.signal_id AS sid, a.event_id, a.selection, a.home, a.away, a.commence_time, a.odd, a.edge_pct AS edge, a.is_fav, a.market_dir, a.canon, a.plan_b, a.svago, a.result,
         ${CLOSE.replace(/X\./g, 'a.')} AS cf FROM ai_db a WHERE a.result IN ('won', 'lost')`)).rows
       .map(r => ({ ...r, clv: r.cf ? (Number(r.odd) * Number(r.cf) - 1) * 100 : null, isFav: !!r.is_fav, marketDir: r.market_dir,
         tag: r.svago ? '🎈' : r.plan_b ? '🅱️' : r.canon ? '⭐' : r.selection === 'draw' ? 'X' : !r.is_fav ? 'non fav.' : '' }));

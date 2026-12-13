@@ -394,6 +394,7 @@
   .orow.sigrow, .orow.wide { flex-wrap:wrap; row-gap:4px; align-items:center; } .orow.sigrow > .oq, .orow.wide > .oq { margin-left:auto; } .orow.sigrow > .om, .orow.wide > .om { order:3; flex:1 1 100%; } .orow.sigrow .vbadge { margin-top:2px; }
   .rinv { display:block; background:none; border:0; padding:8px 0 2px; font:inherit; font-size:13.5px; cursor:pointer; text-align:left; }
   .pinup { margin:8px 0 0; padding:7px 10px; border-radius:10px; background:color-mix(in srgb, var(--ok) 12%, transparent); font-size:13.5px; line-height:1.35; }
+  .ossfix { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:4px; } .ossfix .resform { flex-basis:100%; }
 </style>
 </head>
 <body>
@@ -1145,7 +1146,10 @@
     try {
       const O = await getJson('/api/tracker/osservatorio'), m = O.mine || {}, k = O.skipped || {}, lost = (m.sfortuna || 0) + (m.evitare || 0);
       const sel = { home: '1', draw: 'X', away: '2' };
-      const row = e => `<div class="prow2"><span class="pi">${e.emoji}</span><div class="pm"><b>${esc(e.home)} – ${esc(e.away)}</b><small class="muted tnum">${e.tag ? e.tag + ' ' : ''}${e.kind === 'non giocata' ? 'non giocata · ' : ''}${sel[e.selection] || ''} a ${num(e.odd, 2)} · <b>${esc(e.label)}</b></small><small class="muted" style="display:block">${esc(e.why || '')}</small></div>${e.pnl != null ? `<b class="pr ${cls(e.pnl)}">${signedMoney(e.pnl)}</b>` : ''}</div>`;
+      // 13/12 sera (Christian): link per controllare il risultato e correzione a mano (gol per le ⭐ e i segnali, vinta/persa per la scalata)
+      const fix = e => e.scalId ? `<div class="ossfix"><a class="linkbtn resbtn" href="${resUrl(e.home, e.away, e.at)}" target="_blank" rel="noopener" onclick="rememberSpot()">🔎 controlla</a><button class="linkbtn resbtn" onclick="ossScal(${Number(e.scalId)}, 'won', this)">✅ era vinta</button><button class="linkbtn resbtn" onclick="ossScal(${Number(e.scalId)}, 'lost', this)">❌ era persa</button></div>`
+        : e.sid ? `<div class="ossfix">${resEdit(e.sid, e.home, e.away, false, e.at).replace('🔎 vedi il risultato', '🔎 controlla').replace('✏️ scrivi il risultato', '✏️ correggi')}</div>` : '';
+      const row = e => `<div class="prow2"><span class="pi">${e.emoji}</span><div class="pm"><b>${esc(e.home)} – ${esc(e.away)}</b><small class="muted tnum">${e.tag ? e.tag + ' ' : ''}${e.kind === 'non giocata' ? 'non giocata · ' : ''}${sel[e.selection] || ''} a ${num(e.odd, 2)} · ${e.result === 'won' ? 'vinta' : 'persa'} · <b>${esc(e.label)}</b></small><small class="muted" style="display:block">${esc(e.why || '')}</small>${fix(e)}</div>${e.pnl != null ? `<b class="pr ${cls(e.pnl)}">${signedMoney(e.pnl)}</b>` : ''}</div>`;
       const mine = (O.entries || []).filter(e => e.kind !== 'non giocata'), skip = (O.entries || []).filter(e => e.kind === 'non giocata');
       box.innerHTML = `<div class="card3">
         <p style="margin:0 0 6px;font-size:15px">Le tue giocate dal ${new Date(O.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })}: <b>✅ ${m.meritata || 0}</b> meritate · <b>🍀 ${m.fortuna || 0}</b> con fortuna · <b>🎲 ${m.sfortuna || 0}</b> perse per sfortuna · <b>⚠️ ${m.evitare || 0}</b> da evitare</p>
@@ -1155,6 +1159,11 @@
         ${skip.length ? `<details class="pmore"><summary>⭐ e 🅱️ non giocate: ✅ ${k.meritata || 0} · 🍀 ${k.fortuna || 0} · 🎲 ${k.sfortuna || 0} · ⚠️ ${k.evitare || 0} <span class="muted">vedi</span></summary>${skip.slice(0, 15).map(row).join('')}</details>` : ''}
       </div>`;
     } catch (e) { box.innerHTML = `<p class="muted">Osservatorio non disponibile: ${esc(e.message)}</p>`; }
+  }
+
+  async function ossScal(id, result, btn) {
+    if (!confirm(result === 'won' ? 'La giocata della scalata era VINTA?' : 'La giocata della scalata era PERSA?')) return;
+    await scalataResult(id, result, btn); memo.clear(); loadOss();
   }
 
   // 1/12 (Christian): basket sulla carta. Stesso metodo delle ⭐, 2 esiti; letture la sera dei feriali, risultati da The Odds API
@@ -2669,6 +2678,7 @@
       if (r.status === 401) { lock(); alert('La chiave non è più valida: riprova e inseriscila di nuovo.'); btn.disabled = false; return; }
       if (!r.ok) { alert('Errore: ' + (d.error || r.status)); btn.disabled = false; return; }
       if (box.closest('#playedBox')) { loadPlayed(); try { loadScalata(); } catch (e) { /* facoltativo */ } return; }
+      if (box.closest('#anOss')) { memo.clear(); loadOss(); try { loadScalata(); } catch (e) { /* facoltativo */ } return; }   // 13/12: dal diario
       try { loadScalata(); } catch (e) { /* 25/11: saldo per sito e cassa si aggiornano subito dopo un risultato */ }
       box.hidden = true; box.previousElementSibling.textContent = voided ? '✅ salvata come rinviata' : '✅ salvato ' + hg + '-' + ag + (d.result ? (d.result === 'won' ? ' · vinta' : ' · persa') : '');
     } catch (e) { alert('Errore di connessione: ' + e.message); btn.disabled = false; }
