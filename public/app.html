@@ -1729,10 +1729,11 @@
         ${(d.checks || []).filter(x => !checksDone.has(x.id)).length ? `<section class="block"><h3>🔍 Risultati da ricontrollare</h3><div class="card3">${d.checks.filter(x => !checksDone.has(x.id)).map(x => `<div class="ocheck"><b>${esc(x.match)}</b><small>Hai scritto <b>${esc(x.mine)}</b>, per ${esc(x.src || 'la fonte ufficiale')} è <b>${esc(x.official)}</b> (90 minuti). <a class="tlink" href="${resUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener">🔎 verifica</a></small>
             <div class="pact"><button class="playbtn" onclick="fixCheck(${x.id}, '${esc(x.official)}', this)">Usa ${esc(x.official)}</button><button class="playbtn skipbtn" onclick="keepCheck(${x.id}, this)">Il mio è giusto</button></div></div>`).join('')}</div></section>` : ''}
         ${alerts.length ? `<section class="block"><h3>Avvisi</h3><div class="list card3">${alerts.slice(0, 3).map(a => `<div>${sdot(a.lv)}<div><b>${esc(a.t)}</b><span class="muted">${esc(a.s)}</span></div></div>`).join('')}</div></section>` : ''}
-        <h3 class="grp">🎲 Altre giocate <small>· piccole, a parte dalle ⭐</small></h3>
-        ${sicHtml(d)}
-        ${colpaccioHtml(d.colpaccio)}
+        <!-- 13/12 sera (Christian: "forse questa la dobbiamo cambiare"): le giocate a puntata vera (👑 e 🎯) separate da quelle piccole a 1 € -->
+        <h3 class="grp">👑 Le più probabili <small>· vincono circa 7 su 10, puntata vera</small></h3>
         <details class="fold quiet scal"${SCAL_ACT ? ' open' : ''}><summary><span>👑 La più sicura di oggi</span><small id="scalSum">${SCAL_SUM}</small></summary><section class="block scalata" id="scalataSlot">${SCALATA_HTML}</section></details>
+        ${sicHtml(d)}
+        <h3 class="grp">🎲 Piccole a 1 € <small>· per divertimento</small></h3>
         ${(() => { const sb = d.svagoBudget; if (!sb || !sb.on) return '';
           const sv = (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
           const left = Math.max(0, sb.monthLossEur + Math.min(0, sb.pnlMonth));
@@ -1741,6 +1742,7 @@
             <p class="muted" style="font-size:13.5px;margin:2px 0 6px;">Il risultato più probabile, non giocate di valore: in media si perde circa il 7%. Questo mese ${signedMoney(sb.pnlMonth)}, perdita massima ${money(sb.monthLossEur)} (restano ${money(left)}).</p>
             ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : sv.length ? sv.map(oggiRow).join('') : `<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>`}</details>`; })()}
         ${doppieHtml(d.doppie)}
+        ${colpaccioHtml(d.colpaccio)}
         <h3 class="grp">🧰 Strumenti</h3>
         <!-- 8/12 (Christian: "forse non mi serve a nulla" → "si togli"): tolto "Controlla una quota maggiorata" da Oggi (mai usato dal 6/12).
              La funzione resta (checkBoxHtml, /api/tracker/check-odd): si rimette con una riga. -->
@@ -1881,7 +1883,7 @@
       { const nn = S.next, pl = nn && Number(nn.played_odd) > 1, pa = nn && Date.parse(nn.commence_time) < Date.now();
         const pk = nn ? `${esc(nn.pick || '')} ${esc(nn.pick === '1' ? nn.home : nn.pick === '2' ? nn.away : 'pareggio')}${Number(nn.prob) > 0 ? ` · vince ${Math.round(Number(nn.prob) * 10)} su 10` : ''}` : '';
         SCAL_ACT = !!(nn && (!pl || pa)) || !!(S.voided || []).length; SCAL_PLAY = !!(nn && !pl && !pa);
-        SCAL_SUM = !nn ? `gradino ${S.step} di ${S.stop} · ${S.waiting ? 'in attesa del risultato' : 'nessuna partita adatta'}`
+        SCAL_SUM = !nn ? (S.waiting ? `gradino ${S.step} di ${S.stop} · in attesa del risultato` : `oggi ancora nessuna · prossima puntata ${num(S.nextStake, 0)} €`)
           : pa ? (pl ? `<b class="act">● com'è finita?</b> · ${pk}` : `<b class="act">● da segnare</b> · ${pk}`)
           : pl ? `giocata: ${pk} a ${num(nn.played_odd, 2)} · alle ${new Date(nn.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}`
           : `<b class="act">● da giocare</b> · ${pk} · ${num(((S.steps || []).find(x => x.open) || {}).stake || S.nextStake, 0)} €`; }
