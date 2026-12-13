@@ -29,6 +29,11 @@
 // calo oltre 40 € 0 volte su 3.000 (D'Alembert 1-5: tipico +60 € ma calo oltre 40 € 28 volte su 100, calo -76 €).
 // Con 150 € sui siti si valuta la piatta 3 € (tipico +41 €, calo -49 €). STEP resta per compatibilita'.
 const PAROLI = [1, 2, 4];
+// 👑 13/12 sera (Christian: "la piu' sicura di oggi con la serie Paroli", "2-4-8 cosi' aumentiamo la cassa in modo sostenibile"):
+// dalle partite che iniziano da adesso, partenza fissa 2 € -> 2, 4, 8; dopo 3 vinte di fila SI INCASSA e si riparte da 2 (prima restava a 4
+// finche' vinceva); una partita al giorno, la piu' probabile. Archivio (48 giorni, la piu' sicura di ogni giorno): +34,5 €, calo peggiore -17 €
+// (resta a 4: +11 €, calo -24 €); 30 giorni con le probabilita' di Pinnacle: tipico +7 €, 1 volta su 10 calo -30 €.
+const P2 = { since: '2026-12-13T19:30:00Z', base: 2 };
 // 13/12 sera (Christian: "la scalata non fermarla ma trova partite ottimali che vincono sempre, tanto facciamo la scalata aumentando gli euro"):
 // favorita a quota 1,40-1,80 con valore dal 3% (le stesse delle 🎯 Sicure). Simulazione sull'archivio, Paroli 1-2-4 una alla volta:
 // 73 giocate, vinte 68% (prima 46%), +15 € (prima +58 €: si vince piu' spesso ma si guadagna meno per vinta), calo peggiore -12 € (prima -13 €).
@@ -108,11 +113,13 @@ async function record(pool, merged, books, nowMs = Date.now()) {
   // prossima, tra le partite che iniziano da 30 minuti a 12 ore da adesso, mai una gia' usata.
   const all = (await pool.query(`SELECT id, day, event_id, selection, commence_time, odd, played_odd, result FROM scalata_picks ORDER BY commence_time, id`)).rows;
   if (all.some(r => !['won', 'lost', 'skip', 'void'].includes(r.result))) return 0;
-  const C = await getScalataCassa(pool), stake = ladder(all, C || {}).nextStake, used = new Set(all.map(r => r.event_id));
+  const C = await getScalataCassa(pool), stake = ladder(all, { ...(C || {}), nowMs }).nextStake, used = new Set(all.map(r => r.event_id));
+  // 👑 13/12 sera: una al giorno (la piu' sicura di oggi): un giorno con una partita giocata o in corso non ne riceve un'altra
+  const daysTaken = nowMs >= T(P2.since) ? new Set(all.filter(r => ['won', 'lost'].includes(r.result) || (r.result == null && Number(r.played_odd) > 1)).map(r => r.day || dayOf(r.commence_time))) : new Set();
   // 22/11: ogni partita in un solo metodo. 23/11: le ⭐ ora sono le stesse partite buone (vantaggio dal 5%), quindi la scalata
   // sceglie per prima e la sua partita esce dalla lista Kelly (scalEv in italia.js); qui si saltano solo quelle gia' giocate con Kelly.
   let stars = new Set(); try { stars = new Set((await pool.query(`SELECT s.event_id FROM played_bets p JOIN italia_signals s ON s.id = p.signal_id WHERE s.commence_time > NOW() - INTERVAL '1 day'`)).rows.map(r => r.event_id)); } catch (e) { /* facoltativo */ }
-  const x = pickScalata(cands, stake).find(c => !used.has(c.event_id) && !stars.has(c.event_id) && T(c.commence_time) >= nowMs + 30 * 60000 && T(c.commence_time) <= nowMs + 12 * 3600000);
+  const x = pickScalata(cands, stake).find(c => !used.has(c.event_id) && !stars.has(c.event_id) && !daysTaken.has(dayOf(c.commence_time)) && T(c.commence_time) >= nowMs + 30 * 60000 && T(c.commence_time) <= nowMs + 12 * 3600000);
   if (!x) return 0;
   const r = await pool.query(`INSERT INTO scalata_picks (day, event_id, selection, league, home, away, commence_time, prob, book, odd, edge_pct, score, reasons, quotes)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT (event_id, selection) DO NOTHING`,
@@ -176,26 +183,30 @@ async function settle(pool) {
 // partenza = cassa / 250 (con 250 € -> 1 €, con 500 € -> 2 €), mai sotto 1 € (minimo dei siti); tetto = 5 volte la partenza (2% della cassa)
 const baseFor = c => Math.max(1, Math.floor(c / 250 + 1e-9));   // 26/11: euro interi (250 € -> 1, 500 € -> 2)
 const stakeAt = (base, k) => Math.max(1, Math.round(base * PAROLI[Math.min(Math.max(1, k), PAROLI.length) - 1]));
-function ladder(rows, { base = BASE, stop = STOP, cassa = null, withdrawn = 0, lastLevel = 0, keepAll = false } = {}) {
+function ladder(rows, { base = BASE, stop = STOP, cassa = null, withdrawn = 0, lastLevel = 0, keepAll = false, nowMs = null } = {}) {
   // 22/11: D'Alembert con tetto. k = numero di gradini (1..stop); stake = gradino x k
   const adaptive = Number(cassa) > 0, bankAt = p => Number(cassa) - Number(withdrawn || 0) + p;
   if (adaptive) base = baseFor(bankAt(0));
   const key = r => `${r.commence_time ? new Date(r.commence_time).toISOString() : r.day}|${String(r.id || 0).padStart(9, '0')}`;
   const list = [...rows].sort((a, b) => key(a).localeCompare(key(b))); let k = 1, lost = 0, pnl = 0, staked = 0, stops = 0, cycles = 0, maxK = 1, waiting = false;
-  const steps = [];
+  const steps = []; let p2 = false;
+  const toP2 = () => { if (!p2) { p2 = true; k = 1; base = P2.base; } };   // 👑 13/12: dalla prima partita nuova si riparte da 2 €
   for (const r of list) {
     if (r.result === 'skip') continue;   // non giocata: non conta
+    if (T(r.commence_time || r.day) >= T(P2.since)) toP2();
     if (r.result === 'void') { if (keepAll) steps.push({ ...r, step: k, stake: stakeAt(base, k), pnl: 0 }); continue; }   // rinviata/rimborsata: non conta, ma per la cassa del sito la puntata torna
     const stake = stakeAt(base, k), odd = Number(r.played_odd) > 1 ? Number(r.played_odd) : Number(r.odd), res = r.result;   // 22/11: la quota giocata davvero
     if (res !== 'won' && res !== 'lost') { steps.push({ ...r, step: k, stake, open: true }); waiting = true; continue; }
     staked += stake;
     // 26/11 Paroli: vinta -> gradino dopo (1 -> 2 -> 4, poi resta a 4 finche' vinci); persa -> si torna a 1
     if (res === 'won') { const win = stake * (odd - 1); pnl += win; steps.push({ ...r, step: k, stake, pnl: win });
-      if (k >= stop) { steps[steps.length - 1].cycleEnd = 'tetto'; stops++; } k = Math.min(stop, k + 1); maxK = Math.max(maxK, k); }
-    else { pnl -= stake; steps.push({ ...r, step: k, stake, pnl: -stake }); if (k > 1) { steps[steps.length - 1].cycleEnd = 'persa'; cycles++; } k = 1; if (adaptive) base = baseFor(bankAt(pnl)); }
+      if (p2 && k >= stop) { steps[steps.length - 1].cycleEnd = 'incassata'; stops++; k = 1; }   // 👑 13/12: 3 vinte di fila -> si incassa, si riparte da 2
+      else { if (k >= stop) { steps[steps.length - 1].cycleEnd = 'tetto'; stops++; } k = Math.min(stop, k + 1); } maxK = Math.max(maxK, k); }
+    else { pnl -= stake; steps.push({ ...r, step: k, stake, pnl: -stake }); if (k > 1) { steps[steps.length - 1].cycleEnd = 'persa'; cycles++; } k = 1; if (adaptive && !p2) base = baseFor(bankAt(pnl)); }
   }
+  if (!p2 && nowMs !== null && nowMs >= T(P2.since) && !waiting) toP2();   // la prossima scelta e' gia' con le regole nuove
   const cassaNow = adaptive ? bankAt(pnl) : null;
-  return { method: 'paroli', base, stop, maxStake: stakeAt(base, stop), maxLoss: stakeAt(base, stop), step: k, nextStake: stakeAt(base, k), lostInCycle: lost, pnl, staked, cycles, stops, maxStep: maxK, waiting,
+  return { method: 'paroli', cashout: p2, base, stop, maxStake: stakeAt(base, stop), maxLoss: stakeAt(base, stop), step: k, nextStake: stakeAt(base, k), lostInCycle: lost, pnl, staked, cycles, stops, maxStep: maxK, waiting,
     cassa: adaptive ? Number(cassa) : null, withdrawn: Number(withdrawn || 0), cassaNow,
     // ritiro del capitale: appena la cassa della scalata raddoppia, si ritira la cassa iniziale (una volta)
     // 21/11 sera: dopo il primo ritiro, ogni volta che la cassa raddoppia ancora (rispetto a dopo l'ultimo ritiro) si ritira meta' del guadagno
@@ -211,7 +222,7 @@ async function getScalata(pool, { nowMs = Date.now() } = {}) {
   const rows = (await pool.query(`SELECT id, day, event_id, selection, league, home, away, commence_time, prob, book, odd, edge_pct, reasons, quotes, result, result_score, manual, played_odd, played_at, auto_skip FROM scalata_picks ORDER BY commence_time, id`)).rows
     .map(r => ({ ...r, prob: Number(r.prob), odd: Number(r.odd), edgePct: Number(r.edge_pct), pick: PICK[r.selection], bookKey: r.book, book: BN[r.book] || r.book,
       quotes: Object.entries(r.quotes || {}).map(([k, q]) => ({ key: k, book: BN[k] || k, odd: Number(q), edgePct: (Number(q) * Number(r.prob) - 1) * 100 })).sort((a, b) => b.odd - a.odd) }));
-  const C = await getScalataCassa(pool), L = ladder(rows, C || {}), next = rows.find(r => !['won', 'lost', 'skip', 'void'].includes(r.result));   // la giocata in corso (una alla volta)
+  const C = await getScalataCassa(pool), L = ladder(rows, { ...(C || {}), nowMs }), next = rows.find(r => !['won', 'lost', 'skip', 'void'].includes(r.result));   // la giocata in corso (una alla volta)
   // 22/11: le partite segnate da sole come non giocate oggi (per scrivere la quota se invece l'avevi giocata)
   const dayR = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), today = dayR(nowMs);
   const autoSkipped = rows.filter(r => r.auto_skip && r.result === 'skip' && dayR(T(r.commence_time)) === today).map(r => ({ id: r.id, home: r.home, away: r.away, pick: r.pick, odd: r.odd, commence_time: r.commence_time }));

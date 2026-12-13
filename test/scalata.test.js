@@ -18,7 +18,7 @@ assert.strictEqual(L.method, 'paroli'); assert.strictEqual(L.maxStake, 4); asser
 // resta a 4 finche' vince; persa -> torna a 1
 const wins = Array.from({ length: 5 }, (_, i) => ({ id: i + 1, commence_time: new Date(Date.UTC(2026, 11, 1) + i * 86400000).toISOString(), odd: 2.4, result: 'won' }));
 const W5 = S.ladder(wins, { keepAll: true }); assert.deepStrictEqual(W5.steps.map(x => x.stake), [1, 2, 4, 4, 4]); assert.strictEqual(W5.nextStake, 4);
-const many = Array.from({ length: 35 }, (_, i) => ({ id: i + 1, commence_time: new Date(Date.UTC(2026, 11, 1) + i * 86400000).toISOString(), odd: 2.4, result: 'lost' }));
+const many = Array.from({ length: 35 }, (_, i) => ({ id: i + 1, commence_time: new Date(Date.UTC(2026, 10, 1) + i * 3600000).toISOString(), odd: 2.4, result: 'lost' }));   // 13/12: prima delle regole nuove
 const F = S.ladder(many); assert.strictEqual(F.step, 1); assert.strictEqual(F.nextStake, 1); assert.ok(Math.abs(F.pnl + 35) < 1e-9);
 const V = S.ladder([...wins.slice(0, 2), { id: 9, commence_time: '2026-12-09T12:00:00Z', odd: 2.5, result: 'lost' }]);
 assert.strictEqual(V.step, 1); assert.strictEqual(V.nextStake, 1);
@@ -81,3 +81,13 @@ console.log('scalata Paroli 1-2-4: ok');
   assert.strictEqual(V.step, 2, 'dopo la rinviata si resta al gradino 2'); assert.strictEqual(V.nextStake, 2);
   const v = V.steps.find(x => x.result === 'void'); assert.ok(v && v.pnl === 0 && v.stake === 2, 'la rinviata resta nelle casse con la sua puntata e pnl 0');
   const V2 = S.ladder([{ day: day(0), odd: 2.5, result: 'void' }]); assert.strictEqual(V2.steps.length, 0, 'fuori dalla lista dei gradini'); }
+// 👑 13/12 sera: dalle partite nuove 2 -> 4 -> 8 €, dopo 3 vinte si incassa e si riparte da 2; persa -> 2
+{ const t = (d, h) => new Date(Date.UTC(2026, 11, d, h)).toISOString();
+  const rows = [{ id: 1, commence_time: t(12, 14), odd: 2.5, result: 'won' }, { id: 2, commence_time: t(14, 12), odd: 1.6, result: 'won' }, { id: 3, commence_time: t(15, 12), odd: 1.6, result: 'won' },
+    { id: 4, commence_time: t(16, 12), odd: 1.6, result: 'won' }, { id: 5, commence_time: t(17, 12), odd: 1.6, result: 'lost' }, { id: 6, commence_time: t(18, 12), odd: 1.6, result: null }];
+  const L = S.ladder(rows, { keepAll: true });
+  assert.deepStrictEqual(L.steps.map(x => x.stake), [1, 2, 4, 8, 2, 2], 'vecchia 1 €, poi da capo a 2: 2-4-8, incassa, 2 persa, 2');
+  assert.strictEqual(L.steps[3].cycleEnd, 'incassata'); assert.strictEqual(L.cashout, true); assert.strictEqual(L.maxStake, 8);
+  assert.ok(Math.abs(L.pnl - (1.5 + 1.2 + 2.4 + 4.8 - 2)) < 1e-9, 'saldo ' + L.pnl);
+  assert.strictEqual(S.ladder([{ id: 1, commence_time: t(12, 14), odd: 2.5, result: 'won' }], { nowMs: Date.parse(t(13, 20)) }).nextStake, 2, 'la prossima scelta e\' gia\' a 2 €');
+  console.log('scalata 2-4-8 con incasso: ok'); }
