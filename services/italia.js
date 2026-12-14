@@ -63,12 +63,15 @@ function cfg(env = process.env) {
     // 16 novembre 2026 (crediti liberati dall'Over/Under spento): scansioni ogni 2 ore dalle 9 alle 21, tutti i giorni.
     // Paracadute: se con questi orari alla ricarica resterebbero meno richieste della riserva (minimo 30), si torna da soli a ITALIA_SCAN_HOURS.
     // ITALIA_SCAN_PLUS=false su Render per spegnerle.
-    // 14/12 (Christian: "gestisci meglio le scansioni"): feriali 9, 11, 13, 15, 17, 19. Ultime 127 letture: alle 11 e alle 17 si trovavano
-    // 1,0 e 0,6 segnali nuovi a lettura (come le altre ore), alle 21 solo 0,1 su 7 partite. Un credito in piu' al giorno.
-    scanHoursPlus: String(env.ITALIA_SCAN_HOURS_PLUS === undefined ? '9,11,13,15,17,19' : env.ITALIA_SCAN_HOURS_PLUS).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
+    // 14/12 (Christian: "analizza bene a che ora ci sono le migliori scansioni, ottimizza"): contano le ⭐ e le Sicure NUOVE a lettura
+    // (archivio dal 16/10, feriali): 9 -> 0,27 · 11 -> 0,05 · 12 -> 0,64 · 13 -> 0,26 · 15 -> 0,27 · 17 -> 0,05 · 18 -> 0,29 · 19 -> 0,22 · 21 -> 0,07.
+    // Conta la distanza dalla lettura prima: dopo 2 ore si trova poco (11, 17), dopo 3 ore il valore si e' riformato. Ogni 3 ore, 4 letture.
+    scanHoursPlus: String(env.ITALIA_SCAN_HOURS_PLUS === undefined ? '9,12,15,18' : env.ITALIA_SCAN_HOURS_PLUS).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
     scanPlus: String(env.ITALIA_SCAN_PLUS || '').trim().toLowerCase() !== 'false',
     // 20/11/2026: nel weekend (500-950 partite al giorno, il valore sparisce in 1-2 ore) una scansione ogni ora, se i crediti reggono
-    scanHoursWeekend: String(env.ITALIA_SCAN_HOURS_WEEKEND === undefined ? '9,10,11,12,13,15,19,21' : env.ITALIA_SCAN_HOURS_WEEKEND).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
+    // 14/12: weekend, ⭐ e Sicure nuove a lettura (dal 16/11): 9 -> 3,1 · 10 -> 1,0 · 11-13 -> 0,7 · 14-15 -> 0,12 · 16-19 -> 0,25 · 20 -> 0 · 21 -> 0,14.
+    // Ogni ora la mattina, poi ogni 3 ore: 16 e 19 al posto di 15 e 21.
+    scanHoursWeekend: String(env.ITALIA_SCAN_HOURS_WEEKEND === undefined ? '9,10,11,12,13,16,19' : env.ITALIA_SCAN_HOURS_WEEKEND).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
     scanWeekend: String(env.ITALIA_SCAN_WEEKEND || '').trim().toLowerCase() !== 'false',
     monthlyCap: n('ITALIA_MONTHLY_CAP', 400),
     closeReserve: n('ITALIA_CLOSE_RESERVE', 60),
