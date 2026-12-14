@@ -95,8 +95,9 @@ app.listen(PORT, () => {
     let lastKick = '';
     setInterval(() => {
       try {
-        const [h, m] = fmt.format(new Date()).split(':').map(Number), slot = `${new Date().toDateString()} ${h}`;
-        if (m >= 1 && m <= 4 && lastKick !== slot) { lastKick = slot; require('./routes/run').italiaInBackground(); }
+        // 14/12: anche al minuto 31 (la prima lettura del weekend e' alle 8:30; nelle altre ore la scansione dice "fuori dalla finestra")
+        const [h, m] = fmt.format(new Date()).split(':').map(Number), slot = `${new Date().toDateString()} ${h}:${m >= 30 ? 30 : 0}`;
+        if (((m >= 1 && m <= 4) || (m >= 31 && m <= 34)) && lastKick !== slot) { lastKick = slot; require('./routes/run').italiaInBackground(); }
       } catch (e) { /* mai fermare il server */ }
     }, 30000).unref();
   }

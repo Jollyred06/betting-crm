@@ -21,14 +21,26 @@ assert.ok(!I.cfg({ ITALIA_SCAN_PLUS: 'false' }).scanPlus);
 console.log('scansioni ogni 2 ore con paracadute: ok');
 // 20/11/2026: ogni ora nel weekend se i crediti reggono contando tutti i weekend fino alla ricarica
 {
-  assert.strictEqual(c.scanHoursWeekend.length, 13); assert.ok(c.scanWeekend);   // 14/12: ogni ora 9-21   // 5/12: nel weekend 9-13 ogni ora (le ore delle stelle) + 15, 19, 21
+  assert.strictEqual(c.scanHoursWeekend.length, 14); assert.ok(c.scanWeekend);   // 14/12: 8:30 e poi ogni ora 9-21   // 5/12: nel weekend 9-13 ogni ora (le ore delle stelle) + 15, 19, 21
   const mk22 = rem => hours => ({ ...I.planScans({ remaining: rem, daysLeft: 22, closesPerDay: 5, hours, maxReserve: 30 }) });
   const sat = I.choosePlan(mk22(480), c, { weekendDays: 6, isWeekend: true });
-  assert.ok(sat.weekend && sat.hours.length === 13 && sat.leftAtReset >= 30, JSON.stringify(sat));
+  assert.ok(sat.weekend && sat.hours.length === 14 && sat.leftAtReset >= 30, JSON.stringify(sat));
   const fri = I.choosePlan(mk22(480), c, { weekendDays: 6, isWeekend: false });
   assert.ok(!fri.weekend && fri.hours.length === 11 && fri.leftAtReset === sat.leftAtReset, 'nei feriali ogni 2 ore, ma il conto tiene i weekend');
   const poor = I.choosePlan(mk22(250), c, { weekendDays: 6, isWeekend: true });
   assert.ok(!poor.weekend && poor.hours.length <= 5, 'paracadute: senza crediti niente ogni ora');
   assert.ok(!I.choosePlan(mk22(385), { ...c, scanWeekend: false }, { weekendDays: 6, isWeekend: true }).weekend, 'spento da Render');
   console.log('ogni ora nel weekend con paracadute: ok');
+// 14/12 (Christian: "nel weekend facciamo alle 8.30"): prima lettura del weekend alle 8:30, nei feriali si parte sempre alle 9
+{
+  const sat = h => Date.parse(`2026-12-19T${h}:00Z`), mon = h => Date.parse(`2026-12-14T${h}:00Z`);   // inverno: Roma = UTC+1
+  assert.strictEqual(c.weekendStart, 510); assert.strictEqual(I.hm('8.30'), 510); assert.strictEqual(I.hm('x'), null);
+  assert.strictEqual(I.startMinOf(c, sat('07:35')), 510); assert.strictEqual(I.startMinOf(c, mon('07:35')), 540, 'lunedi\' si parte alle 9');
+  assert.strictEqual(I.startMinOf({ ...c, scanWeekend: false }, sat('07:35')), 540);
+  assert.strictEqual(I.scanTooSoon(0, sat('07:35'), 30), null, '8:35 sabato: si legge');
+  assert.ok(I.scanTooSoon(0, sat('07:10'), 30), '8:10 sabato: troppo presto');
+  assert.ok(I.scanTooSoon(0, sat('07:52'), 30), '8:52 sabato: finestra chiusa');
+  assert.strictEqual(I.scanTooSoon(0, sat('08:05'), 0), null, '9:05: come sempre');
+  console.log('weekend dalle 8:30: ok');
+}
 }

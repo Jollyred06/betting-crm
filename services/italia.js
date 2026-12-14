@@ -44,6 +44,8 @@ const ROME_HOUR = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', ho
 const ROME_WHEN = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', weekday: 'short', hour: '2-digit', minute: '2-digit' });
 const SEL_NAME = { home: '1', draw: 'X', away: '2' };
 
+/** '8:30' -> 510 (minuti dalla mezzanotte). Parte pura. */
+function hm(v, def) { const m = String(v === undefined || v === '' ? def : v).trim().match(/^(\d{1,2})(?:[:.](\d{2}))?$/); return m ? Number(m[1]) * 60 + Number(m[2] || 0) : null; }
 function cfg(env = process.env) {
   const n = (k, d) => (env[k] !== undefined && env[k] !== '' && !isNaN(Number(env[k])) ? Number(env[k]) : d);
   return {
@@ -73,8 +75,11 @@ function cfg(env = process.env) {
     // 20/11/2026: nel weekend (500-950 partite al giorno, il valore sparisce in 1-2 ore) una scansione ogni ora, se i crediti reggono
     // 14/12: weekend, ⭐ e Sicure nuove a lettura (dal 16/11): 9 -> 3,1 · 10 -> 1,0 · 11-13 -> 0,7 · 14-15 -> 0,12 · 16-19 -> 0,25 · 20 -> 0 · 21 -> 0,14.
     // Con i crediti che ci sono (Christian: "sfruttali"): ogni ora dalle 9 alle 21.
-    scanHoursWeekend: String(env.ITALIA_SCAN_HOURS_WEEKEND === undefined ? '9,10,11,12,13,14,15,16,17,18,19,20,21' : env.ITALIA_SCAN_HOURS_WEEKEND).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
+    // 14/12 (Christian: "nel weekend difficilmente mi sveglio alle 8, facciamo alle 8.30"): prima lettura del weekend alle 8:30
+    // (alle 9 del weekend arrivano 3,1 ⭐/Sicure a lettura: il valore si accumula di notte). Ora 8 = finestra 8:30-8:49.
+    scanHoursWeekend: String(env.ITALIA_SCAN_HOURS_WEEKEND === undefined ? '8,9,10,11,12,13,14,15,16,17,18,19,20,21' : env.ITALIA_SCAN_HOURS_WEEKEND).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
     scanWeekend: String(env.ITALIA_SCAN_WEEKEND || '').trim().toLowerCase() !== 'false',
+    weekendStart: hm(env.ITALIA_WEEKEND_START, '8:30'),   // minuti dalla mezzanotte: prima lettura del sabato e della domenica
     monthlyCap: n('ITALIA_MONTHLY_CAP', 400),
     closeReserve: n('ITALIA_CLOSE_RESERVE', 60),
     // giorno del mese in cui odss ricarica le richieste (1° novembre 2026: 12)
@@ -312,9 +317,11 @@ async function noteRequest(pool, kind, info) {
 const RETRY_MIN = 20;
 function needsRetry(diag) { const n = Number(diag && diag.partite) || 0, old = Number(diag && diag.pinnacleVecchia) || 0; return n >= 10 && old / n > 0.5; }
 function retryDue(st, nowMs) { const at = st && Number(st.at); return !!(at && nowMs >= at && nowMs < at + 40 * 60000); }
-function scanTooSoon(lastOk, nowMs) {
+function scanTooSoon(lastOk, nowMs, fromMin = 0) {
   // 6/12 (Christian: "parta alle 11"): la lettura di un'ora si fa solo nei primi 20 minuti; se e' saltata, si aspetta l'ora dopo
-  if (romeMinute(nowMs) >= 20) return 'fuori dalla finestra (si legge nei primi 20 minuti dell\'ora)';
+  // 14/12: la prima ora del weekend parte dai minuti di ITALIA_WEEKEND_START (8:30 -> finestra 8:30-8:49)
+  const mi = romeMinute(nowMs);
+  if (mi < fromMin || mi >= fromMin + 20) return fromMin ? `fuori dalla finestra (si legge tra :${String(fromMin).padStart(2, '0')} e :${fromMin + 19})` : 'fuori dalla finestra (si legge nei primi 20 minuti dell\'ora)';
   if (!lastOk) return null;
   if (nowMs - lastOk < 3600000 && romeHour(lastOk) === romeHour(nowMs)) return 'gia\' fatta in quest\'ora';
   return null;
@@ -414,6 +421,10 @@ async function fetchOdds(pool, c, params, kind, http = axios) {
   }
 }
 
+const ROME_WD = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Rome', weekday: 'short' });
+function isWeekendRome(t) { return ['Sat', 'Sun'].includes(ROME_WD.format(new Date(t))); }
+/** Da che minuto della giornata si legge (weekend: ITALIA_WEEKEND_START, se prima di fromHour). Parte pura. */
+function startMinOf(c, nowMs) { const base = c.fromHour * 60; return c.scanWeekend && c.weekendStart !== null && c.weekendStart !== undefined && c.weekendStart < base && isWeekendRome(nowMs) ? c.weekendStart : base; }
 /** Il piano di oggi, dai numeri del registro (chiusure medie degli ultimi 7 giorni). */
 async function planOf(pool, c, rem, nowMs = Date.now()) {
   const { rows } = await pool.query(`SELECT COUNT(*) FILTER (WHERE kind = 'close' AND at >= NOW() - INTERVAL '7 days')::int AS closes,
@@ -421,7 +432,7 @@ async function planOf(pool, c, rem, nowMs = Date.now()) {
   const pace = odssPace(rem, rows[0].today, c.resetDay, nowMs);
   const mk = hours => ({ ...planScans({ remaining: rem, daysLeft: pace.daysLeft, closesPerDay: rows[0].closes / 7 + (require('./dcpaper').dcCfg().on ? 1 : 0) + basketPerDay(), fromHour: c.fromHour, toHour: c.toHour, maxReserve: c.closeReserve, hours, perScanExtra: c.ouEnabled ? 1 : 0 }), daysLeft: pace.daysLeft, resetAt: pace.resetAt });
   // giorni di sabato e domenica da oggi alla ricarica (ora italiana), e se oggi e' sabato o domenica
-  const wd = t => ['Sat', 'Sun'].includes(new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Rome', weekday: 'short' }).format(new Date(t)));
+  const wd = isWeekendRome;
   let weekendDays = 0; for (let t = nowMs; t < Date.parse(pace.resetAt); t += 86400000) if (wd(t)) weekendDays++;
   return choosePlan(mk, c, { weekendDays, isWeekend: wd(nowMs) });
 }
@@ -454,8 +465,8 @@ async function fixKickoffs(pool, records) {
   return r.rowCount || 0;
 }
 async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
-  const h = romeHour(nowMs);
-  if (h < c.fromHour || h >= c.toHour) return { scan: 'fuori orario' };
+  const h = romeHour(nowMs), start = startMinOf(c, nowMs);
+  if (h * 60 + romeMinute(nowMs) < start || h >= c.toHour) return { scan: 'fuori orario' };
   const rem = await lastRemaining(pool);
   const plan = rem !== null ? await planOf(pool, c, rem, nowMs) : null;
   const hours = plan && plan.hours ? plan.hours : c.scanHours;
@@ -469,7 +480,7 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   if (hours.length) { const hs = [...hours].sort((a, b) => a - b), gap = hs.length > 1 ? Math.min(...hs.slice(1).map((x, i) => x - hs[i])) : 3; every = Math.min(every, gap * 60 - 10); }
   // 6/12: con gli orari ogni ora (weekend) il limite "distanza meno 10 minuti" (50') faceva un SECONDO giro nella stessa ora
   // (9:03 e 9:50: crediti in piu') e spostava i successivi (le 10 diventavano le 10:40). Con gli orari fissi: un giro per ora.
-  if (hours.length && !retry) { const why = scanTooSoon(lastOk, nowMs); if (why) return { scan: why }; }
+  if (hours.length && !retry) { const why = scanTooSoon(lastOk, nowMs, h === Math.floor(start / 60) ? start % 60 : 0); if (why) return { scan: why }; }
   else if (nowMs - lastOk < every * 60000 - 5 * 60000) return { scan: 'non ancora' };   // 5 minuti di tolleranza: il giro passa ogni 10
   if (lastKo > lastOk && nowMs - lastKo < 30 * 60000) return { scan: 'in pausa dopo un errore' };    // chiave sbagliata o servizio giu': non insistere ogni 10 minuti
   if (await usedThisMonth(pool) >= c.monthlyCap - c.closeReserve) return { scan: 'tetto mensile' };
@@ -1809,4 +1820,4 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   return out;
 }
 
-module.exports = { needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
+module.exports = { hm, startMinOf, isWeekendRome, needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
