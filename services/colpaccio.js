@@ -25,7 +25,8 @@ function pick(rows, { nowMs = Date.now() } = {}) {
     const ok = stars.map(r => ({ r, odd: Number(r.alt[book]), p: Number(r.win_prob) })).filter(x => x.odd >= Number(x.r.min_odd))
       .sort((a, b) => (b.p - a.p) || (b.p * b.odd - a.p * a.odd));   // 13/12: prima le piu' probabili
     const legs = [], leagues = new Set();
-    for (const x of ok) { const lg = String(x.r.league || x.r.event_id); if (leagues.has(lg)) continue; leagues.add(lg); legs.push(x); if (legs.length === LEGS) break; }
+    // 14/12 (Christian: "perche' campionato diverso?" -> "si", togli): basta che siano partite DIVERSE (i siti non accettano due esiti della stessa)
+    for (const x of ok) { const ev = String(x.r.event_id); if (leagues.has(ev)) continue; leagues.add(ev); legs.push(x); if (legs.length === LEGS) break; }
     if (legs.length < LEGS) continue;
     const odd = legs.reduce((a, x) => a * x.odd, 1), prob = legs.reduce((a, x) => a * x.p, 1), ev = prob * odd - 1;
     if (ev > 0 && (!best || prob > best.prob + 1e-9 || (Math.abs(prob - best.prob) < 1e-9 && ev > best.ev))) best = { book, odd, prob, ev, legs };   // 13/12: il sito con la doppietta piu' probabile

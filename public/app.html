@@ -1085,7 +1085,7 @@
       ${li('🎈', '<b>Svago</b>: il risultato più probabile ma mai il pareggio, quota da 1,60; 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
       ${li('🛡️', '<b>Doppia chance</b>: da quota 1,40, mai in perdita sulla carta (a 1,40 deve uscire almeno 7 volte su 10, da 1,50 2 su 3); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
       ${li('👑', '<b>La più sicura di oggi</b> (scalata): una al giorno, la favorita più probabile a quota 1,40–1,80 con valore dal 3%, mai il pareggio. Paroli 2 → 4 → 8 €: dopo una vinta sali, dopo 3 vinte di fila incassi e riparti da 2, dopo una persa torni a 2.')}
-      ${li('🎰', '<b>Doppietta</b> (era il Colpaccio): ogni giorno una multipla delle 2 più probabili tra ⭐ e 🎯 Sicure, di campionati diversi, sullo stesso sito; 1 €, massimo 15 € di perdita al mese.')}
+      ${li('🎰', '<b>Doppietta</b> (era il Colpaccio): ogni giorno una multipla delle 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito; 1 €, massimo 15 € di perdita al mese.')}
       ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate in euro interi su 888, ai 5 centesimi sugli altri.')}
       ${li('⛔', '<b>Mai</b>: pareggi e sfavorite (solo sulla carta), partite già iniziate, quote sotto il minimo, mercato girato contro.')}
       ${li('⏸️', '<b>Fermati il 6/12</b>: Piano B (vantaggio 3–5%, +0% su 161 partite) e basket. Restano solo sulla carta; i dati sono conservati.')}
@@ -2054,7 +2054,7 @@
     const hist = H.n ? `<p class="muted" style="margin:8px 0 0;font-size:13.5px">Multiple giocate: ${H.n}${H.settled ? ` · vinti ${H.won} su ${H.settled} · <b class="${cls(H.pnl)}">${signedMoney(H.pnl)}</b>` : ''} · rimasti questo mese: ${money(C.capLeft)} su ${money(C.cap)}</p>` : `<p class="muted" style="margin:8px 0 0;font-size:13.5px">Tetto del mese: ${money(C.capLeft)} su ${money(C.cap)}.</p>`;
     // 12/12 (Christian: "quando arriva qualcosa mi sembra confuso e mi prende l'ansia"): niente piu' riquadro grande in cima;
     // una riga tra le Altre giocate, aperta solo quando c'e' una multipla da giocare
-    if (!T0) return `<details class="fold quiet colp"><summary><span>🎰 Doppietta</span><small>oggi ancora niente · 2 partite in multipla, 1 €</small></summary><p class="muted" style="margin:2px 0 0;font-size:13.5px">Le 2 più probabili tra ⭐ e 🎯 Sicure, di campionati diversi, sullo stesso sito. Il CRM ci riprova a ogni lettura.</p>${hist}</details>`;
+    if (!T0) return `<details class="fold quiet colp"><summary><span>🎰 Doppietta</span><small>oggi ancora niente · 2 partite in multipla, 1 €</small></summary><p class="muted" style="margin:2px 0 0;font-size:13.5px">Le 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito. Il CRM ci riprova a ogni lettura.</p>${hist}</details>`;
     const started = T0.legs.some(l => Date.parse(l.commence_time) <= Date.now());
     const legs = T0.legs.map(l => `<div class="cleg"><span class="sign sm">${esc(l.pick)}</span><div><b>${esc(l.pick === '1' ? l.home : l.pick === '2' ? l.away : 'pareggio')}</b> <small class="muted">${esc(l.home)} – ${esc(l.away)} · ${new Date(l.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })} · min ${num(l.min_odd, 2)}</small></div><b class="cq">${num(l.odd, 2)}</b>${!l.result ? `<button class="ccopy" title="copia per la ricerca" onclick="copyTeam(${JSON.stringify(shortTeam(l.selection === 'away' ? l.away : l.home)).replace(/"/g, '&quot;')}, this)">📋</button>` : ''}${l.result ? `<span class="cres">${l.result === 'won' ? '✅' : '❌'}</span>` : ''}</div>`).join('');
     const one = Math.max(1, Math.round(1 / T0.prob));
@@ -2068,7 +2068,7 @@
     return `<details class="fold quiet colp"${can ? ' open' : ''}><summary><span>🎰 Doppietta</span><small>${sum}</small></summary>${head}
       <div class="ctop"><div><small class="muted">Multipla su</small><b>${esc(T0.book)}</b></div><div><small class="muted">Quota totale</small><b>${num(T0.odd, 2)}</b></div><div class="win"><small class="muted">1 € diventa</small><b>${money(T0.odd)}</b></div></div>
       ${legs}
-      <p class="muted" style="margin:8px 0 0;font-size:13.5px">Esce circa <b>1 volta su ${one}</b> · vantaggio della multipla <b class="pos">+${num(T0.ev * 100, 0)}%</b> · 2 partite di campionati diversi. Mai aumentare dopo una persa.</p>
+      <p class="muted" style="margin:8px 0 0;font-size:13.5px">Esce circa <b>1 volta su ${one}</b> · vantaggio della multipla <b class="pos">+${num(T0.ev * 100, 0)}%</b> · 2 partite diverse sullo stesso sito. Mai aumentare dopo una persa.</p>
       ${acts}${hist}</details>`;
   }
   async function colpPlayed(id, b) {
