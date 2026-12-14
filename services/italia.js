@@ -63,7 +63,9 @@ function cfg(env = process.env) {
     // 16 novembre 2026 (crediti liberati dall'Over/Under spento): scansioni ogni 2 ore dalle 9 alle 21, tutti i giorni.
     // Paracadute: se con questi orari alla ricarica resterebbero meno richieste della riserva (minimo 30), si torna da soli a ITALIA_SCAN_HOURS.
     // ITALIA_SCAN_PLUS=false su Render per spegnerle.
-    scanHoursPlus: String(env.ITALIA_SCAN_HOURS_PLUS === undefined ? '9,13,15,19,21' : env.ITALIA_SCAN_HOURS_PLUS).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
+    // 14/12 (Christian: "gestisci meglio le scansioni"): feriali 9, 11, 13, 15, 17, 19. Ultime 127 letture: alle 11 e alle 17 si trovavano
+    // 1,0 e 0,6 segnali nuovi a lettura (come le altre ore), alle 21 solo 0,1 su 7 partite. Un credito in piu' al giorno.
+    scanHoursPlus: String(env.ITALIA_SCAN_HOURS_PLUS === undefined ? '9,11,13,15,17,19' : env.ITALIA_SCAN_HOURS_PLUS).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
     scanPlus: String(env.ITALIA_SCAN_PLUS || '').trim().toLowerCase() !== 'false',
     // 20/11/2026: nel weekend (500-950 partite al giorno, il valore sparisce in 1-2 ore) una scansione ogni ora, se i crediti reggono
     scanHoursWeekend: String(env.ITALIA_SCAN_HOURS_WEEKEND === undefined ? '9,10,11,12,13,15,19,21' : env.ITALIA_SCAN_HOURS_WEEKEND).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
@@ -300,6 +302,11 @@ async function noteRequest(pool, kind, info) {
 
 /** Ora italiana (0-23) per decidere se e' il momento di scansionare. */
 /** Puro (6/12): con orari fissi si scansiona una sola volta per ora di calendario (Roma) e mai a meno di 20 minuti dal giro prima. */
+/** 14/12 (Christian: alle 15:01 Pinnacle arrivava vecchio di 108 minuti su 46 partite su 65, letta buttata): se piu' di meta' delle partite
+ *  ha Pinnacle vecchio, si riprova UNA volta 20 minuti dopo (1 credito, solo quando succede; prima volta in 60 letture). Parti pure. */
+const RETRY_MIN = 20;
+function needsRetry(diag) { const n = Number(diag && diag.partite) || 0, old = Number(diag && diag.pinnacleVecchia) || 0; return n >= 10 && old / n > 0.5; }
+function retryDue(st, nowMs) { const at = st && Number(st.at); return !!(at && nowMs >= at && nowMs < at + 40 * 60000); }
 function scanTooSoon(lastOk, nowMs) {
   // 6/12 (Christian: "parta alle 11"): la lettura di un'ora si fa solo nei primi 20 minuti; se e' saltata, si aspetta l'ora dopo
   if (romeMinute(nowMs) >= 20) return 'fuori dalla finestra (si legge nei primi 20 minuti dell\'ora)';
@@ -447,7 +454,9 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   const rem = await lastRemaining(pool);
   const plan = rem !== null ? await planOf(pool, c, rem, nowMs) : null;
   const hours = plan && plan.hours ? plan.hours : c.scanHours;
-  if (hours.length && !hours.includes(h)) return { scan: 'non e\' un orario di scansione' };
+  let retry = false; try { retry = retryDue(await require('./calib').loadState(pool, 'scan_retry'), nowMs); } catch (e) { /* facoltativo */ }
+  if (retry) { try { await require('./calib').saveState(pool, 'scan_retry', { at: 0 }); } catch (e) { /* facoltativo */ } }   // una volta sola
+  if (!retry && hours.length && !hours.includes(h)) return { scan: 'non e\' un orario di scansione' };
   const { rows } = await pool.query(`SELECT MAX(at) FILTER (WHERE ok) AS last_ok, MAX(at) FILTER (WHERE NOT ok) AS last_ko FROM italia_requests WHERE kind = 'scan'`);
   const lastOk = rows[0].last_ok ? T(rows[0].last_ok) : 0, lastKo = rows[0].last_ko ? T(rows[0].last_ko) : 0;
   let every = plan ? Math.min(plan.everyMin, Math.max(c.scanEveryMin, 240)) : c.scanEveryMin;
@@ -455,7 +464,7 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   if (hours.length) { const hs = [...hours].sort((a, b) => a - b), gap = hs.length > 1 ? Math.min(...hs.slice(1).map((x, i) => x - hs[i])) : 3; every = Math.min(every, gap * 60 - 10); }
   // 6/12: con gli orari ogni ora (weekend) il limite "distanza meno 10 minuti" (50') faceva un SECONDO giro nella stessa ora
   // (9:03 e 9:50: crediti in piu') e spostava i successivi (le 10 diventavano le 10:40). Con gli orari fissi: un giro per ora.
-  if (hours.length) { const why = scanTooSoon(lastOk, nowMs); if (why) return { scan: why }; }
+  if (hours.length && !retry) { const why = scanTooSoon(lastOk, nowMs); if (why) return { scan: why }; }
   else if (nowMs - lastOk < every * 60000 - 5 * 60000) return { scan: 'non ancora' };   // 5 minuti di tolleranza: il giro passa ogni 10
   if (lastKo > lastOk && nowMs - lastKo < 30 * 60000) return { scan: 'in pausa dopo un errore' };    // chiave sbagliata o servizio giu': non insistere ogni 10 minuti
   if (await usedThisMonth(pool) >= c.monthlyCap - c.closeReserve) return { scan: 'tetto mensile' };
@@ -517,7 +526,9 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   // 22/11: gli errori dei passi facoltativi (gol, sicure, migliori, bivio, scalata...) si salvano con la scansione: prima si vedevano solo nei log di Render
   const errori = Object.fromEntries(Object.entries(golOut).filter(([k]) => /^errore/.test(k)).map(([k, v]) => [k, String(v).slice(0, 200)]));
   let diag = null; try { if (diagI) { const a = [...diagI.etaPinMin].sort((x, y) => x - y); diag = { ...diagI, etaPinMin: undefined, etaPinMediana: a.length ? a[Math.floor(a.length / 2)] : null, etaPinMax: a.length ? a[a.length - 1] : null }; } } catch (e) { diag = null; }
-  await noteRequest(pool, 'scan', { righe: records.length, partite, candidatiI: found.length, nuoviI: fresh.length, candidatiB: foundB.length, nuoviB, candidatiT: foundT.length, ...(Object.keys(errori).length ? { errori } : {}), ...(diag ? { diag } : {}) });
+  // 14/12: Pinnacle vecchio su piu' di meta' delle partite -> si riprova tra 20 minuti (non dopo un riprova)
+  if (!retry && needsRetry(diag)) { try { await require('./calib').saveState(pool, 'scan_retry', { at: nowMs + RETRY_MIN * 60000 }); } catch (e) { /* facoltativo */ } }
+  await noteRequest(pool, 'scan', { ...(retry ? { riprova: true } : {}), righe: records.length, partite, candidatiI: found.length, nuoviI: fresh.length, candidatiB: foundB.length, nuoviB, candidatiT: foundT.length, ...(Object.keys(errori).length ? { errori } : {}), ...(diag ? { diag } : {}) });
   return { scan: 'fatta', righe: records.length, partite, candidati: found.length, nuovi: fresh.length, nuoviB, candidatiT: foundT.length, ...golOut };
 }
 
@@ -1793,4 +1804,4 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   return out;
 }
 
-module.exports = { SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
+module.exports = { needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };

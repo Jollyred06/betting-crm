@@ -36,3 +36,11 @@ assert.strictEqual(BC.peakOf(235, 3, 3).brake, false, 'un versamento di 100 € 
   assert.strictEqual(n, 1); assert.ok(/Sicura/.test(sent[0].title)); assert.strictEqual(sent[0].priority, 4, 'con il suono, come le ⭐');
   console.log('sicura ok');
 })().catch(e => { console.error(e); process.exit(1); });
+// 14/12: letture feriali 9-11-13-15-17-19 e una seconda prova se Pinnacle arriva vecchio su piu' di meta' delle partite
+assert.deepStrictEqual(I.cfg({}).scanHoursPlus, [9, 11, 13, 15, 17, 19]);
+assert.strictEqual(I.needsRetry({ partite: 65, pinnacleVecchia: 46 }), true, 'il caso delle 15:01 del 14/12');
+assert.strictEqual(I.needsRetry({ partite: 53, pinnacleVecchia: 3 }), false);
+assert.strictEqual(I.needsRetry({ partite: 6, pinnacleVecchia: 6 }), false, 'poche partite: niente seconda prova');
+{ const now = Date.parse('2026-12-14T14:21:00Z');
+  assert.strictEqual(I.retryDue({ at: now - 60000 }, now), true); assert.strictEqual(I.retryDue({ at: now + 60000 }, now), false, 'non prima dei 20 minuti');
+  assert.strictEqual(I.retryDue({ at: now - 45 * 60000 }, now), false, 'scaduta'); assert.strictEqual(I.retryDue({ at: 0 }, now), false, 'gia\' fatta'); }
