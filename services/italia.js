@@ -65,13 +65,15 @@ function cfg(env = process.env) {
     // ITALIA_SCAN_PLUS=false su Render per spegnerle.
     // 14/12 (Christian: "analizza bene a che ora ci sono le migliori scansioni, ottimizza"): contano le ⭐ e le Sicure NUOVE a lettura
     // (archivio dal 16/10, feriali): 9 -> 0,27 · 11 -> 0,05 · 12 -> 0,64 · 13 -> 0,26 · 15 -> 0,27 · 17 -> 0,05 · 18 -> 0,29 · 19 -> 0,22 · 21 -> 0,07.
-    // Conta la distanza dalla lettura prima: dopo 2 ore si trova poco (11, 17), dopo 3 ore il valore si e' riformato. Ogni 3 ore, 4 letture.
-    scanHoursPlus: String(env.ITALIA_SCAN_HOURS_PLUS === undefined ? '9,12,15,18' : env.ITALIA_SCAN_HOURS_PLUS).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
+    // Piu' letture non trovano piu' partite al giorno: trovano le STESSE prima (il valore delle ⭐ sparisce in 20-60 minuti).
+    // Christian: "se i crediti ci sono, sfruttali": ogni ora dalle 9 alle 19 (355 crediti al 14/12, ~3 chiusure al giorno: ne avanzano
+    // circa 95 alla ricarica). Se non bastassero, il paracadute torna da solo a ITALIA_SCAN_HOURS.
+    scanHoursPlus: String(env.ITALIA_SCAN_HOURS_PLUS === undefined ? '9,10,11,12,13,14,15,16,17,18,19' : env.ITALIA_SCAN_HOURS_PLUS).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
     scanPlus: String(env.ITALIA_SCAN_PLUS || '').trim().toLowerCase() !== 'false',
     // 20/11/2026: nel weekend (500-950 partite al giorno, il valore sparisce in 1-2 ore) una scansione ogni ora, se i crediti reggono
     // 14/12: weekend, ⭐ e Sicure nuove a lettura (dal 16/11): 9 -> 3,1 · 10 -> 1,0 · 11-13 -> 0,7 · 14-15 -> 0,12 · 16-19 -> 0,25 · 20 -> 0 · 21 -> 0,14.
-    // Ogni ora la mattina, poi ogni 3 ore: 16 e 19 al posto di 15 e 21.
-    scanHoursWeekend: String(env.ITALIA_SCAN_HOURS_WEEKEND === undefined ? '9,10,11,12,13,16,19' : env.ITALIA_SCAN_HOURS_WEEKEND).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
+    // Con i crediti che ci sono (Christian: "sfruttali"): ogni ora dalle 9 alle 21.
+    scanHoursWeekend: String(env.ITALIA_SCAN_HOURS_WEEKEND === undefined ? '9,10,11,12,13,14,15,16,17,18,19,20,21' : env.ITALIA_SCAN_HOURS_WEEKEND).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
     scanWeekend: String(env.ITALIA_SCAN_WEEKEND || '').trim().toLowerCase() !== 'false',
     monthlyCap: n('ITALIA_MONTHLY_CAP', 400),
     closeReserve: n('ITALIA_CLOSE_RESERVE', 60),

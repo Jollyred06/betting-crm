@@ -37,7 +37,7 @@ assert.strictEqual(BC.peakOf(235, 3, 3).brake, false, 'un versamento di 100 € 
   console.log('sicura ok');
 })().catch(e => { console.error(e); process.exit(1); });
 // 14/12: letture feriali ogni 3 ore (9-12-15-18) e una seconda prova se Pinnacle arriva vecchio su piu' di meta' delle partite
-assert.deepStrictEqual(I.cfg({}).scanHoursPlus, [9, 12, 15, 18]);
+assert.deepStrictEqual(I.cfg({}).scanHoursPlus, [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
 assert.strictEqual(I.needsRetry({ partite: 65, pinnacleVecchia: 46 }), true, 'il caso delle 15:01 del 14/12');
 assert.strictEqual(I.needsRetry({ partite: 53, pinnacleVecchia: 3 }), false);
 assert.strictEqual(I.needsRetry({ partite: 6, pinnacleVecchia: 6 }), false, 'poche partite: niente seconda prova');
