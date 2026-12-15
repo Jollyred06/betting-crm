@@ -1545,8 +1545,9 @@
   }
   // 15/12 (Christian: "elenca sempre i primi due bookmaker (di quelli che ho) convenienti"): il secondo sito c'e' sempre, anche se
   // e' sotto la quota minima (allora detto chiaro e senza puntata)
-  const secondBook = r => { const t = topBooks(r)[1]; if (!t) return ''; const st = t.ok ? stakeFor(r, t.b, t.v) : null;
-    return `<br><span class="muted">🥈 oppure <b>${esc(t.b)} ${num(t.v, 2)}</b>${t.ok ? (st ? ` · <b>${num(st, st % 1 ? 2 : 0)} €</b>` : '') : ' · sotto il minimo'}</span>`; };
+  // 15/12 (Christian: "non cambiare gli importi da giocare"): sul secondo sito solo nome e quota, la puntata resta quella della scheda
+  const secondBook = r => { const t = topBooks(r)[1]; if (!t) return '';
+    return `<br><span class="muted">🥈 oppure <b>${esc(t.b)} ${num(t.v, 2)}</b>${t.ok ? '' : ' · sotto il minimo'}</span>`; };
   // 29/11: scheda minimal per la pagina Segnali (partite non ancora iniziate dei tuoi siti che NON sono da giocare adesso)
   // 6/12 (Christian: "non ricordo" se la notifica era arrivata): avviso, apertura, giocata o segnata, con i minuti dall'avviso.
   // Serve a capire se le ⭐ si perdono per il ritardo (si apre tardi) o per il sito (la quota scende in pochi minuti).
