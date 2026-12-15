@@ -153,6 +153,9 @@ function summarize(rows) {
     // 13/12 (Christian: "prepara 3"): Pinnacle aveva gia' alzato la nostra scelta di almeno 1 punto nelle 6 ore prima (niente pareggi). A 400 si decide.
     // 🎯 13/12 sera (Christian): le Sicure dal giorno del gruppo (sulla carta, tutte quelle che rispondono alla regola) e la stessa regola su tutto l'archivio
     ['🎯 Sicure', r => r.sicura === true], ['🎯 Sicure (regola su tutto l\'archivio)', r => r.is_fav === true && !r.is_draw && r.odd >= 1.4 && r.odd < 1.8 && r.edge >= 3],
+    // 15/12: nel Cervello sotto 1,50 i segnali vincevano meno del previsto (23 su 29,9 attese): le Sicure divise in due fasce
+    ['🎯 Sicure a quota 1,40–1,50', r => r.is_fav === true && !r.is_draw && r.odd >= 1.4 && r.odd < 1.5 && r.edge >= 3],
+    ['🎯 Sicure a quota 1,50–1,80', r => r.is_fav === true && !r.is_draw && r.odd >= 1.5 && r.odd < 1.8 && r.edge >= 3],
     ['📉 Pinnacle in calo', r => !r.is_draw && r.pr !== null && r.pr >= 1], ['📉 Pinnacle fermo o contro', r => !r.is_draw && r.pr !== null && r.pr < 1],
     ['📉 ⭐ con Pinnacle in calo', r => isStar(r) && r.pr !== null && r.pr >= 1],
     ['👥 5+ siti sopra Pinnacle', r => r.ba !== null && r.ba >= 5], ['👤 1–2 siti sopra Pinnacle', r => r.ba !== null && r.ba >= 1 && r.ba <= 2],

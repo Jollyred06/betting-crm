@@ -1062,7 +1062,9 @@
       // 29/11: le parti chiuse si costruiscono solo quando le apri (la pagina si apre più fluida)
       // 8/12: IA, storico, parere e siti si scaricano solo quando apri le Misure (prima a ogni apertura di Analisi)
       LAZY.mis = async () => { const [BR2, CA2, OP2, BK2] = await Promise.all(['brain', 'calibration', 'opinion', 'books'].map(k => getJson('/api/tracker/' + k).catch(() => null)));
-        return guessCard(GU) + brainCard(BR2) + storicoCard(CA2) + parereCard(OP2) + booksCard(BK2) + paperCard(i); };
+        // 15/12 (Christian: "sistema tu"): in vista il pronostico IA e i siti; gli studi di novembre (cervello, storico, secondo parere,
+        // prove sulla carta con i vecchi nomi) in un archivio chiuso: non cambiano le regole di adesso, i dati restano
+        return guessCard(GU) + booksCard(BK2) + `<details class="fold quiet"><summary><span>🗄️ Archivio studi</span><small>cervello, storico, secondo parere e prove sulla carta di novembre: non cambiano le regole di adesso</small></summary>${brainCard(BR2) + storicoCard(CA2) + parereCard(OP2) + paperCard(i)}</details>`; };
       void BR; void CA; void OP; void BK;
       void TM; void AU; void L; void b;
       loadAnNow();
@@ -1198,28 +1200,30 @@
     try {
       const [A, SV] = await Promise.all([getJson('/api/tracker/aidb'), getJson('/api/tracker/siti-valore').catch(() => null)]), g = l => (A.profile || []).find(x => x.label === l);
       // 3/12: valore alla chiusura per ognuno dei tuoi siti (Goldbet era sotto gli altri): si decide a 50 partite
-      const siteRows = SV && Array.isArray(SV.books) ? SV.books.map(b => { const lv = b.n < SV.target ? 'info' : b.clvPct > 3 ? 'ok' : 'warn'; return `<div class="prow"><span class="sdot ${lv}"></span><div><b>🏪 ${esc(b.book)}</b> <small class="muted">valore alla chiusura del sito</small><br><span class="muted tnum">${b.n}/${SV.target} partite · valore ${b.clvPct == null ? '–' : (b.clvPct > 0 ? '+' : '') + num(b.clvPct, 1) + '%'} · positive ${b.positivePct == null ? '–' : b.positivePct + '%'}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${Math.min(100, 100 * b.n / SV.target)}%"></i></div></div></div>`; }).join('') : '';
-      const row = (name, x, note) => { if (!x) return ''; const n = x.settled, pc = Math.min(100, n), lv = n < 100 ? 'info' : x.roiPct > 0 && x.avgClvPct > 0 ? 'ok' : 'warn';
-        return `<div class="prow"><span class="sdot ${lv}"></span><div><b>${esc(name)}</b> <small class="muted">${esc(note)}</small><br><span class="muted tnum">${n}/100 partite · resa ${x.roiPct == null ? '–' : (x.roiPct > 0 ? '+' : '') + num(x.roiPct, 0) + '%'} · valore ${x.avgClvPct == null ? '–' : (x.avgClvPct > 0 ? '+' : '') + num(x.avgClvPct, 1) + '%'}${/siti sopra/.test(name) && x.movePts != null ? ` · Pinnacle dopo ${x.movePts > 0 ? '+' : '−'}${num(Math.abs(x.movePts), 1)} punti` : ''}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${pc}%"></i></div></div></div>`; };
+      const siteRows = SV && Array.isArray(SV.books) ? SV.books.map(b => { const lv = b.n < SV.target ? 'info' : b.clvPct > 3 ? 'ok' : 'warn'; return `<div class="prow"><span class="sdot ${lv}"></span><div><b>🏪 ${esc(b.book)}</b> <small class="muted">${b.n >= SV.target ? (b.clvPct > 0 ? '✅ deciso: si tiene, le sue quote battono la chiusura' : '⚠️ valore sotto zero: da ridurre') : 'valore alla chiusura del sito'}</small><br><span class="muted tnum">${b.n}/${SV.target} partite · valore ${b.clvPct == null ? '–' : (b.clvPct > 0 ? '+' : '') + num(b.clvPct, 1) + '%'} · positive ${b.positivePct == null ? '–' : b.positivePct + '%'}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${Math.min(100, 100 * b.n / SV.target)}%"></i></div></div></div>`; }).join('') : '';
+      const row = (name, x, note, need = 100) => { if (!x) return ''; const n = x.settled, pc = Math.min(100, 100 * n / need), lv = n < need ? 'info' : x.roiPct > 0 && x.avgClvPct > 0 ? 'ok' : 'warn';
+        return `<div class="prow"><span class="sdot ${lv}"></span><div><b>${esc(name)}</b> <small class="muted">${esc(note)}</small><br><span class="muted tnum">${n}/${need} partite · resa ${x.roiPct == null ? '–' : (x.roiPct > 0 ? '+' : '') + num(x.roiPct, 0) + '%'} · valore ${x.avgClvPct == null ? '–' : (x.avgClvPct > 0 ? '+' : '') + num(x.avgClvPct, 1) + '%'}${/siti sopra/.test(name) && x.movePts != null ? ` · Pinnacle dopo ${x.movePts > 0 ? '+' : '−'}${num(Math.abs(x.movePts), 1)} punti` : ''}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${pc}%"></i></div></div></div>`; };
       box.innerHTML = `<section class="block"><div class="card3">
         <h4 style="margin:2px 0 4px">🎯 Vicine alla decisione</h4>
         ${row('⭐ Favorita a quota 2,50–3', g('⭐ Favorita a quota 2,50–3'), 'favorita, vantaggio dal 3%: a 100 partite, se resa e chiusura restano positive, le ⭐ di questa fascia puntano +25% da sole (dal 7/12)')}
-        ${row('⭐ Favorita 8–12%', g('⭐ Favorita 8–12%'), 'favorita, quota 1,60–3, mai pareggio: candidata a più peso (dal 5/12 contano solo queste)')}
+        ${row('⭐ Favorita 8–12%', g('⭐ Favorita 8–12%'), 'favorita, quota 1,60–3, mai pareggio: a 100 partite si decide se puntare di più')}
         ${row('⭐ trovata a meno di 2 ore dal via', g('⭐ trovata a meno di 2 ore dal via'), 'a ridosso del via Pinnacle e i siti si muovono per notizie e formazioni (dal 7/12; da 2 ore in su: ' + (g('⭐ trovata da 2 ore in su') ? (g('⭐ trovata da 2 ore in su').roiPct > 0 ? '+' : '') + num(g('⭐ trovata da 2 ore in su').roiPct, 0) + '%' : '–') + ')')}
         ${['888sport', 'Snai', 'Eurobet', 'Goldbet'].map(b => row('⭐ su ' + b, g('⭐ su ' + b), b === 'Snai' ? 'il sito dove giochi di più: le sue quote "sopra Pinnacle" sono errori o sa qualcosa? (dal 7/12)' : 'resa delle ⭐ giocabili su questo sito (dal 7/12)')).join('')}
         ${row('⭐ 4ª e oltre dello stesso girone', g('⭐ 4ª e oltre dello stesso girone'), 'stesso girone, stesso giorno: se Pinnacle sbaglia un girone sbagliano tutte? (dal 7/12; prime 3: ' + (g('⭐ Prime 3 del girone') ? (g('⭐ Prime 3 del girone').roiPct > 0 ? '+' : '') + num(g('⭐ Prime 3 del girone').roiPct, 0) + '%' : '–') + ')')}
         <h4 style="margin:12px 0 4px">🧪 Altre idee</h4>
-        ${row('🤝 IA e Pinnacle d\'accordo', g('🤝 IA e Pinnacle d\'accordo'), 'schede complete dal 28/11')}
         ${row('👥 5+ siti sopra Pinnacle', g('👥 5+ siti sopra Pinnacle'), 'Pinnacle poi si corregge? (dal 29/11)')}
         ${row('🎯 Sicure', g('🎯 Sicure'), 'dal 13/12: tutte quelle che rispondono alla regola, giocate o no')}
         ${row('🎯 Sicure (regola su tutto l\'archivio)', g('🎯 Sicure (regola su tutto l\'archivio)'), 'la stessa regola sulle partite di prima: il confronto')}
-        ${row('📉 Pinnacle in calo', g('📉 Pinnacle in calo'), 'Pinnacle aveva già alzato la nostra scelta nelle ore prima: il sito italiano era rimasto indietro (dal 13/12, a 400 si decide)')}
+        ${row('🎯 Sicure a quota 1,40–1,50', g('🎯 Sicure a quota 1,40–1,50'), 'dal 15/12: sotto 1,50 i segnali vincono meno del previsto (23 su 30 attese)? Se si conferma, le Sicure e la più sicura partono da 1,50')}
+        ${row('🎯 Sicure a quota 1,50–1,80', g('🎯 Sicure a quota 1,50–1,80'), 'il confronto')}
+        ${(() => { const up = g('📉 Pinnacle in calo'), fl = g('📉 Pinnacle fermo o contro'); return up ? row('📉 Pinnacle in calo', { ...up, settled: up.settled + (fl ? fl.settled : 0) }, 'Pinnacle aveva già alzato la nostra scelta nelle ore prima: il sito italiano era rimasto indietro (dal 13/12; conta in calo + fermi, resa e valore di quelle in calo)', 400) : ''; })()}
         ${row('📉 ⭐ con Pinnacle in calo', g('📉 ⭐ con Pinnacle in calo'), 'solo le ⭐')}
         ${row('📈 Mercato a favore', g('📈 Mercato a favore'), 'possibile indice di accordo')}
         ${row('Vantaggio sopra il 12%', g('Vantaggio 12%+'), 'dal 13/12 a puntata normale')}
         ${siteRows ? `<details class="pmore" style="margin-top:8px"><summary>🏪 Valore per sito (si decide a 50 partite)</summary>${siteRows}</details>` : ''}
         <h4 style="margin:12px 0 4px">✅ Già decise</h4>
         ${row('🅱️ Piano B', g('🅱️ Piano B'), 'fermato il 6/12: +0% su 161 partite (vince quanto dice Pinnacle); resta solo sulla carta')}
+        ${row('🤝 IA e Pinnacle d\'accordo', g('🤝 IA e Pinnacle d\'accordo'), 'deciso il 15/12 a 100 partite: nessuna regola nuova. L\'IA non aggiunge niente a Pinnacle (solo Pinnacle d\'accordo ' + (g('Solo Pinnacle d\'accordo') ? (g('Solo Pinnacle d\'accordo').roiPct > 0 ? '+' : '') + num(g('Solo Pinnacle d\'accordo').roiPct, 0) + '%' : '–') + ') e le ⭐ sono già la favorita di Pinnacle')}
       </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide solo a 100 partite, e solo se reggono in tutti e due i periodi.</p></section>`;
       ['bivioBox', 'concordiBox', 'miglioriBox', 'sicureBox'].forEach(id => { const el = $(id); if (el && !el.hidden) box.appendChild(el); });
     } catch (e) { box.innerHTML = '<p class="muted">Non disponibile adesso: riprova tra poco.</p>'; }
