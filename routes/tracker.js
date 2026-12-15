@@ -276,6 +276,22 @@ router.get('/anticipo', async (req, res) => {
 router.get('/osservatorio', async (req, res) => {
   try { res.json(await require('../services/osservatorio').getOsservatorio(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+// 15/12 (Christian: "possibile che esiste solo Pinnacle?"): quali bookmaker esteri ha il nostro fornitore (Betfair, SBOBet...).
+// Solo i nomi, mai la chiave; una lettura sola, poi in memoria per 12 ore.
+let odssBooks = null;
+router.get('/odss-books', async (req, res) => {
+  try {
+    if (!odssBooks || Date.now() - odssBooks.at > 12 * 3600e3) {
+      const I = require('../services/italia'), c = I.cfg(), axios = require('axios');
+      if (!c.key) return res.status(400).json({ error: 'manca la chiave odss' });
+      const r = await axios.get('https://odss-api.com/api/v1/bookmakers', { headers: { 'x-api-key': c.key }, timeout: 20000 });
+      const d = r.data || {}, list = Array.isArray(d) ? d : (d.bookmakers || d.data || []);
+      odssBooks = { at: Date.now(), books: list.map(b => typeof b === 'string' ? { key: b } : { key: b.key, name: b.name || b.title || null, playable_it: b.playable_it, country: b.country || null }) };
+    }
+    const sharp = /pinnacle|betfair|sbo|sing|crown|matchbook|smarkets|circa|betcris|orbit|ps3838|isn|188/i;
+    res.json({ n: odssBooks.books.length, sharp: odssBooks.books.filter(b => sharp.test(b.key + ' ' + (b.name || ''))), books: odssBooks.books });
+  } catch (err) { res.status(500).json({ error: (err.response && err.response.status) ? `odss ${err.response.status}` : err.message }); }
+});
 router.get('/aidb', async (req, res) => {
   try { res.json(await require('../services/aidb').getAidb(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
