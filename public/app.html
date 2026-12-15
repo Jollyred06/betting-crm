@@ -339,7 +339,7 @@
 .grp{font:700 15px/1.2 var(--body);color:var(--muted);margin:30px 0 10px;letter-spacing:.2px}.grp small{font-weight:500}
 .block.scalata{margin-bottom:16px}.scalmini{border:1.5px dashed var(--line);border-radius:16px;padding:12px 16px}
 .anverdict{margin:10px 0 0;padding:10px 12px;border-radius:12px;font-size:14.5px;line-height:1.35;border:1px solid var(--line)}.anverdict.ok{border-color:var(--ok);background:rgba(27,138,75,.12)}.anverdict.warn{border-color:#e0b45a}.anverdict.bad{border-color:var(--bad,#e5675b)}
-.ndrow{padding:9px 0;border-top:1px solid var(--line)}.ndrow:first-child{border-top:none;padding-top:2px}.ndtop{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.ndrow{padding:9px 0;border-top:1px solid var(--line)}.ndmore{border-top:1px solid var(--line);padding-top:9px}.ndmore>summary{cursor:pointer;font-size:14px;list-style:none;line-height:1.5}.ndmore>summary::-webkit-details-marker{display:none}.ndmore>summary::before{content:'▸ ';color:var(--muted)}.ndmore[open]>summary::before{content:'▾ '}.ndmore .ndrow:first-of-type{border-top:1px solid var(--line);margin-top:8px;padding-top:9px}.ndrow:first-child{border-top:none;padding-top:2px}.ndtop{display:flex;justify-content:space-between;gap:10px;font-size:15px}
 .ndbar{height:7px;border-radius:99px;background:rgba(255,255,255,.08);margin:6px 0 4px;overflow:hidden}.ndbar i{display:block;height:100%;border-radius:99px;background:var(--ok)}.ndrow.done .ndbar i{background:#e0b45a}.ndrow small{font-size:13px}
 .kcash{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 0}.kcash>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}.kcash b{font:800 26px/1.1 var(--display);color:var(--ink)}.kcash small{font-size:13.5px}
 .bcbox{padding:4px 14px}.bcrow{border-top:1px solid var(--line)}.bcrow:first-child{border-top:none}.bcrow>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:11px 0;cursor:pointer}.bcrow>summary::-webkit-details-marker{display:none}
@@ -1123,19 +1123,18 @@
       const clvTxt = v => v == null ? '' : ` · <b>valore alla chiusura <span class="${cls(v)}">${sg(v)}</span></b>`;
       const res = x => x && x.settled ? ` · resa <span class="${cls(x.roiPct)}">${x.roiPct > 0 ? '+' : ''}${num(x.roiPct, 0)}%</span>${clvTxt(x.avgClvPct)}` : '';
       const realSt = it.filter(x => x.list === 'stelle' && x.clvPct != null), realClv = realSt.length ? realSt.reduce((a, x) => a + Number(x.clvPct), 0) / realSt.length : null;
+      // 15/12 (Christian: "si"): in cima le decisioni vicine (da un quarto di strada), le appena partite chiuse in una riga
+      const rows = [];
       const row = (ic, lab, n, need, then, extra = '') => { const k = Math.max(0, Math.min(1, (n || 0) / need)), done = (n || 0) >= need;
-        return `<div class="ndrow${done ? ' done' : ''}"><div class="ndtop"><span>${ic} <b>${lab}</b></span><b class="tnum">${n || 0}/${need}</b></div><div class="ndbar"><i style="width:${(k * 100).toFixed(0)}%"></i></div><small class="muted">${then}${extra}</small></div>`; };
+        rows.push({ k, ic, lab });
+        return `<div class="ndrow${done ? ' done' : ''}" data-k="${k.toFixed(3)}"><div class="ndtop"><span>${ic} <b>${lab}</b></span><b class="tnum">${n || 0}/${need}</b></div><div class="ndbar"><i style="width:${(k * 100).toFixed(0)}%"></i></div><small class="muted">${then}${extra}</small></div>`; };
+      const all = [`${row('💪', 'Fascia 2,50–3: +25%', bo ? bo.settled : g('⭐ Favorita a quota 2,50–3') && g('⭐ Favorita a quota 2,50–3').settled, 100, bo && bo.active ? 'attiva: le ⭐ di questa fascia puntano il 25% in più' : 'parte da sola se resa e valore restano positivi', res(g('⭐ Favorita a quota 2,50–3')))}`, `${row('🟡', 'Goldbet', gb && gb.settled, 50, '⭐ su Goldbet: a 50 si decide se tenerlo', res(gb))}`, `${(() => { const sf = g('🎯 Sicure'), n = sf ? sf.settled : 0;
+          return row('🎯', 'Sicure', n, 50, 'partite chiuse (favorita a quota 1,40–1,80 con valore): a 50 si controlla che vincano davvero 7 su 10 e rendano', sf && sf.settled ? ` · vinte ${sf.won} su ${sf.settled}${res(sf)}` : ''); })()}`, `${(() => { const up = g('📉 Pinnacle in calo'), fl = g('📉 Pinnacle fermo o contro'), n = (up ? up.settled : 0) + (fl ? fl.settled : 0);
+          return row('📉', 'Pinnacle in calo', n, 400, 'segnali chiusi con la storia di Pinnacle: a 400 si decide se dare la precedenza a quelle "in calo"', up && fl && up.avgClvPct != null && fl.avgClvPct != null ? ` · valore alla chiusura <b><span class="${cls(up.avgClvPct)}">${sg(up.avgClvPct)}</span></b> in calo, <b><span class="${cls(fl.avgClvPct)}">${sg(fl.avgClvPct)}</span></b> le altre` : ''); })()}`, `${row('🗓️', '⭐ in anticipo', AN && AN.withClose, 50, 'con quota di chiusura: a 50 si decide se giocarle davvero', clvTxt(AN && AN.withClose ? AN.clv : null))}`, `${row('🔬', 'Vantaggio 8–12%', f8 && f8.settled, 100, 'in osservazione', res(f8))}`, `${row('🔬', 'Trovate a meno di 2 ore', s2 && s2.settled, 100, 'in osservazione, ora in coda', res(s2))}`, `${row('🔬', '4ª ⭐ dello stesso girone', g4 && g4.settled, 100, 'in osservazione, ora in coda', res(g4))}`];
+      const items = all.map((h, i) => ({ h, ...rows[i] })).sort((a, b) => b.k - a.k), near = items.filter(x => x.k >= 0.25), far = items.filter(x => x.k < 0.25);
       return `<section class="block"><h3>🎯 Prossime decisioni</h3><div class="card3">
-        ${row('💪', 'Fascia 2,50–3: +25%', bo ? bo.settled : g('⭐ Favorita a quota 2,50–3') && g('⭐ Favorita a quota 2,50–3').settled, 100, bo && bo.active ? 'attiva: le ⭐ di questa fascia puntano il 25% in più' : 'parte da sola se resa e valore restano positivi', res(g('⭐ Favorita a quota 2,50–3')))}
-        ${row('🟡', 'Goldbet', gb && gb.settled, 50, '⭐ su Goldbet: a 50 si decide se tenerlo', res(gb))}
-        ${(() => { const sf = g('🎯 Sicure'), n = sf ? sf.settled : 0;
-          return row('🎯', 'Sicure', n, 50, 'partite chiuse (favorita a quota 1,40–1,80 con valore): a 50 si controlla che vincano davvero 7 su 10 e rendano', sf && sf.settled ? ` · vinte ${sf.won} su ${sf.settled}${res(sf)}` : ''); })()}
-        ${(() => { const up = g('📉 Pinnacle in calo'), fl = g('📉 Pinnacle fermo o contro'), n = (up ? up.settled : 0) + (fl ? fl.settled : 0);
-          return row('📉', 'Pinnacle in calo', n, 400, 'segnali chiusi con la storia di Pinnacle: a 400 si decide se dare la precedenza a quelle "in calo"', up && fl && up.avgClvPct != null && fl.avgClvPct != null ? ` · valore alla chiusura <b><span class="${cls(up.avgClvPct)}">${sg(up.avgClvPct)}</span></b> in calo, <b><span class="${cls(fl.avgClvPct)}">${sg(fl.avgClvPct)}</span></b> le altre` : ''); })()}
-        ${row('🗓️', '⭐ in anticipo', AN && AN.withClose, 50, 'con quota di chiusura: a 50 si decide se giocarle davvero', clvTxt(AN && AN.withClose ? AN.clv : null))}
-        ${row('🔬', 'Vantaggio 8–12%', f8 && f8.settled, 100, 'in osservazione', res(f8))}
-        ${row('🔬', 'Trovate a meno di 2 ore', s2 && s2.settled, 100, 'in osservazione, ora in coda', res(s2))}
-        ${row('🔬', '4ª ⭐ dello stesso girone', g4 && g4.settled, 100, 'in osservazione, ora in coda', res(g4))}
+        ${near.map(x => x.h).join('')}
+        ${far.length ? `<details class="ndmore"><summary>Altre in corso (${far.length}) · <span class="muted">${far.map(x => x.ic + ' ' + x.lab).join(', ')}</span></summary>${far.map(x => x.h).join('')}</details>` : ''}
       </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide con il <b>valore alla chiusura</b>: se è sopra zero la scelta è giusta anche quando la resa, su poche partite, è negativa per sfortuna.</p></section>`;
     } catch (e) { return ''; }
   }
