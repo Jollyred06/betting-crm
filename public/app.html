@@ -1086,7 +1086,7 @@
       ${li('🛡️', '<b>Doppia chance</b>: da quota 1,40, mai in perdita sulla carta (a 1,40 deve uscire almeno 7 volte su 10, da 1,50 2 su 3); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
       ${li('👑', '<b>La più sicura di oggi</b> (scalata): una al giorno, la favorita più probabile a quota 1,40–1,80 con valore dal 3%, mai il pareggio. Paroli 2 → 4 → 8 €: dopo una vinta sali, dopo 3 vinte di fila incassi e riparti da 2, dopo una persa torni a 2.')}
       ${li('🎰', '<b>Doppietta</b> (era il Colpaccio): ogni giorno una multipla delle 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito; 1 €, massimo 15 € di perdita al mese.')}
-      ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate in euro interi su 888, ai 5 centesimi sugli altri.')}
+      ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate sempre in euro interi, uguali su tutti i siti.')}
       ${li('⛔', '<b>Mai</b>: pareggi e sfavorite (solo sulla carta), partite già iniziate, quote sotto il minimo, mercato girato contro.')}
       ${li('⏸️', '<b>Fermati il 6/12</b>: Piano B (vantaggio 3–5%, +0% su 161 partite) e basket. Restano solo sulla carta; i dati sono conservati.')}
     </div></details>`;
@@ -1480,7 +1480,8 @@
     if (KELLY) { const bk = String(r.play ? r.play.book : r.book || ''), mn = BOOK_MIN[bk.toLowerCase()];
       if (!(s > 0)) return `<div class="stakebox warnbox">💶 <b>Niente valore adesso</b> a ${num(odd, 2)}: non giocarla</div>`;
       // 26/11: 888sport accetta solo euro interi; Goldbet, Eurobet e Snai i multipli di 5 centesimi (minimo 1 €)
-      const whole = /888/.test(bk), st = Math.max(mn || 1, whole ? Math.round(s) : Math.round(s * 20) / 20);
+      // 15/12 (Christian: "sempre euro interi"): tutte le puntate all'euro intero, cosi' la stessa cifra va bene su ogni sito (888 compreso)
+      const st = Math.max(mn || 1, Math.round(s));
       // 25/11 (Christian, via di mezzo): le ⭐ non favorite e non scelte dall'IA si giocano col minimo (sui dati: +4,1% alla chiusura
       // ma utile reale -1,4%; le favorite +13,5%). Restano misurate: se rendono, tornano alla puntata di Kelly.
       // 27/11 (Christian): pareggi e non favorite a 1 € anche se 🧠 (archivio: favorite +22 € su 137, non favorite -9,9 € su 80, pareggi -8,7 € su 35)
@@ -1493,7 +1494,7 @@
       // 2 ore dal via -23% su 38 (le altre +34% su 108); dalla 4ª dello stesso girone -41% su 7
       if (r.best && risky(r)) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${r.__gr > 3 ? `${r.__gr}ª ⭐ dello stesso girone oggi` : 'trovata a meno di 2 ore dal via'}: 1 € fisso finché non si sa se rendono (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
       if (r.best && (!isFav(r) || draw)) return `<div class="stakebox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${draw ? 'pareggio' : 'non favorita'}: puntata minima (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
-      return `<div class="stakebox">💶 Punta <b>${num(st, st % 1 ? 2 : 0)} €</b>${bf > 1 ? `<small class="pos" style="display:block">💪 fascia 2,50–3 confermata: +${num((bf - 1) * 100, 0)}%</small>` : ''}<small class="muted tnum">${STAKE_PCT}% della cassa di ${num(KELLY, 0)} €${STAKE_PCT < 2 ? ' (🧯 freno: cassa 20% sotto il massimo)' : ''}${Math.abs(st - s) > 0.004 ? ` (${num(s, 2)} €, ${whole ? 'su 888 solo euro interi' : 'arrotondato ai 5 centesimi'})` : ''}${mn && s < mn ? ` · il ${STAKE_PCT}% sarebbe ${num(s, 2)} €, su ${esc(bk)} il minimo è ${num(mn, mn < 1 ? 2 : 0)} €` : ''}</small>${cashWarn(bk, st)}</div>`; }
+      return `<div class="stakebox">💶 Punta <b>${num(st, st % 1 ? 2 : 0)} €</b>${bf > 1 ? `<small class="pos" style="display:block">💪 fascia 2,50–3 confermata: +${num((bf - 1) * 100, 0)}%</small>` : ''}<small class="muted tnum">${STAKE_PCT}% della cassa di ${num(KELLY, 0)} €${STAKE_PCT < 2 ? ' (🧯 freno: cassa 20% sotto il massimo)' : ''}${Math.abs(st - s) > 0.004 ? ` (${num(s, 2)} €, arrotondato all'euro)` : ''}${mn && s < mn ? ` · il ${STAKE_PCT}% sarebbe ${num(s, 2)} €, su ${esc(bk)} il minimo è ${num(mn, mn < 1 ? 2 : 0)} €` : ''}</small>${cashWarn(bk, st)}</div>`; }
     return `<small class="muted tnum" style="display:block;margin-top:2px">💶 Punta <b>${num(Math.max(1, Math.round(s)), 0)} €</b> · ${BANK && BANK >= 300 ? '¼ Kelly sulla cassa di ' + num(BANK, 0) + ' €, massimo 2%' : '2 € fissi finché la cassa è sotto i 300 €' + (BANK ? ' (ora ' + num(BANK, 0) + ' €)' : '')}</small>`;
   }
   function probLine(r) {
@@ -1541,7 +1542,7 @@
     if (!KELLY || r.planB || (r.svago && !r.sicPick) || (r.best && (!isFav(r) || draw)) || (r.best && risky(r))) return mn;   // 13/12: niente piu' 1 € sopra il 12%
     const pNow = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : r.fair_prob, k = stakeOf(odd, pNow, BANK, boostOf(r, odd));
     if (!(k > 0)) return null;
-    return Math.max(mn, /888/.test(bk) ? Math.round(k) : Math.round(k * 20) / 20);
+    return Math.max(mn, Math.round(k));   // 15/12: sempre euro interi
   }
   // 15/12 (Christian: "elenca sempre i primi due bookmaker (di quelli che ho) convenienti"): il secondo sito c'e' sempre, anche se
   // e' sotto la quota minima (allora detto chiaro e senza puntata)
