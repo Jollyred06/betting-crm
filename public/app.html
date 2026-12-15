@@ -1543,8 +1543,10 @@
     if (!(k > 0)) return null;
     return Math.max(mn, /888/.test(bk) ? Math.round(k) : Math.round(k * 20) / 20);
   }
-  const secondBook = r => { const t = topBooks(r)[1]; if (!(t && t.ok)) return ''; const st = stakeFor(r, t.b, t.v);
-    return `<br><span class="muted">oppure ${esc(t.b)} ${num(t.v, 2)}${st ? ` · <b>${num(st, st % 1 ? 2 : 0)} €</b>` : ''}</span>`; };
+  // 15/12 (Christian: "elenca sempre i primi due bookmaker (di quelli che ho) convenienti"): il secondo sito c'e' sempre, anche se
+  // e' sotto la quota minima (allora detto chiaro e senza puntata)
+  const secondBook = r => { const t = topBooks(r)[1]; if (!t) return ''; const st = t.ok ? stakeFor(r, t.b, t.v) : null;
+    return `<br><span class="muted">🥈 oppure <b>${esc(t.b)} ${num(t.v, 2)}</b>${t.ok ? (st ? ` · <b>${num(st, st % 1 ? 2 : 0)} €</b>` : '') : ' · sotto il minimo'}</span>`; };
   // 29/11: scheda minimal per la pagina Segnali (partite non ancora iniziate dei tuoi siti che NON sono da giocare adesso)
   // 6/12 (Christian: "non ricordo" se la notifica era arrivata): avviso, apertura, giocata o segnata, con i minuti dall'avviso.
   // Serve a capire se le ⭐ si perdono per il ritardo (si apre tardi) o per il sito (la quota scende in pochi minuti).
@@ -1567,7 +1569,7 @@
     // 1/12 (Christian: "più intuitiva e ben visibile"): verdetto in un riquadro colorato, il motivo in chiaro, una riga con dove;
     // tutto il resto nel "perché" a righe corte come in Oggi. Nessuna scheda sbiadita.
     const reason = kind[2] === 'Pareggio' ? 'è un pareggio: sullo storico i pareggi perdono' : kind[2], isNo = kind[0] === 'no';
-    const tb = topBooks(r), best = tb[0], minO = Number(r.min_odd) || 0;
+    const tb = topBooks(r), best = tb[0], minO = Number(r.min_odd) || 0, sec = tb[1];
     const bigOdd = Number(r.play ? r.play.odd : r.odd), where = best ? ` su <b>${esc(best.b)}${Math.abs(best.v - bigOdd) > 0.001 ? ' ' + num(best.v, 2) : ''}</b>${best.ok ? (kind[0] !== 'no' && minO ? ` <span class="muted">· gioca da ${num(minO, 2)} in su</span>` : '') : ` <span class="muted">(troppo bassa: serve almeno ${num(minO, 2)})</span>`}` : ' <span class="muted">· non è sui tuoi siti</span>';
     const others = Object.entries(r.alt || {}).filter(([b]) => !best || b !== best.b).map(([b, x]) => `${esc(b)} ${num(x, 2)}${minO && Number(x) < minO ? ' <span class="muted">(troppo bassa)</span>' : ''}`);
     // 5/12 (Christian: "collegala graficamente all'altra"): stessa forma della scheda giocata. Nelle ⛔ il perche' dice solo perche' no:
@@ -1576,7 +1578,7 @@
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, '', { no: isNo })}<div class="whymini">${noWhy}${!isNo && others.length ? `<div>🏪 Gli altri tuoi siti: ${others.join(' · ')}</div>` : ''}<div class="muted">${esc(r.league || '')}</div></div>${liveLink(r.home, r.away)}${kind[0] !== 'no' && kind[0] !== 'sc' ? `<div style="margin-top:6px"><small class="muted">Se la giochi lo stesso, segnala qui:</small>${playActions(r)}</div>` : ''}</details>`;
     return `<article class="orow sigrow ${kind[0]}"><div class="ot"><b>${hm(t)}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
       <div class="om"><div class="vbadge ${kind[0]}">${kind[1]}</div><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${reason ? `<div class="vwhy${isNo ? ' muted' : ''}">${esc(reason)}</div>` : ''}
-      <div class="ostake"><b>${esc(pickLong(r))}</b>${where}</div>${alertLine(r)}${why}</div>
+      <div class="ostake"><b>${esc(pickLong(r))}</b>${where}${sec && !isNo ? `<br><span class="muted">🥈 oppure <b>${esc(sec.b)} ${num(sec.v, 2)}</b>${sec.ok ? '' : ' · sotto il minimo'}</span>` : ''}</div>${alertLine(r)}${why}</div>
       <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></article>`;
   }
   function oggiNoGo(r) {
@@ -1905,7 +1907,7 @@
           const body = past && !played ? `<div class="ostake">Non l'hai segnata. <span class="muted">Se non l'hai giocata non fare niente: diventa «non giocata» da sola e arriva la prossima.</span></div><div style="margin-top:6px"><button class="chipbtn" onclick="scalataResult(${n.id}, 'skip', this)">🚫 Non l'ho giocata</button></div><small class="muted">L'hai giocata? Scrivi la quota:</small>${scalOddForm(n, false)}`
             : past ? `<div class="ostake">Com'è finita? <span class="muted">(se non lo segni, si chiude da solo)</span></div><div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="chipbtn" onclick="scalataResult(${n.id}, 'won', this)">✅ Vinta</button><button class="chipbtn" onclick="scalataResult(${n.id}, 'lost', this)">❌ Persa</button><button class="chipbtn" onclick="voidBet('scal', ${n.id}, this)">↩️ Rinviata</button><a class="tlink" href="${resUrl(n.home, n.away, n.commence_time)}" target="_blank" rel="noopener">🔎 risultato</a></div>`
             : played ? `<div class="ostake">💶 <b>${num(st, 0)} €</b> su <b>${esc(n.book)}</b> a <b>${num(n.played_odd, 2)}</b> · alle ${hm(t)}<div class="pladder mini">${Array.from({ length: S.stop }, (_, i) => `${i ? '<i>→</i>' : ''}<span class="${i + 1 === S.step ? 'now' : i + 1 < S.step ? 'done' : ''}">${num(S.base * [1, 2, 4][i], 0)} €</span>`).join('')}</div><span class="muted">✅ vinci: la prossima è ${num(S.step >= S.stop ? S.maxStake : S.base * [1, 2, 4][S.step], 0)} € · ❌ perdi: torni a ${num(S.base, 0)} €</span></div><div style="margin-top:4px"><a class="tlink muted" style="font-size:13px" href="#" onclick="this.parentNode.nextElementSibling.style.display='flex';this.parentNode.remove();return false">✏️ cambia quota</a></div>${scalOddForm(n, true)}`
-            : `<div class="ostake">💶 <b>${num(st, 0)} €</b> su <b>${esc(use.book)}</b> · quota minima <b>${num(use.odd, 2)}</b><br><span class="muted">⏱️ entro le ${hm(t - 30 * 60000)}</span></div>${cashWarn(use.book, st)}${bookLink(rr)}${scalOddForm(n, false)}<div style="margin-top:6px"><button class="chipbtn" onclick="scalataResult(${n.id}, 'skip', this)">🚫 Non la gioco</button></div>`;
+            : `<div class="ostake">💶 <b>${num(st, 0)} €</b> su <b>${esc(use.book)}</b> · quota minima <b>${num(use.odd, 2)}</b>${(() => { const q2 = (n.quotes || []).find(q => q.book !== use.book); return q2 ? `<br><span class="muted">🥈 oppure <b>${esc(q2.book)} ${num(q2.odd, 2)}</b>${ok.includes(q2) ? '' : ' · qui non conviene'}</span>` : ''; })()}<br><span class="muted">⏱️ entro le ${hm(t - 30 * 60000)}</span></div>${cashWarn(use.book, st)}${bookLink(rr)}${scalOddForm(n, false)}<div style="margin-top:6px"><button class="chipbtn" onclick="scalataResult(${n.id}, 'skip', this)">🚫 Non la gioco</button></div>`;
           return `<article class="orow wide${past ? '' : ' now'}" style="margin-top:10px"><div class="ot"><b>${hm(t)}</b><span>${dt(n.commence_time, { weekday: 'short', day: 'numeric' })}</span></div><div class="om"><div class="oteams">${esc(n.home)} – ${esc(n.away)}</div>${head}${body}
             <details class="why"><summary>perché</summary><small class="muted">${(n.reasons || []).map(esc).join(' · ')}</small></details></div><div class="oq">${num(use.odd, 2)}</div></article>`; })()
           : `<p class="muted">${S.waiting ? 'In attesa del risultato della giocata in corso.' : `Nessuna partita adatta per ora: la cerca a ogni scansione${Date.now() < Date.parse(S.since) ? ` (si parte dal ${liveDay(S.since)})` : ''}.`}</p>`}
