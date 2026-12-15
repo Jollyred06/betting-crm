@@ -657,6 +657,8 @@ async function tick(pool, { env = process.env, nowMs = Date.now(), http, notify,
   try { await ensureTables(pool); } catch (e) { return { attiva: true, errore: e.message }; }
   try { Object.assign(out, await captureClosing(pool, c, { nowMs, http })); } catch (e) { out.erroreChiusura = e.message; }
   try { Object.assign(out, await scan(pool, c, { nowMs, http, notify })); } catch (e) { out.erroreScansione = e.message; }
+  // 🚨 15/12: avviso sul telefono solo se 2 letture di fila vanno a vuoto o se una lettura prevista non parte
+  try { Object.assign(out, await require('./sentinella').check(pool, c, { nowMs, notify, reason: out.scan || out.erroreScansione || null })); } catch (e) { out.erroreSentinella = e.message; }
   // 🏀 1/12: basket sulla carta (chiave ODSS_BASKET_KEY, al massimo 2 letture nei feriali dalle 17) e risultati una volta al giorno
   try { Object.assign(out, await require('./basket').maybeScan(pool, c, { nowMs, http, env })); } catch (e) { out.erroreBasket = e.message; }
   try { Object.assign(out, await require('./basket').settle(pool, { nowMs, env })); } catch (e) { out.erroreBasketRisultati = e.message; }
