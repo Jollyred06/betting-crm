@@ -317,6 +317,13 @@ async function noteRequest(pool, kind, info) {
 const RETRY_MIN = 20;
 function needsRetry(diag) { const n = Number(diag && diag.partite) || 0, old = Number(diag && diag.pinnacleVecchia) || 0; return n >= 10 && old / n > 0.5; }
 function retryDue(st, nowMs) { const at = st && Number(st.at); return !!(at && nowMs >= at && nowMs < at + 40 * 60000); }
+/** 15/12: la riprova delle 14/12 non partiva mai: con retry il controllo cadeva su "non ancora" (20 minuti dopo l'ultima lettura < 45)
+ *  e il segnale di riprova era gia' stato consumato. La riprova salta i controlli di orario. Parte pura. */
+function timeGate({ hours = [], retry = false, lastOk = 0, nowMs, every = 180, fromMin = 0 }) {
+  if (retry) return null;
+  if (hours.length) return scanTooSoon(lastOk, nowMs, fromMin);
+  return nowMs - lastOk < every * 60000 - 5 * 60000 ? 'non ancora' : null;   // 5 minuti di tolleranza: il giro passa ogni 10
+}
 function scanTooSoon(lastOk, nowMs, fromMin = 0) {
   // 6/12 (Christian: "parta alle 11"): la lettura di un'ora si fa solo nei primi 20 minuti; se e' saltata, si aspetta l'ora dopo
   // 14/12: la prima ora del weekend parte dai minuti di ITALIA_WEEKEND_START (8:30 -> finestra 8:30-8:49)
@@ -480,8 +487,7 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   if (hours.length) { const hs = [...hours].sort((a, b) => a - b), gap = hs.length > 1 ? Math.min(...hs.slice(1).map((x, i) => x - hs[i])) : 3; every = Math.min(every, gap * 60 - 10); }
   // 6/12: con gli orari ogni ora (weekend) il limite "distanza meno 10 minuti" (50') faceva un SECONDO giro nella stessa ora
   // (9:03 e 9:50: crediti in piu') e spostava i successivi (le 10 diventavano le 10:40). Con gli orari fissi: un giro per ora.
-  if (hours.length && !retry) { const why = scanTooSoon(lastOk, nowMs, h === Math.floor(start / 60) ? start % 60 : 0); if (why) return { scan: why }; }
-  else if (nowMs - lastOk < every * 60000 - 5 * 60000) return { scan: 'non ancora' };   // 5 minuti di tolleranza: il giro passa ogni 10
+  { const why = timeGate({ hours, retry, lastOk, nowMs, every, fromMin: h === Math.floor(start / 60) ? start % 60 : 0 }); if (why) return { scan: why }; }
   if (lastKo > lastOk && nowMs - lastKo < 30 * 60000) return { scan: 'in pausa dopo un errore' };    // chiave sbagliata o servizio giu': non insistere ogni 10 minuti
   if (await usedThisMonth(pool) >= c.monthlyCap - c.closeReserve) return { scan: 'tetto mensile' };
   const probe = resetProbe(nowMs, c.resetDay, (await pool.query(`SELECT COUNT(*)::int AS n FROM italia_requests WHERE ok AND quota_remaining IS NOT NULL AND at >= date_trunc('day', NOW() AT TIME ZONE 'Europe/Rome') AT TIME ZONE 'Europe/Rome'`)).rows[0].n);   // giorno di ricarica: una lettura per scoprire i crediti nuovi
@@ -1820,4 +1826,4 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   return out;
 }
 
-module.exports = { hm, startMinOf, isWeekendRome, needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
+module.exports = { timeGate, hm, startMinOf, isWeekendRome, needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };

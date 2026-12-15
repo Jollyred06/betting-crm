@@ -42,5 +42,12 @@ console.log('scansioni ogni 2 ore con paracadute: ok');
   assert.ok(I.scanTooSoon(0, sat('07:52'), 30), '8:52 sabato: finestra chiusa');
   assert.strictEqual(I.scanTooSoon(0, sat('08:05'), 0), null, '9:05: come sempre');
   console.log('weekend dalle 8:30: ok');
+  // 15/12: la riprova 20 minuti dopo deve partire (lunedi' 14/12 alle 16:01 Pinnacle vecchio su 44 partite su 58, nessuna riprova)
+  const at = mon('15:01'), now = at + 30 * 60000, hrs = c.scanHoursPlus;
+  assert.strictEqual(I.timeGate({ hours: hrs, retry: true, lastOk: at, nowMs: now, every: 50 }), null, 'riprova: si legge');
+  assert.ok(I.timeGate({ hours: hrs, retry: false, lastOk: at, nowMs: now, every: 50 }), 'senza riprova: fuori finestra');
+  assert.strictEqual(I.timeGate({ hours: hrs, lastOk: at, nowMs: at + 60 * 60000, every: 50 }), null, 'ora dopo: si legge');
+  assert.strictEqual(I.timeGate({ hours: [], lastOk: at, nowMs: at + 30 * 60000, every: 180 }), 'non ancora');
+  console.log('riprova dopo Pinnacle vecchio: ok');
 }
 }
