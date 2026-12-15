@@ -31,6 +31,7 @@ async function ensure(pool) {
   await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS sfav BOOLEAN');   // 🐺 13/12: Sfavorite (spente la sera stessa, colonna lasciata)
   await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS sicura BOOLEAN');   // 🎯 13/12 sera: risponde alla regola delle Sicure
   await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS pin_rise_done BOOLEAN');
+  await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS sbo_edge NUMERIC');   // 🅢 15/12: vantaggio della quota italiana contro SBOBet (senza margine)
   // 5/12 (Christian: "aggiungi dati alla banca dati IA"): la quota c'era ancora alla chiusura sui suoi siti? giocata o no (e perche')?
   // giorno, ora e livello del campionato. Solo misure: nessuna regola le usa.
   for (const col of ['close_ok BOOLEAN', 'played BOOLEAN', 'played_stake NUMERIC', 'skip_reason TEXT', 'weekday SMALLINT', 'ko_hour SMALLINT', 'major BOOLEAN'])
@@ -98,7 +99,7 @@ const resultOf = (sel, score) => { const m = /^(\d+)-(\d+)$/.exec(String(score |
 
 /** Puro: profilo delle partite buone (valore alla chiusura > 0) e ottime (buone e vinte), per caratteristica. */
 function summarize(rows) {
-  const all = rows.map(r => ({ ...r, odd: Number(r.odd), edge: Number(r.edge_pct), p: Number(r.win_prob) || null, clv: r.clv_pct == null ? null : Number(r.clv_pct), h: Number(r.hours_before), ba: r.books_above == null ? null : Number(r.books_above), pr: r.pin_rise == null ? null : Number(r.pin_rise) }));
+  const all = rows.map(r => ({ ...r, odd: Number(r.odd), edge: Number(r.edge_pct), p: Number(r.win_prob) || null, clv: r.clv_pct == null ? null : Number(r.clv_pct), h: Number(r.hours_before), ba: r.books_above == null ? null : Number(r.books_above), pr: r.pin_rise == null ? null : Number(r.pin_rise), sb: r.sbo_edge == null ? null : Number(r.sbo_edge), sbNew: T(r.seen_at) >= T(SBO.since) }));
   // 7/12 (Christian, "si"): quante ⭐ dello stesso girone nello stesso giorno. Il 15/11 e il 6/12 (Serie D girone I, 5 e 8 ⭐):
   // dalla 4ª in poi 5 vinte su 13 (6,4 attese), -17%. Se Pinnacle sbaglia un girone, sbagliano tutte: si misura verso le 100.
   const isStar = r => r.is_fav === true && !r.is_draw && r.edge >= 5 && r.odd >= 1.6 && r.odd <= 3;
@@ -160,6 +161,9 @@ function summarize(rows) {
     ['🎯 Sicure in casa', r => r.is_fav === true && !r.is_draw && r.selection === 'home' && r.odd >= 1.4 && r.odd < 1.8 && r.edge >= 3],
     ['🎯 Sicure in trasferta', r => r.is_fav === true && !r.is_draw && r.selection === 'away' && r.odd >= 1.4 && r.odd < 1.8 && r.edge >= 3],
     ['⭐ in casa', r => isStar(r) && r.selection === 'home'], ['⭐ in trasferta', r => isStar(r) && r.selection === 'away'],
+    // 🅢 15/12 (Christian: "si"): SBOBet come secondo giudice delle ⭐. D'accordo = anche contro SBOBet la quota vale almeno il 2% in piu'
+    ['🅢 ⭐ con SBOBet d\'accordo', r => isStar(r) && r.sb !== null && r.sb >= SBO.agree], ['🅢 ⭐ con SBOBet contro', r => isStar(r) && r.sb !== null && r.sb < SBO.agree],
+    ['🅢 ⭐ senza SBOBet', r => isStar(r) && r.sbNew && r.sb === null],
     ['📉 Pinnacle in calo', r => !r.is_draw && r.pr !== null && r.pr >= 1], ['📉 Pinnacle fermo o contro', r => !r.is_draw && r.pr !== null && r.pr < 1],
     ['📉 ⭐ con Pinnacle in calo', r => isStar(r) && r.pr !== null && r.pr >= 1],
     ['👥 5+ siti sopra Pinnacle', r => r.ba !== null && r.ba >= 5], ['👤 1–2 siti sopra Pinnacle', r => r.ba !== null && r.ba >= 1 && r.ba <= 2],
@@ -218,11 +222,25 @@ async function getAidb(pool) {
   } catch (e) { console.warn('aidb siti sopra:', e.message); }
   try { await fillExtra(pool); } catch (e) { console.warn('aidb dati in piu:', e.message); }
   try { await fillPinRise(pool); } catch (e) { console.warn('aidb pinnacle in calo:', e.message); }
+  try { await fillSbo(pool); } catch (e) { console.warn('aidb sbobet:', e.message); }
   const rows = (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct
     FROM ai_db a ORDER BY a.commence_time DESC LIMIT 20000`)).rows;
   return summarize(rows);
 }
 
+/** 🅢 15/12: SBOBet secondo giudice. Puro: vantaggio % della quota contro SBOBet senza margine, oppure null. */
+const SBO = { since: '2026-12-15T22:30:00Z', agree: 2 };
+function sboEdge(odd, selection, h, d, a) {
+  h = Number(h); d = Number(d); a = Number(a); const o = Number(odd), i = { home: 'home', draw: 'draw', away: 'away' }[selection];
+  if (!i || !(o > 1) || !(h > 1 && d > 1 && a > 1)) return null;
+  const p = require('./sharpSignals').noVigPower({ home: h, draw: d, away: a })[i];
+  return (o * p - 1) * 100;
+}
+async function fillSbo(pool) {
+  const rows = (await pool.query(`SELECT a.id, a.selection, a.odd, s.sbo_h, s.sbo_d, s.sbo_a FROM ai_db a JOIN LATERAL (SELECT sbo_h, sbo_d, sbo_a FROM italia_signals s
+    WHERE s.event_id = a.event_id AND s.selection = a.selection AND s.sbo_h IS NOT NULL ORDER BY s.created_at LIMIT 1) s ON true WHERE a.sbo_edge IS NULL AND a.seen_at >= $1 LIMIT 2000`, [SBO.since])).rows;
+  for (const r of rows) { const e = sboEdge(r.odd, r.selection, r.sbo_h, r.sbo_d, r.sbo_a); if (e !== null) await pool.query('UPDATE ai_db SET sbo_edge = $2 WHERE id = $1', [r.id, e]); }
+}
 const MY = ['888sport_it', 'eurobet', 'goldbet', 'snai'], IDX = { home: 0, draw: 1, away: 2 };
 /** Puro: sui siti di Christian la quota era ancora almeno al minimo alla chiusura? null se non misurata. */
 function closeOk(closeQuotes, selection, minOdd) {
@@ -258,4 +276,4 @@ async function fillExtra(pool) {
   for (const m of miss) { const ok = closeOk(m.close_quotes, m.selection, m.min_odd); if (ok !== null) await pool.query('UPDATE ai_db SET close_ok = $2 WHERE id = $1', [m.id, ok]); }
 }
 
-module.exports = { fillPinRise, boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };
+module.exports = { sboEdge, SBO, fillPinRise, boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };

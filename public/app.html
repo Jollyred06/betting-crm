@@ -1220,6 +1220,8 @@
         ${row('📉 ⭐ con Pinnacle in calo', g('📉 ⭐ con Pinnacle in calo'), 'solo le ⭐')}
         ${row('📈 Mercato a favore', g('📈 Mercato a favore'), 'possibile indice di accordo')}
         ${row('Vantaggio sopra il 12%', g('Vantaggio 12%+'), 'dal 13/12 a puntata normale')}
+        ${(() => { const a = g('🅢 ⭐ con SBOBet d\'accordo'), b = g('🅢 ⭐ con SBOBet contro'), z = g('🅢 ⭐ senza SBOBet'); const tot = (a ? a.settled : 0) + (b ? b.settled : 0);
+          return `<div class="prow"><span class="sdot info"></span><div><b>🅢 ⭐ con SBOBet secondo giudice</b> <small class="muted">dal 15/12: SBOBet è l'altro bookmaker di riferimento del fornitore. A 100 ⭐ si decide se usarlo come conferma</small><br><span class="muted tnum">${tot}/100 partite${a && a.settled ? ` · d'accordo: resa ${a.roiPct > 0 ? '+' : ''}${num(a.roiPct, 0)}%` : ''}${b && b.settled ? ` · contro: resa ${b.roiPct > 0 ? '+' : ''}${num(b.roiPct, 0)}%` : ''}${z && z.n ? ` · senza SBOBet ${z.n}` : ''}</span><div class="ostopbar" style="margin-top:4px"><i style="width:${Math.min(100, tot)}%"></i></div></div></div>`; })()}
         ${siteRows ? `<details class="pmore" style="margin-top:8px"><summary>🏪 Valore per sito (si decide a 50 partite)</summary>${siteRows}</details>` : ''}
         <h4 style="margin:12px 0 4px">✅ Già decise</h4>
         ${row('🅱️ Piano B', g('🅱️ Piano B'), 'fermato il 6/12: +0% su 161 partite (vince quanto dice Pinnacle); resta solo sulla carta')}

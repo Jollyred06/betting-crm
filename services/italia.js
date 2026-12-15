@@ -224,6 +224,9 @@ function findSignals(records, c, nowMs = Date.now()) {
     const over = 1 / pin.home + 1 / pin.draw + 1 / pin.away;
     if (over < 1 || over > 1.12) { dg.margine++; continue; }                // Pinnacle con margine strano: meglio non fidarsi
     const fair = noVigPower(pin);
+    // 🅢 15/12 (Christian: "si"): SBOBet, l'altro bookmaker di riferimento del feed, come secondo giudice (solo misura)
+    const sboB = books.find(b => b.key === 'sbobet'), sboQ = sboB && fresh(sboB, nowMs, c.maxStaleMin) ? trio(sboB.outcomes) : null;
+    const sbo = sboQ && (1 / sboQ.home + 1 / sboQ.draw + 1 / sboQ.away) >= 1 && (1 / sboQ.home + 1 / sboQ.draw + 1 / sboQ.away) <= 1.12 && coherent(sboQ, pin) ? [sboQ.home, sboQ.draw, sboQ.away] : null;
     const it = {};
     for (const b of books) {
       if (!c.books.includes(b.key)) continue;
@@ -249,7 +252,7 @@ function findSignals(records, c, nowMs = Date.now()) {
       out.push({
         event_id: r.event_id, league: r.league, home: r.home_team, away: r.away_team, commence_time: r.commence_time,
         selection: sel, book: best.book, odd: best.odd, fair_prob: fair[sel], edge_pct: edge,
-        pin: [pin.home, pin.draw, pin.away],
+        pin: [pin.home, pin.draw, pin.away], sbo,
         netwin_odd: nw, netwin_edge_pct: nw ? (nw * fair[sel] - 1) * 100 : null,
         quotes: Object.fromEntries(Object.entries(it).map(([bk, v]) => [bk, [v.q.home, v.q.draw, v.q.away]]))
       });
@@ -379,6 +382,7 @@ async function ensureTables(pool) {
   // fase del segnale: 'far' = uscito oltre 3 ore dal calcio d'inizio, 'near' = entro 3 ore. Per ogni partita ed esito
   // ci possono essere al massimo due righe: la prima uscita e la rilettura vicino al calcio d'inizio (serve alla F2).
   await pool.query(`ALTER TABLE italia_signals ADD COLUMN IF NOT EXISTS phase TEXT`);
+  for (const k of ['sbo_h', 'sbo_d', 'sbo_a']) await pool.query(`ALTER TABLE italia_signals ADD COLUMN IF NOT EXISTS ${k} NUMERIC(8,3)`);   // 🅢 15/12: SBOBet al segnale
   await pool.query(`UPDATE italia_signals SET phase = CASE WHEN commence_time - created_at <= INTERVAL '${NEAR_HOURS} hours' THEN 'near' ELSE 'far' END WHERE phase IS NULL`);
   await pool.query(`DROP INDEX IF EXISTS italia_signals_uniq`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS italia_signals_uniq2 ON italia_signals (event_id, selection, strategy, phase)`);
@@ -499,7 +503,7 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
     if (p.over) return { scan: `budget di oggi finito (${p.usedToday} su ${p.perDay})` };
   }
   const records = await fetchOdds(pool, c, {
-    bookmakers: [...new Set(['pinnacle', ...c.books, ...(c.bEnabled ? c.bBooks : []), ...(c.tEnabled ? c.tBooks : [])])].join(','),
+    bookmakers: [...new Set(['pinnacle', 'sbobet', ...c.books, ...(c.bEnabled ? c.bBooks : []), ...(c.tEnabled ? c.tBooks : [])])].join(','),   // 15/12: + SBOBet, secondo giudice (stessi crediti)
     commence_from: new Date(nowMs + c.minLeadMin * 60000).toISOString(),
     commence_to: new Date(nowMs + c.windowHours * 3600000).toISOString()
   }, 'scan', http);
@@ -530,10 +534,10 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   for (const [strategy, list] of [['I', found], ['B', foundB], ['T', foundT]]) {
     for (const s of list) {
       const r = await pool.query(
-        `INSERT INTO italia_signals (event_id, league, home, away, commence_time, selection, book, odd, fair_prob, edge_pct, pin_h, pin_d, pin_a, netwin_odd, netwin_edge_pct, quotes, strategy, phase)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) ON CONFLICT (event_id, selection, strategy, phase) DO NOTHING RETURNING id`,
+        `INSERT INTO italia_signals (event_id, league, home, away, commence_time, selection, book, odd, fair_prob, edge_pct, pin_h, pin_d, pin_a, netwin_odd, netwin_edge_pct, quotes, strategy, phase, sbo_h, sbo_d, sbo_a)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) ON CONFLICT (event_id, selection, strategy, phase) DO NOTHING RETURNING id`,
         [s.event_id, s.league, s.home, s.away, s.commence_time, s.selection, s.book, s.odd, s.fair_prob, s.edge_pct, s.pin[0], s.pin[1], s.pin[2], s.netwin_odd, s.netwin_edge_pct, JSON.stringify(s.quotes), strategy,
-         (T(s.commence_time) - nowMs) / 3600000 <= NEAR_HOURS ? 'near' : 'far']);
+         (T(s.commence_time) - nowMs) / 3600000 <= NEAR_HOURS ? 'near' : 'far', s.sbo ? s.sbo[0] : null, s.sbo ? s.sbo[1] : null, s.sbo ? s.sbo[2] : null]);
       if (r.rowCount) {
         // una rilettura di un segnale gia' avvisato non manda un secondo messaggio
         const again = (await pool.query(`SELECT COUNT(*)::int AS n FROM italia_signals WHERE event_id = $1 AND selection = $2 AND strategy = $3`, [s.event_id, s.selection, strategy])).rows[0].n > 1;
