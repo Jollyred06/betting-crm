@@ -15,12 +15,17 @@ const L = D.candidates([
   ev('d', [2.3, 3.2, 3.6], [2.65, 3.45, 3.3], '2026-12-08T09:10:00Z'),   // inizia tra 10 minuti -> fuori
 ], now);
 assert.deepStrictEqual(L.map(x => x.event_id + ':' + x.dc), ['b:1X', 'e:12', 'a:1X'], JSON.stringify(L));   // 13/12: anche e (12 a ~1,45, esce 70%: +1%)
-assert.ok(L.every(x => x.prob >= 2 / 3 && x.est >= 1.4 && x.edge >= 0), 'mai in perdita sulla carta');
-assert.strictEqual(D.minOddOf(0.75), 1.4); assert.strictEqual(D.minOddOf(0.7), 1.43); assert.strictEqual(D.minOddOf(2 / 3), 1.5);
+assert.ok(L.every(x => x.prob >= 2 / 3 && x.est >= 1.3 && x.edge >= 0), 'mai in perdita sulla carta');
+assert.strictEqual(D.minOddOf(0.75), 1.34); assert.strictEqual(D.minOddOf(0.8), 1.3); assert.strictEqual(D.minOddOf(0.9), 1.3);   // 15/12: da 1,30
+ assert.strictEqual(D.minOddOf(0.7), 1.43); assert.strictEqual(D.minOddOf(2 / 3), 1.5);
+{ // 15/12: da 1,30 entra la doppia molto probabile (1X ~82%, sito ~1,32) che con l'1,40 restava fuori
+  const L2 = D.candidates([ev('f', [1.85, 3.6, 5.5], [2.05, 3.9, 4.5])], now);
+  assert.strictEqual(L2.length, 1, JSON.stringify(L2)); assert.ok(L2[0].est >= 1.3 && L2[0].est < 1.4 && L2[0].prob > 0.8, JSON.stringify(L2));
+}
 assert.strictEqual(D.resultOf('1X', '1-1'), 'won'); assert.strictEqual(D.resultOf('1X', '0-2'), 'lost'); assert.strictEqual(D.resultOf('12', '2-2'), 'lost'); assert.strictEqual(D.resultOf('X2', null), null);
 (async () => {
   const pool = { query: async () => ({ rows: [], rowCount: 1 }) };
-  assert.ok((await D.markPlayed(pool, 1, '1,35')).error);           // sotto 1,40: non si gioca
+  assert.ok((await D.markPlayed(pool, 1, '1,25')).error);           // sotto 1,30: non si gioca
   assert.ok((await D.markPlayed(pool, 1, '1,52')).ok);
   console.log('doppia chance: ok');
 })().catch(e => { console.error(e); process.exit(1); });

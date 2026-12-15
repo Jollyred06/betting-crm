@@ -1083,7 +1083,7 @@
     return `<details class="fold"><summary><span>📏 Le regole di adesso</span><small>Stelle, Sicure, la più sicura, Svago, Doppia chance, Doppietta e protezioni</small></summary><div class="card3" style="margin-bottom:10px">
       ${li('⭐', '<b>Stelle</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata: 2% della cassa (1% se la cassa scende del 20% sotto il massimo), anche per le 🎯 Sicure. Si giocano in ordine ①②③, dalla quota più sopra il minimo; in coda la 4ª dello stesso girone e quelle trovate a meno di 2 ore dal via. A quota 2,50–3 +25% quando la fascia è confermata a 100 partite.')}
       ${li('🎈', '<b>Svago</b>: il risultato più probabile ma mai il pareggio, quota da 1,60; 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
-      ${li('🛡️', '<b>Doppia chance</b>: da quota 1,40, mai in perdita sulla carta (a 1,40 deve uscire almeno 7 volte su 10, da 1,50 2 su 3); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
+      ${li('🛡️', '<b>Doppia chance</b>: da quota 1,30, mai in perdita sulla carta (a 1,30 deve uscire almeno 77 volte su 100, a 1,40 7 su 10, da 1,50 2 su 3); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
       ${li('👑', '<b>La più sicura di oggi</b> (scalata): una al giorno, la favorita più probabile a quota 1,40–1,80 con valore dal 3%, mai il pareggio. Paroli 2 → 4 → 8 €: dopo una vinta sali, dopo 3 vinte di fila incassi e riparti da 2, dopo una persa torni a 2.')}
       ${li('🎰', '<b>Doppietta</b> (era il Colpaccio): ogni giorno una multipla delle 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito; 1 €, massimo 15 € di perdita al mese.')}
       ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate sempre in euro interi, uguali su tutti i siti.')}
@@ -1964,7 +1964,7 @@
   // 🛡️ 7/12 (Christian: doppie chance "da almeno 1,50 ma probabili", singole, 1 €): sotto lo Svago, come lo Svago.
   // La quota e' una STIMA dalle quote 1X2 del sito: si gioca solo se sul sito e' davvero almeno 1,50.
   // 13/12 sera: la quota minima di ogni doppia (da 1,40, mai sotto 1 / probabilita')
-  const dcMin = x => Math.max(1.4, Math.ceil(100 / Number(x.prob) - 1e-9) / 100);
+  const dcMin = x => Math.max(1.3, Math.ceil(100 / Number(x.prob) - 1e-9) / 100);
   function doppieHtml(D) {
     if (!D) return '';
     const S = D.stats || {}, nm = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'una delle due, niente pareggio' };
@@ -1992,7 +1992,7 @@
     const mine = openL.map(dcRow).join('') + (doneL.length ? `<details class="pmore fin"><summary><b>✅ Finite: ${dw} ${dw === 1 ? 'vinta' : 'vinte'} su ${doneL.length} · <span class="${cls(dp)}">${signedMoney(dp)}</span></b> <span class="muted">vedi</span></summary>${doneL.map(dcRow).join('')}</details>` : '');
     const dAct = !D.stopped && D.list.length, dLive = openL.length;
     return `<details class="fold quiet doppie"${dAct || dLive ? ' open' : ''}><summary><span>🛡️ Doppia chance</span><small>${dAct ? `<b class="act">● ${D.list.length} da giocare</b> · ` : dLive ? `${dLive} in gioco · ` : doneL.length ? `finite ${dw} vinte su ${doneL.length} · ` : ''}esce 7 volte su 10, da 1,40 · 1 €</small></summary>
-      <p class="muted" style="font-size:13.5px;margin:2px 0 6px">La quota del sito è <b>stimata</b>: controlla quella vera, e giocala solo se è almeno la <b>quota minima</b> della scheda (da 1,40: più è bassa, più deve essere probabile). Dentro il tetto dello Svago.${S.played ? ` Giocate ${S.played}${S.settled ? `, vinte ${S.won} su ${S.settled} · <b class="${cls(S.pnl)}">${signedMoney(S.pnl)}</b>` : ''}.` : ''}${S.paper && S.paper.n ? ` Sulla carta: ${S.paper.won} uscite su ${S.paper.n} (attese ${num(S.paper.expected, 1)}).` : ''}</p>
+      <p class="muted" style="font-size:13.5px;margin:2px 0 6px">La quota del sito è <b>stimata</b>: controlla quella vera, e giocala solo se è almeno la <b>quota minima</b> della scheda (da 1,30: più è bassa, più deve essere probabile). Dentro il tetto dello Svago.${S.played ? ` Giocate ${S.played}${S.settled ? `, vinte ${S.won} su ${S.settled} · <b class="${cls(S.pnl)}">${signedMoney(S.pnl)}</b>` : ''}.` : ''}${S.paper && S.paper.n ? ` Sulla carta: ${S.paper.won} uscite su ${S.paper.n} (attese ${num(S.paper.expected, 1)}).` : ''}</p>
       ${D.stopped ? '<p class="muted" style="margin:0;font-size:13.5px">Svago fermo: niente doppie chance fino a domani o al mese prossimo.</p>' : D.list.length ? D.list.map(card).join('') : '<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>'}
       ${mine ? `<div class="card3" style="margin-top:8px">${mine}</div>` : ''}</details>`;
   }
