@@ -156,6 +156,10 @@ function summarize(rows) {
     // 15/12: nel Cervello sotto 1,50 i segnali vincevano meno del previsto (23 su 29,9 attese): le Sicure divise in due fasce
     ['🎯 Sicure a quota 1,40–1,50', r => r.is_fav === true && !r.is_draw && r.odd >= 1.4 && r.odd < 1.5 && r.edge >= 3],
     ['🎯 Sicure a quota 1,50–1,80', r => r.is_fav === true && !r.is_draw && r.odd >= 1.5 && r.odd < 1.8 && r.edge >= 3],
+    // 15/12 (Christian: "2"): lo storico dice che le favorite in casa vincono piu' di quanto dice Pinnacle: casa contro trasferta
+    ['🎯 Sicure in casa', r => r.is_fav === true && !r.is_draw && r.selection === 'home' && r.odd >= 1.4 && r.odd < 1.8 && r.edge >= 3],
+    ['🎯 Sicure in trasferta', r => r.is_fav === true && !r.is_draw && r.selection === 'away' && r.odd >= 1.4 && r.odd < 1.8 && r.edge >= 3],
+    ['⭐ in casa', r => isStar(r) && r.selection === 'home'], ['⭐ in trasferta', r => isStar(r) && r.selection === 'away'],
     ['📉 Pinnacle in calo', r => !r.is_draw && r.pr !== null && r.pr >= 1], ['📉 Pinnacle fermo o contro', r => !r.is_draw && r.pr !== null && r.pr < 1],
     ['📉 ⭐ con Pinnacle in calo', r => isStar(r) && r.pr !== null && r.pr >= 1],
     ['👥 5+ siti sopra Pinnacle', r => r.ba !== null && r.ba >= 5], ['👤 1–2 siti sopra Pinnacle', r => r.ba !== null && r.ba >= 1 && r.ba <= 2],
