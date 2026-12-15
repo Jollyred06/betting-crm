@@ -1080,15 +1080,17 @@
   function rulesNowCard() {
     const li = (e, t) => `<div class="prow"><span style="width:22px;text-align:center">${e}</span><div>${t}</div></div>`;
     // 8/12: chiusa (si sa a memoria), aggiornata con doppia chance, colpaccio, ordine ①②③ e fascia 2,50–3; i gruppi fermati in una riga
-    return `<details class="fold"><summary><span>📏 Le regole di adesso</span><small>Stelle, Sicure, la più sicura, Svago, Doppia chance, Doppietta e protezioni</small></summary><div class="card3" style="margin-bottom:10px">
-      ${li('⭐', '<b>Stelle</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata: 2% della cassa (1% se la cassa scende del 20% sotto il massimo), anche per le 🎯 Sicure. Si giocano in ordine ①②③, dalla quota più sopra il minimo; in coda la 4ª dello stesso girone e quelle trovate a meno di 2 ore dal via. A quota 2,50–3 +25% quando la fascia è confermata a 100 partite.')}
-      ${li('🎈', '<b>Svago</b>: il risultato più probabile ma mai il pareggio, quota da 1,60; 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
+    return `<details class="fold"><summary><span>📏 Le regole di adesso</span><small>Stelle, Sicure, la più sicura, Svago, Doppia chance, Doppietta, protezioni e letture</small></summary><div class="card3" style="margin-bottom:10px">
+      ${li('⭐', '<b>Stelle</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata: 2% della cassa (1% se la cassa scende del 20% sotto il massimo), anche per le 🎯 Sicure. Si giocano in ordine ①②③, dalla quota più sopra il minimo; in coda e a 1 € la 4ª dello stesso girone e quelle trovate a meno di 2 ore dal via. A quota 2,50–3 +25% quando la fascia è confermata a 100 partite.')}
+      ${li('🎯', '<b>Sicure</b>: favorita di Pinnacle, mai il pareggio, quota 1,40–1,80, vantaggio dal 3%. Puntata come le ⭐ (2% della cassa), avviso con suono; non occupano i posti delle ⭐ ma contano nel freno di giornata.')}
+      ${li('🎈', '<b>Svago</b>: la favorita di Pinnacle, mai il pareggio, quota 1,60–3,50; 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
       ${li('🛡️', '<b>Doppia chance</b>: da quota 1,30, mai in perdita sulla carta (a 1,30 deve uscire almeno 77 volte su 100, a 1,40 7 su 10, da 1,50 2 su 3); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
       ${li('👑', '<b>La più sicura di oggi</b> (scalata): una al giorno, la favorita più probabile a quota 1,40–1,80 con valore dal 3%, mai il pareggio. Paroli 2 → 4 → 8 €: dopo una vinta sali, dopo 3 vinte di fila incassi e riparti da 2, dopo una persa torni a 2.')}
       ${li('🎰', '<b>Doppietta</b> (era il Colpaccio): ogni giorno una multipla delle 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito; 1 €, massimo 15 € di perdita al mese.')}
       ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate sempre in euro interi, uguali su tutti i siti.')}
       ${li('⛔', '<b>Mai</b>: pareggi e sfavorite (solo sulla carta), partite già iniziate, quote sotto il minimo, mercato girato contro.')}
-      ${li('⏸️', '<b>Fermati il 6/12</b>: Piano B (vantaggio 3–5%, +0% su 161 partite) e basket. Restano solo sulla carta; i dati sono conservati.')}
+      ${li('🕘', '<b>Letture</b>: nei feriali ogni ora dalle 9 alle 19; sabato e domenica alle 8:30 e poi ogni ora dalle 9 alle 21. Se Pinnacle arriva vecchio, si rilegge 20 minuti dopo; 🚨 la sentinella avvisa se 2 letture di fila vanno a vuoto o se una lettura prevista non parte.')}
+      ${li('⏸️', '<b>Fermati</b>: il 6/12 Piano B (vantaggio 3–5%, +0% su 161 partite) e basket; il 13/12 le 🐺 Sfavorite, sostituite dalle 🎯 Sicure. Restano solo sulla carta; i dati sono conservati.')}
     </div></details>`;
   }
   // 📊 COME STA ANDANDO (29/11): soldi veri, le tue giocate (vinte/attese e valore alla chiusura), il canone nell'archivio
