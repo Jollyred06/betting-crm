@@ -91,3 +91,11 @@ console.log('scalata Paroli 1-2-4: ok');
   assert.ok(Math.abs(L.pnl - (1.5 + 1.2 + 2.4 + 4.8 - 2)) < 1e-9, 'saldo ' + L.pnl);
   assert.strictEqual(S.ladder([{ id: 1, commence_time: t(12, 14), odd: 2.5, result: 'won' }], { nowMs: Date.parse(t(13, 20)) }).nextStake, 2, 'la prossima scelta e\' gia\' a 2 €');
   console.log('scalata 2-4-8 con incasso: ok'); }
+// 16/12 Al-Saqer – Al-Zulfi: scalata vinta e punteggio 0-3 -> i segnali rimasti "rinviata" si allineano; se non combaciano non si tocca niente
+(async () => {
+  const run = async rows => { const up = []; const n = await S.alignVoid({ query: async (q, p) => { if (/^SELECT/.test(q)) return { rows }; up.push(p); return { rowCount: 1 }; } }); return { n, up }; };
+  const row = { id: 1, selection: 'away', result_score: '0-3', scal_sel: 'away', scal_res: 'won' };
+  assert.deepStrictEqual(await run([row, { ...row, id: 2, selection: 'home' }]), { n: 2, up: [[1, 'won', '0-3'], [2, 'lost', '0-3']] });
+  assert.deepStrictEqual(await run([{ ...row, scal_res: 'lost' }]), { n: 0, up: [] });
+  console.log('scalata, segnali rinviati allineati: ok');
+})().catch(e => { console.error(e); process.exit(1); });

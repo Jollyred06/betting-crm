@@ -167,6 +167,26 @@ async function setResult(pool, id, result, score = null) {
   if (lastRead && Date.now() - lastRead.at < 3 * 3600000) { try { await record(pool, lastRead.merged, lastRead.books); } catch (e) { /* alla prossima scansione */ } }
   return true;
 }
+/**
+ * 16/12 (Al-Saqer – Al-Zulfi: rinviata a lunedi', poi giocata 0-3 e vinta): riaprire la giocata della scalata non toccava i segnali
+ * della stessa partita, che restavano "rinviata" e fuori dalle statistiche. Si allineano solo se la scalata e' chiusa vinta/persa E il
+ * punteggio della partita dice la stessa cosa; mai le partite giocate come ⭐ (li' un sito puo' aver rimborsato davvero).
+ */
+async function alignVoid(pool) {
+  const M = require('./migliori');
+  const rows = (await pool.query(`SELECT i.id, i.selection, g.result_score, s.selection AS scal_sel, s.result AS scal_res FROM italia_signals i
+    JOIN scalata_picks s ON s.event_id = i.event_id AND s.result IN ('won', 'lost') AND s.played_odd IS NOT NULL
+    JOIN goal_watch g ON g.event_id = i.event_id AND g.result_score ~ '^[0-9]+-[0-9]+$'
+    WHERE i.result = 'void' AND NOT EXISTS (SELECT 1 FROM played_bets p JOIN italia_signals x ON x.id = p.signal_id WHERE x.event_id = i.event_id)`)).rows;
+  let n = 0;
+  for (const r of rows) {
+    if (M.resultOf(r.scal_sel, r.result_score) !== r.scal_res) continue;   // non combaciano: si lascia decidere a Christian
+    await pool.query(`UPDATE italia_signals SET result = $2, result_score = $3, settled_at = NOW(), result_src = 'scalata', verify = NULL WHERE id = $1 AND result = 'void'`,
+      [r.id, M.resultOf(r.selection, r.result_score), r.result_score]);
+    n++;
+  }
+  return n;
+}
 async function settle(pool) {
   await ensure(pool);
   const M = require('./migliori');
@@ -174,6 +194,7 @@ async function settle(pool) {
   // 22/11: si chiudono da sole solo le giocate segnate come giocate (le altre diventano "non giocate" un'ora dopo l'inizio)
   const rows = (await pool.query(`SELECT s.id, s.selection, g.result_score FROM scalata_picks s JOIN goal_watch g ON g.event_id = s.event_id WHERE s.result IS NULL AND s.played_odd IS NOT NULL AND g.result_score ~ '^[0-9]+-[0-9]+$'`)).rows;
   for (const r of rows) await pool.query(`UPDATE scalata_picks SET result = $2, result_score = $3, settled_at = NOW() WHERE id = $1`, [r.id, M.resultOf(r.selection, r.result_score), r.result_score]);
+  try { await alignVoid(pool); } catch (e) { console.warn('scalata, segnali rinviati:', e.message); }
   return rows.length;
 }
 
@@ -265,4 +286,4 @@ async function setKellyCassa(pool, value) {
   await require('./calib').ensureCalib(pool); await require('./calib').saveState(pool, 'kelly_cassa', { value: v, at: new Date().toISOString() }); return v;
 }
 
-module.exports = { autoSkip, setPlayed, kellyNowOf, getKelly, withdrawScalata, baseFor, getScalataCassa, setScalataCassa, BOOK_MIN, minOf, ladderScore, pickScalata, reasonsOf, record, settle, setResult, ladder, getScalata, getKellyCassa, setKellyCassa, BASE, STEP, STOP, SINCE, stakeAt, PAROLI };
+module.exports = { alignVoid, autoSkip, setPlayed, kellyNowOf, getKelly, withdrawScalata, baseFor, getScalataCassa, setScalataCassa, BOOK_MIN, minOf, ladderScore, pickScalata, reasonsOf, record, settle, setResult, ladder, getScalata, getKellyCassa, setKellyCassa, BASE, STEP, STOP, SINCE, stakeAt, PAROLI };
