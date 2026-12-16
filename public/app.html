@@ -1086,7 +1086,7 @@
       ${li('⭐', '<b>Stelle</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata: 2% della cassa (1% se la cassa scende del 20% sotto il massimo), anche per le 🎯 Sicure. Si giocano in ordine ①②③, dalla quota più sopra il minimo; in coda e a 1 € la 4ª dello stesso girone, quelle trovate a meno di 2 ore dal via e quelle 🕐 presto (più di 6 ore al via, anche le Sicure). A quota 2,50–3 +25% quando la fascia è confermata a 100 partite.')}
       ${li('🎯', '<b>Sicure</b>: favorita di Pinnacle, mai il pareggio, quota 1,40–1,80, vantaggio dal 3%. Puntata come le ⭐ (2% della cassa), avviso con suono; non occupano i posti delle ⭐ ma contano nel freno di giornata.')}
       ${li('🎈', '<b>Svago</b>: la favorita di Pinnacle, mai il pareggio, quota 1,60–3,50; 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
-      ${li('🛡️', '<b>Doppia chance</b>: da quota 1,30, mai in perdita sulla carta (a 1,30 deve uscire almeno 77 volte su 100, a 1,40 7 su 10, da 1,50 2 su 3); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
+      ${li('🛡️', '<b>Doppia chance</b>: una al giorno, la più probabile (almeno 2 su 3), da quota 1,30; si accetta fino al 3% sotto la quota giusta (in media 3 centesimi per euro: è svago); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
       ${li('👑', '<b>La più sicura di oggi</b> (scalata): una al giorno, la favorita più probabile a quota 1,40–1,80 con valore dal 3%, mai il pareggio. Paroli 2 → 4 → 8 €: dopo una vinta sali, dopo 3 vinte di fila incassi e riparti da 2, dopo una persa torni a 2.')}
       ${li('🎰', '<b>Doppietta</b> (era il Colpaccio): ogni giorno una multipla delle 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito; 1 €, massimo 15 € di perdita al mese.')}
       ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate sempre in euro interi, uguali su tutti i siti.')}
@@ -1975,7 +1975,7 @@
   // 🛡️ 7/12 (Christian: doppie chance "da almeno 1,50 ma probabili", singole, 1 €): sotto lo Svago, come lo Svago.
   // La quota e' una STIMA dalle quote 1X2 del sito: si gioca solo se sul sito e' davvero almeno 1,50.
   // 13/12 sera: la quota minima di ogni doppia (da 1,40, mai sotto 1 / probabilita')
-  const dcMin = x => Math.max(1.3, Math.ceil(100 / Number(x.prob) - 1e-9) / 100);
+  const dcMin = x => Math.max(1.3, Math.ceil(100 * 0.97 / Number(x.prob) - 1e-9) / 100);   // 16/12: fino al 3% sotto la quota giusta
   function doppieHtml(D) {
     if (!D) return '';
     const S = D.stats || {}, nm = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'una delle due, niente pareggio' };

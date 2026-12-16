@@ -15,9 +15,13 @@ const L = D.candidates([
   ev('d', [2.3, 3.2, 3.6], [2.65, 3.45, 3.3], '2026-12-08T09:10:00Z'),   // inizia tra 10 minuti -> fuori
 ], now);
 assert.deepStrictEqual(L.map(x => x.event_id + ':' + x.dc), ['b:1X', 'e:12', 'a:1X'], JSON.stringify(L));   // 13/12: anche e (12 a ~1,45, esce 70%: +1%)
-assert.ok(L.every(x => x.prob >= 2 / 3 && x.est >= 1.3 && x.edge >= 0), 'mai in perdita sulla carta');
-assert.strictEqual(D.minOddOf(0.75), 1.34); assert.strictEqual(D.minOddOf(0.8), 1.3); assert.strictEqual(D.minOddOf(0.9), 1.3);   // 15/12: da 1,30
- assert.strictEqual(D.minOddOf(0.7), 1.43); assert.strictEqual(D.minOddOf(2 / 3), 1.5);
+assert.ok(L.every(x => x.prob >= 2 / 3 && x.est >= 1.3 && x.edge >= -3), 'dal 16/12 al massimo 3% sotto la quota giusta');
+assert.strictEqual(D.minOddOf(0.75), 1.3); assert.strictEqual(D.minOddOf(0.8), 1.3); assert.strictEqual(D.minOddOf(0.9), 1.3);   // 16/12: tolleranza 3%
+ assert.strictEqual(D.minOddOf(0.7), 1.39); assert.strictEqual(D.minOddOf(2 / 3), 1.46); assert.strictEqual(D.RULE.perDay, 1);
+{ // 16/12: entra una doppia poco sotto la quota giusta (1X ~73%, giusta 1,38, sito ~1,36: -1%) che prima restava fuori
+  const L3 = D.candidates([ev('g', [2.3, 3.3, 3.6], [2.4, 3.3, 3.2])], now);
+  assert.strictEqual(L3.length, 1, JSON.stringify(L3)); assert.ok(L3[0].edge < 0 && L3[0].edge > -3, JSON.stringify(L3));
+}
 { // 15/12: da 1,30 entra la doppia molto probabile (1X ~82%, sito ~1,32) che con l'1,40 restava fuori
   const L2 = D.candidates([ev('f', [1.85, 3.6, 5.5], [2.05, 3.9, 4.5])], now);
   assert.strictEqual(L2.length, 1, JSON.stringify(L2)); assert.ok(L2[0].est >= 1.3 && L2[0].est < 1.4 && L2[0].prob > 0.8, JSON.stringify(L2));

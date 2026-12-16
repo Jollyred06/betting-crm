@@ -12,9 +12,11 @@ const NAMES = { '888sport_it': '888sport', eurobet: 'Eurobet', goldbet: 'Goldbet
 // 13/12 sera (Christian: "le doppie chance non stanno uscendo, scendiamo a 1,40?" -> "si"): quota da 1,40, ma mai sotto il pareggio:
 // la quota deve valere almeno 1 / probabilita' (a 1,40 serve il 71%, a 1,45 il 69%, da 1,50 i 2 su 3 di prima). In 6 giorni ne erano uscite 2.
 // 15/12 (Christian: "abbassiamo le doppie chance a 1,30?" -> "prepara"): da 1,30, sempre mai sotto 1 / probabilita' (a 1,30 serve il 77%)
-const RULE = { minProb: 2 / 3, minOdd: 1.3, extraMargin: 0.02, perDay: 3, stake: 1, leadMin: 15 };
-/** Puro: la quota minima da giocare sul sito (mai in perdita sulla carta). */
-const minOddOf = prob => Math.max(RULE.minOdd, Math.ceil(100 / Number(prob) - 1e-9) / 100);
+// 16/12 (Christian: "non escono neanche le doppie chance" -> "si prepara"): si accetta fino al 3% sotto la quota giusta (svago:
+// in media 3 centesimi per euro giocato), ma UNA al giorno, la piu' probabile: circa 1 € al mese di costo
+const RULE = { minProb: 2 / 3, minOdd: 1.3, extraMargin: 0.02, tolerance: 0.03, perDay: 1, stake: 1, leadMin: 15 };
+/** Puro: la quota minima da giocare sul sito (dal 16/12 fino al 3% sotto la quota giusta). */
+const minOddOf = prob => Math.max(RULE.minOdd, Math.ceil(100 * (1 - RULE.tolerance) / Number(prob) - 1e-9) / 100);
 const DC = { '1X': ['home', 'draw'], X2: ['draw', 'away'], '12': ['home', 'away'] };
 const T = x => (x instanceof Date ? x.getTime() : Date.parse(x));
 
@@ -42,7 +44,7 @@ function candidates(merged, nowMs = Date.now()) {
       if (prob < RULE.minProb) continue;
       for (const b of (ev.bookmakers || []).filter(x => MY.includes(x.key))) {
         const est = estDc(trio(b.outcomes), dc);
-        if (!est || est < minOddOf(prob)) continue;   // 15/12: da 1,30 e mai sotto 1 / probabilita'
+        if (!est || est < minOddOf(prob)) continue;   // 16/12: da 1,30 e fino al 3% sotto 1 / probabilita'
         const c = { event_id: ev.event_id, dc, home: ev.home_team, away: ev.away_team, league: ev.league, commence_time: ev.commence_time, book: b.key, est, prob, edge: (prob * est - 1) * 100 };
         if (!best || c.prob > best.prob + 1e-9 || (Math.abs(c.prob - best.prob) < 1e-9 && c.est > best.est)) best = c;
       }
@@ -109,7 +111,7 @@ const outOf = sc => { const m = /^(\d+)-(\d+)$/.exec(String(sc || '')); if (!m) 
 /** Puro: esito di una doppia chance dal risultato. */
 function resultOf(dc, score) { const o = outOf(score); return o ? (DC[dc].includes(o) ? 'won' : 'lost') : null; }
 
-/** Per Oggi: le proposte di oggi (max 3, dalla piu' probabile, una per partita), le giocate e il conto. */
+/** Per Oggi: le proposte di oggi (max RULE.perDay, dal 16/12 una, dalla piu' probabile, una per partita), le giocate e il conto. */
 async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svagoPnlMonth = 0 } = {}) {
   await ensure(pool);
   const rows = (await pool.query(`SELECT d.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d
