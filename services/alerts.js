@@ -41,7 +41,7 @@ async function markOpened(pool, key) {
 }
 
 /** Puro: il testo della notifica per una scheda di getItalia. */
-function messageOf(r) {
+function messageOf(r, opts = {}) {
   const who = r.pick === '1' ? r.home : r.pick === '2' ? r.away : null;
   const pick = `${r.pick} · ${who ? 'vince ' + who : 'pareggio'}`;
   const book = r.play ? r.play.book : r.book, odd = r.play ? r.play.odd : r.odd;
@@ -50,7 +50,9 @@ function messageOf(r) {
   // 8/12: anche le ⭐ trovate a meno di 2 ore dal via sono a 1 € fisso (come sulla scheda)
   const soon = Date.parse(r.commence_time) - Date.parse(r.created_at || r.commence_time) < 2 * 3600000;
   // 13/12 (Christian: "prepara 2"): le ⭐ sopra il 12% non sono piu' a 1 € fisso
-  const stake = r.planB || r.svagoPick || (soon && !r.sicPick) ? '1 €' : 'la puntata è sulla scheda';   // 13/12: il «trovata tardi = 1 €» vale solo per le ⭐
+  // 16/12: 🕐 presto (piu' di 6 ore al via, finestra dei feriali a 12 ore): 1 € anche per le Sicure, finche' non si misura
+  const early = Date.parse(r.commence_time) - (opts.nowMs || Date.now()) > 6 * 3600000;
+  const stake = r.planB || r.svagoPick || (soon && !r.sicPick) || early ? (early ? '1 € (🕐 presto: sotto le 6 ore torna normale)' : '1 €') : 'la puntata è sulla scheda';   // 13/12: il «trovata tardi = 1 €» vale solo per le ⭐
   return {
     title: `${r.svagoPick ? '🎈 Svago' : r.sicPick ? '🎯 Sicura' : r.planB ? '🅱️ Piano B' : '⭐ Da giocare'}: ${r.home} – ${r.away}`,
     message: `${pick} su ${book} a ${n2(odd)} (minimo ${n2(r.min_odd || odd)})${alt2 ? `\noppure ${alt2[0]} a ${n2(alt2[1])}` : ''}\n💶 ${stake} · entro le ${hm(T(r.commence_time) - 30 * 60000)}`,

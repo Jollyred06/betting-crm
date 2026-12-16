@@ -56,6 +56,9 @@ function cfg(env = process.env) {
     minOdd: n('ITALIA_MIN_ODD', 1.3),
     maxOdd: n('ITALIA_MAX_ODD', 5),            // selezione B: quote alte troppo rischiose
     windowHours: n('ITALIA_WINDOW_HOURS', 6),  // selezione B: solo partite delle prossime 6 ore
+    // 16/12 (Christian: "nei feriali non esce piu' neanche una partita" -> "si"): nei feriali si guardano le prossime 12 ore
+    // (stessi crediti: odss fa pagare la lettura, non le partite). Le ⭐ a piu' di 6 ore dal via sono "presto": 1 € finche' non si misura
+    weekdayWindowHours: n('ITALIA_WINDOW_HOURS_WEEKDAY', 12),
     minLeadMin: n('ITALIA_MIN_LEAD_MIN', 15),  // non segnalare partite che iniziano tra meno di 15 minuti
     scanEveryMin: n('ITALIA_SCAN_EVERY_MIN', 180),
     fromHour: n('ITALIA_FROM_HOUR', 9), toHour: n('ITALIA_TO_HOUR', 22),
@@ -502,6 +505,8 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
     const p = odssPace(rem, (await pool.query(`SELECT COUNT(*)::int AS n FROM italia_requests WHERE at >= date_trunc('day', NOW())`)).rows[0].n, c.resetDay, nowMs);
     if (p.over) return { scan: `budget di oggi finito (${p.usedToday} su ${p.perDay})` };
   }
+  // 16/12: nei feriali finestra di 12 ore (weekend invariato)
+  if (!isWeekendRome(nowMs) && c.weekdayWindowHours > c.windowHours) c = { ...c, windowHours: c.weekdayWindowHours };
   const records = await fetchOdds(pool, c, {
     bookmakers: [...new Set(['pinnacle', 'sbobet', ...c.books, ...(c.bEnabled ? c.bBooks : []), ...(c.tEnabled ? c.tBooks : [])])].join(','),   // 15/12: + SBOBet, secondo giudice (stessi crediti)
     commence_from: new Date(nowMs + c.minLeadMin * 60000).toISOString(),

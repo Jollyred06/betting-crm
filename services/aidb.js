@@ -164,6 +164,8 @@ function summarize(rows) {
     // 🅢 15/12 (Christian: "si"): SBOBet come secondo giudice delle ⭐. D'accordo = anche contro SBOBet la quota vale almeno il 2% in piu'
     ['🅢 ⭐ con SBOBet d\'accordo', r => isStar(r) && r.sb !== null && r.sb >= SBO.agree], ['🅢 ⭐ con SBOBet contro', r => isStar(r) && r.sb !== null && r.sb < SBO.agree],
     ['🅢 ⭐ senza SBOBet', r => isStar(r) && r.sbNew && r.sb === null],
+    // 🕐 16/12: finestra dei feriali a 12 ore. ⭐ e Sicure viste a piu' di 6 ore dal via: a 1 € finche' non si misura
+    ['🕐 ⭐ presto (6–12 ore)', r => isStar(r) && r.h > 6 && r.h <= 12.5], ['🕐 🎯 Sicure presto (6–12 ore)', r => r.sicura === true && r.h > 6 && r.h <= 12.5],
     ['📉 Pinnacle in calo', r => !r.is_draw && r.pr !== null && r.pr >= 1], ['📉 Pinnacle fermo o contro', r => !r.is_draw && r.pr !== null && r.pr < 1],
     ['📉 ⭐ con Pinnacle in calo', r => isStar(r) && r.pr !== null && r.pr >= 1],
     ['👥 5+ siti sopra Pinnacle', r => r.ba !== null && r.ba >= 5], ['👤 1–2 siti sopra Pinnacle', r => r.ba !== null && r.ba >= 1 && r.ba <= 2],
