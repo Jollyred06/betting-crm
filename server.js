@@ -66,6 +66,8 @@ app.use('/api', (req, res, next) => {
   next();
 });
 app.use('/api/tracker', cache.middleware(5 * 60000));
+// 17/12: tempi del server per rotta (dopo la copia pronta: si misura il lavoro vero) -> /api/tracker/perf
+app.use('/api', require('./services/perf').middleware);
 app.use('/api', betsRouter);
 app.use('/api', runRouter);
 app.use('/api/admin', adminRouter);

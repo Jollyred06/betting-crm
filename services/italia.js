@@ -1539,11 +1539,13 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   const R = require('./results');
   try { await R.ensureResults(pool); } catch (e) { /* risultati facoltativi */ }
   // 3 novembre 2026 (velocita'): le letture indipendenti partono insieme invece che una dopo l'altra
+  // 17/12: ogni lettura col suo tempo (out.timing.parti), per trovare quella lenta
+  const tmp = TM.parti = {}, tm = (k, pr) => Promise.resolve(pr).then(v => { tmp[k] = Date.now() - T0; return v; });
   const [resultsStatus, allRes, used, lastRes] = await Promise.all([
-    R.resultsStatus(pool, env).catch(() => null),
-    require('./sigstore').rows(pool, { strategy, order: 'startDesc' }).then(rows => ({ rows })),
-    usedThisMonth(pool),
-    pool.query(`SELECT at, ok, kind, records, quota_remaining, note FROM italia_requests ORDER BY id DESC LIMIT 1`)]);
+    tm('risultati', R.resultsStatus(pool, env).catch(() => null)),
+    tm('segnali', require('./sigstore').rows(pool, { strategy, order: 'startDesc' }).then(rows => ({ rows }))),
+    tm('crediti', usedThisMonth(pool)),
+    tm('ultima', pool.query(`SELECT at, ok, kind, records, quota_remaining, note FROM italia_requests ORDER BY id DESC LIMIT 1`))]);
   const all = allRes.rows;
   TM.lista = Date.now() - T0;
   // 21/11/2026 (velocita', "quando metto che ho giocato e' lento"): le letture che dipendono solo dalla lista partono tutte
@@ -1555,8 +1557,14 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 22/11: dalla copia in memoria (era la lettura piu' pesante rimasta: ~0,5 MB a ogni calcolo della pagina)
     tq: soft(evsAll.length ? require('./sigstore').rows(pool, { strategy: 'T' }).then(rs => { const want = new Set(evsAll); return { rows: rs.filter(r => want.has(r.event_id)).map(r => ({ event_id: r.event_id, phase: r.phase, quotes: r.quotes, created_at: r.created_at })) }; }) : { rows: [] }),
     pin: soft(top30.length ? pool.query(`SELECT event_id, pin_h, pin_d, pin_a, updated_at FROM goal_watch WHERE event_id = ANY($1)`, [top30]) : { rows: [] }),
-    hist: soft(top30.length ? pinHistory(pool, top30) : null), alerts: soft(require('./alerts').alertTimes(pool)), playedSum: soft(PL.getPlayed(pool)), team: soft(require('./team').stateOf(pool)), rem: soft(lastRemaining(pool))
+    hist: soft(top30.length ? pinHistory(pool, top30) : null), alerts: soft(require('./alerts').alertTimes(pool)), playedSum: soft(PL.getPlayed(pool)), team: soft(require('./team').stateOf(pool)), rem: soft(lastRemaining(pool)),
+    // 17/12 (Christian: "più fluido"): anche queste letture partono subito, insieme alle altre (prima 6 viaggi in fila verso Supabase)
+    cashBC: soft(require('./bookcash').getBookCash(pool)), boost: soft(require('./aidb').boost2530(pool)),
+    scalRows: soft(pool.query(`SELECT event_id, played_odd, book FROM scalata_picks WHERE result IS NULL OR result NOT IN ('won', 'lost', 'skip', 'void')`)),
+    svShown: soft(require('./calib').loadState(pool, 'svago_shown')), sicShown: soft(require('./calib').loadState(pool, 'sic_shown'))
   } : {};
+  if (isI) pre.plan = soft(pre.rem.then(remS => (remS !== null && remS !== undefined ? planOf(pool, c, remS) : null)));
+  for (const k of Object.keys(pre)) pre[k] = tm(k, pre[k]);   // 17/12: tempi di ogni lettura in out.timing.parti
   const rows = primaryRows(all);   // le misure restano sulla prima uscita; la F2 guarda anche le riletture
   const last = lastRes.rows[0] || null;
   const byBook = [...new Set(rows.map(r => r.book))].map(b => ({ book: BOOK_NAMES[b] || b, ...stats(rows.filter(r => r.book === b)) })).sort((a, b) => b.signals - a.signals);
@@ -1709,7 +1717,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     let budget = budgetOf(playedSum, budgetCfg(env));
     // 26/11/2026 (Christian): il budget in alto sono i soldi veri, come il termometro (versati -> sui siti), non 100 € + le giocate di prova
     let cashBC = null;
-    try { cashBC = await require('./bookcash').getBookCash(pool); budget = realBudget(budget, cashBC, env); } catch (e) { /* senza saldi: come prima */ }
+    try { cashBC = await pre.cashBC; if (cashBC) budget = realBudget(budget, cashBC, env); } catch (e) { /* senza saldi: come prima */ }   // 17/12: letta in anticipo
     // 29/11 (Christian): fino al 14/12 prima Snai (bonus da consumare), poi a parità di quota il sito con più soldi
     if (isI) { const cash = {}; for (const b of (cashBC && cashBC.books) || []) if (b.saldo != null) cash[b.name] = Number(b.saldo);
       for (const r of out.recent) { if (r.played || !r.alt || !r.min_odd) continue; const p = choosePlay(r.alt, Number(r.min_odd), { cash }); if (p) { r.play = { book: p.book, odd: p.odd }; if (p.bonus) r.snaiBonus = true; } } }
@@ -1718,7 +1726,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     const sfc = sicCfg(env), sfb = sicBudget((playedSum && playedSum.items) || [], sfc);
     out.sicBudget = sfb;
     try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12
-    try { const remS = await pre.rem; const pl = remS !== null ? await planOf(pool, c, remS) : null; out.scanHours = pl && pl.hours ? pl.hours : c.scanHours; } catch (e) { out.scanHours = c.scanHours; }
+    try { const pl = await pre.plan; out.scanHours = pl && pl.hours ? pl.hours : c.scanHours; } catch (e) { out.scanHours = c.scanHours; }
     out.budget = budget;
     const bc = budgetCfg(env);
     out.bestOnlySafe = bc.onlySafe; out.bestRule = bc.rule; out.myBooks = c.myBooks.map(k => BOOK_NAMES[k] || k);
@@ -1726,7 +1734,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     if (team) bc.noAwayThin = bc.noAwayThin && team.muro !== false;
     out.team = team;
     // 22/11: una partita gia' scelta dalla scalata (non ancora finita) non va anche nelle ⭐: ogni partita in un solo metodo
-    let scalEv = new Set(), scalOdd = new Map(); try { const sr = (await pool.query(`SELECT event_id, played_odd, book FROM scalata_picks WHERE result IS NULL OR result NOT IN ('won', 'lost', 'skip', 'void')`)).rows; scalEv = new Set(sr.map(r => r.event_id)); for (const x of sr) if (Number(x.played_odd) > 1) scalOdd.set(x.event_id, { odd: Number(x.played_odd), book: x.book }); } catch (e) { /* facoltativo */ }
+    let scalEv = new Set(), scalOdd = new Map(); try { const sr = ((await pre.scalRows) || { rows: [] }).rows; scalEv = new Set(sr.map(r => r.event_id)); for (const x of sr) if (Number(x.played_odd) > 1) scalOdd.set(x.event_id, { odd: Number(x.played_odd), book: x.book }); } catch (e) { /* facoltativo */ }
     for (const r of out.recent) if (scalEv.has(r.event_id)) { r.inScalata = true; if (scalOdd.has(r.event_id)) r.scalPlayed = scalOdd.get(r.event_id); }
     // 27/11 (Christian): CANONE = favorita di Pinnacle, non pareggio, quota fino a 3 (archivio: +22% su 118, stabile nei due periodi).
     // Pareggi e non favorite fuori dai soldi (-12% su 100): restano nei segnali e nell'archivio, misurati sulla carta.
@@ -1744,7 +1752,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     out.best = [...out.best, ...out.planB];
     const bestSet = new Set(out.best), nowV = Date.now();
     // 💪 7/12: ⭐ a quota 2,50–3 +25% quando la fascia e' confermata a 100 partite (lo applica la pagina sulla puntata Kelly)
-    try { out.boost2530 = await require('./aidb').boost2530(pool); } catch (e) { out.boost2530 = null; }
+    try { out.boost2530 = (await pre.boost) || null; } catch (e) { out.boost2530 = null; }
     // 🎰 7/12: il colpaccio (dal 13/12 Doppietta) si sceglie piu' sotto, dopo le 🎯 Sicure
     for (const r of out.recent) r.verdict = verdictOf(r, { best: bestSet, budget, bc, nowMs: nowV, toHour: c.toHour });
     for (const r of out.recent) if (r.inScalata && !r.played) r.verdict = { play: 'scalata', text: r.scalPlayed ? `già giocata a ${String(r.scalPlayed.odd.toFixed(2)).replace('.', ',')}` : 'segnala la quota dalla pagina Oggi, nella scheda della scalata' };   // 29/11 (Christian): non "NON GIOCARE" in rosso
@@ -1753,7 +1761,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 22/11/2026 (Christian: "lo Svago sembra instabile"): una partita entrata nella lista ci RESTA finche' non la giochi, la scarti o
     // inizia. Prima spariva e ricompariva quando la quota si muoveva (fuori dallo Svago se il sito pagava un po' meno o il favorito cambiava).
     // Se non va piu' bene resta con l'avviso "non giocarla". Le partite gia' mostrate si salvano (calib_state 'svago_shown').
-    let shown = new Map(); try { shown = new Map(((await require('./calib').loadState(pool, 'svago_shown')) || []).map(x => [Number(x.id), x.t])); } catch (e) { /* facoltativo */ }
+    let shown = new Map(); try { shown = new Map(((await pre.svShown) || []).map(x => [Number(x.id), x.t])); } catch (e) { /* facoltativo */ }
     const alive = r => !r.played && !r.skipped && T(r.commence_time) > nowV && !bestSet.has(r.id);
     const sticky = sb.stopped ? [] : out.recent.filter(r => shown.has(Number(r.id)) && alive(r));
     for (const r of sticky) if (!svagoOk(r)) r.svagoWarn = !r.play ? 'la quota è scesa sotto la minima sui tuoi siti' : !r.svago ? 'non è più il risultato più probabile o la quota è cambiata' : (r.market && r.market.dir === 'contro') ? 'il mercato si è girato contro' : 'non va più bene';
@@ -1768,7 +1776,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     const svSet = new Set(out.svagoList);
     // 🎯 13/12: le Sicure, come lo Svago (una volta in lista ci restano finche' non le giochi, le scarti o iniziano)
     const sicOk = r => r.sicura && !bestSet.has(r.id) && !svSet.has(r.id) && !r.inScalata && r.play && !r.played && !r.skipped && T(r.commence_time) > nowV && !(r.market && r.market.dir === 'contro') && !budget.stopped;
-    let shownF = new Map(); try { shownF = new Map(((await require('./calib').loadState(pool, 'sic_shown')) || []).map(x => [Number(x.id), x.t])); } catch (e) { /* facoltativo */ }
+    let shownF = new Map(); try { shownF = new Map(((await pre.sicShown) || []).map(x => [Number(x.id), x.t])); } catch (e) { /* facoltativo */ }
     const stickyF = sfb.stopped ? [] : out.recent.filter(r => shownF.has(Number(r.id)) && alive(r) && !svSet.has(r.id));
     for (const r of stickyF) if (!sicOk(r)) r.sicWarn = !r.play ? 'la quota è scesa sotto la minima sui tuoi siti' : (r.market && r.market.dir === 'contro') ? 'il mercato si è girato contro' : 'la quota non ha più abbastanza valore';
     const freshF = sfb.stopped ? [] : out.recent.filter(r => sicOk(r) && !shownF.has(Number(r.id))).sort((a, b) => T(a.commence_time) - T(b.commence_time));

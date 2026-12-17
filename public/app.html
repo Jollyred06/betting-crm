@@ -650,13 +650,19 @@
   // 22/11: se il server manda una copia vecchia (X-Stale) la sta gia' rifacendo: dopo qualche secondo si richiede e, se e' cambiata, si ridisegna
   const staleTry = new Map();
   async function fetchRaw(url) {
-    const r = await fetch(url); let raw, d;
+    // 17/12 (Christian: "che non si rompa"): una lettura che non risponde in 45 secondi si ferma con un errore chiaro invece di
+    // lasciare la pagina appesa (il server gratuito che si sveglia ci mette al massimo ~30 secondi)
+    const ac = typeof AbortController === 'function' ? new AbortController() : null, to = ac ? setTimeout(() => ac.abort(), 45000) : null;
+    let r; try { r = await fetch(url, ac ? { signal: ac.signal } : undefined); } catch (e) { throw new Error(e && e.name === 'AbortError' ? 'il server non risponde (45 s): riprova tra poco' : (e && e.message) || 'connessione'); } finally { if (to) clearTimeout(to); }
+    let raw, d;
     if (typeof r.text === 'function') { raw = await r.text(); d = JSON.parse(raw); } else { d = await r.json(); raw = JSON.stringify(d); }
     if (d && d.error && !Array.isArray(d)) throw new Error(d.error);
     const stale = r.headers && typeof r.headers.get === 'function' && r.headers.get('X-Stale') === '1';
-    if (stale && (staleTry.get(url) || 0) < 3) {
+    // 17/12: il server ricalcola /italia in 5-15 secondi dopo un salvataggio: si riprova fino a 6 volte, sempre piu' distanziate
+    // (4, 6, 8... secondi: ~45 secondi in tutto). Prima 3 volte ogni 5 secondi: a volte la copia nuova arrivava dopo e restava quella vecchia
+    if (stale && (staleTry.get(url) || 0) < 6) {
       staleTry.set(url, (staleTry.get(url) || 0) + 1);
-      setTimeout(() => fetchRaw(url).then(x => { if (x.raw !== raw) { swrPut(url, x.d, x.raw); lastOk.set(url, x.d); memo.set(url, { at: Date.now(), p: Promise.resolve(x.d) }); redraw(); } }).catch(() => {}), 5000);
+      setTimeout(() => fetchRaw(url).then(x => { if (x.raw !== raw) { swrPut(url, x.d, x.raw); lastOk.set(url, x.d); memo.set(url, { at: Date.now(), p: Promise.resolve(x.d) }); redraw(); } }).catch(() => {}), 2000 + 2000 * (staleTry.get(url) || 1));
     } else if (!stale) staleTry.delete(url);
     return { d, raw };
   }
