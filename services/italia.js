@@ -59,6 +59,7 @@ function cfg(env = process.env) {
     // 16/12 (Christian: "nei feriali non esce piu' neanche una partita" -> "si"): nei feriali si guardano le prossime 12 ore
     // (stessi crediti: odss fa pagare la lettura, non le partite). Le ⭐ a piu' di 6 ore dal via sono "presto": 1 € finche' non si misura
     weekdayWindowHours: n('ITALIA_WINDOW_HOURS_WEEKDAY', 12),
+    weekendWindowHours: n('ITALIA_WINDOW_HOURS_WEEKEND', 12),   // 17/12 sera: anche nel weekend 12 ore
     minLeadMin: n('ITALIA_MIN_LEAD_MIN', 15),  // non segnalare partite che iniziano tra meno di 15 minuti
     scanEveryMin: n('ITALIA_SCAN_EVERY_MIN', 180),
     fromHour: n('ITALIA_FROM_HOUR', 9), toHour: n('ITALIA_TO_HOUR', 22),
@@ -510,12 +511,20 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
     if (p.over) return { scan: `budget di oggi finito (${p.usedToday} su ${p.perDay})` };
   }
   // 16/12: nei feriali finestra di 12 ore (weekend invariato)
-  if (!isWeekendRome(nowMs) && c.weekdayWindowHours > c.windowHours) c = { ...c, windowHours: c.weekdayWindowHours };
-  const records = await fetchOdds(pool, c, {
-    bookmakers: [...new Set(['pinnacle', 'sbobet', ...c.books, ...(c.bEnabled ? c.bBooks : []), ...(c.tEnabled ? c.tBooks : [])])].join(','),   // 15/12: + SBOBet, secondo giudice (stessi crediti)
+  // 17/12 sera (Christian: "nel weekend sono con la mia compagna" -> "prepara"): 12 ore anche nel weekend, cosi' alle 8:30-10 si vede
+  // quasi tutta la giornata (le ⭐ a piu' di 6 ore dal via sono "presto": 1 € finche' non si misura)
+  const win = isWeekendRome(nowMs) ? c.weekendWindowHours : c.weekdayWindowHours;
+  if (win > c.windowHours) c = { ...c, windowHours: win };
+  const bookList = [...new Set(['pinnacle', 'sbobet', ...c.books, ...(c.bEnabled ? c.bBooks : []), ...(c.tEnabled ? c.tBooks : [])])].join(',');   // 15/12: + SBOBet, secondo giudice (stessi crediti)
+  let records = await fetchOdds(pool, c, {
+    bookmakers: bookList,
     commence_from: new Date(nowMs + c.minLeadMin * 60000).toISOString(),
     commence_to: new Date(nowMs + c.windowHours * 3600000).toISOString()
   }, 'scan', http);
+  // il sabato mattina 12 ore possono superare le 5.000 quote di una risposta: solo allora si legge a parte la seconda meta' (1 credito in piu')
+  if (records.length >= 5000 && c.windowHours > 6) {
+    try { records = records.concat(await fetchOdds(pool, c, { bookmakers: bookList, commence_from: new Date(nowMs + 6 * 3600000).toISOString(), commence_to: new Date(nowMs + c.windowHours * 3600000).toISOString() }, 'scan2', http)); } catch (e) { /* si va avanti con la prima parte */ }
+  }
   if (!pinBoardDropped) { pinBoardDropped = true; try { await pool.query('DROP TABLE IF EXISTS pin_board'); } catch (e) { /* facoltativo */ } }   // quote maggiorate tolte il 1° novembre
   // ⚽ gol: prezzo 1X2 di Pinnacle di tutte le partite viste (gratis) e, se accese, le quote Over/Under (una richiesta in piu')
   let golOut = {};

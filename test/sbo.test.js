@@ -23,7 +23,7 @@ assert.ok(e > 2 && e < 15, String(e)); assert.strictEqual(A.sboEdge(3.8, 'draw',
 console.log('SBOBet secondo giudice: ok');
 // 🕐 16/12: finestra dei feriali a 12 ore, notifica "presto" a 1 €
 {
-  const c2 = it.cfg({ ODSS_API_KEY: 'x' }); assert.strictEqual(c2.weekdayWindowHours, 12); assert.strictEqual(c2.windowHours, 6);
+  const c2 = it.cfg({ ODSS_API_KEY: 'x' }); assert.strictEqual(c2.weekdayWindowHours, 12); assert.strictEqual(c2.weekendWindowHours, 12); assert.strictEqual(c2.windowHours, 6);   // 17/12 sera: 12 ore anche nel weekend
   const AL = require('../services/alerts'), now = Date.parse('2026-12-16T09:00:00Z');
   const base = { pick: '1', home: 'A', away: 'B', book: 'Snai', odd: 2.1, min_odd: 2.0, created_at: new Date(now).toISOString() };
   const far = AL.messageOf({ ...base, commence_time: new Date(now + 9 * 3600e3).toISOString() }, { nowMs: now });
