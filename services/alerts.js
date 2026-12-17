@@ -52,7 +52,10 @@ function messageOf(r, opts = {}) {
   // 13/12 (Christian: "prepara 2"): le ⭐ sopra il 12% non sono piu' a 1 € fisso
   // 16/12: 🕐 presto (piu' di 6 ore al via, finestra dei feriali a 12 ore): 1 € anche per le Sicure, finche' non si misura
   const early = Date.parse(r.commence_time) - (opts.nowMs || Date.now()) > 6 * 3600000;
-  const stake = r.planB || r.svagoPick || (soon && !r.sicPick) || early ? (early ? '1 € (🕐 presto: sotto le 6 ore torna normale)' : '1 €') : 'la puntata è sulla scheda';   // 13/12: il «trovata tardi = 1 €» vale solo per le ⭐
+  // ⚡ 17/12: le regole applicate da Christian in Analisi → Decisioni (tornano a puntata normale)
+  const F = require('./decisioni').flag, early1 = early && !(r.sicPick ? F('presto_sic') : F('presto_star')), soon1 = soon && !r.sicPick && !F('late2h');
+  const sbo1 = !r.sicPick && !r.svagoPick && !r.planB && F('sbo_contro') && r.sbo_edge != null && Number(r.sbo_edge) < 2;
+  const stake = r.planB || r.svagoPick || soon1 || early1 || sbo1 ? (early1 ? '1 € (🕐 presto: sotto le 6 ore torna normale)' : '1 €') : 'la puntata è sulla scheda';   // 13/12: il «trovata tardi = 1 €» vale solo per le ⭐
   return {
     title: `${r.svagoPick ? '🎈 Svago' : r.sicPick ? '🎯 Sicura' : r.planB ? '🅱️ Piano B' : '⭐ Da giocare'}: ${r.home} – ${r.away}`,
     message: `${pick} su ${book} a ${n2(odd)} (minimo ${n2(r.min_odd || odd)})${alt2 ? `\noppure ${alt2[0]} a ${n2(alt2[1])}` : ''}\n💶 ${stake} · entro le ${hm(T(r.commence_time) - 30 * 60000)}`,

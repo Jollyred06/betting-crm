@@ -310,6 +310,17 @@ router.get('/odss-books', async (req, res) => {
     res.json({ n: odssBooks.books.length, sharp: odssBooks.books.filter(b => sharp.test(b.key + ' ' + (b.name || ''))), books: odssBooks.books });
   } catch (err) { res.status(500).json({ error: (err.response && err.response.status) ? `odss ${err.response.status}` : err.message }); }
 });
+// ⚡ 17/12 (Christian: "prepara"): le idee pronte da decidere (valore alla chiusura) e le regole nate dai dati; decide sempre Christian
+router.get('/decisioni', async (req, res) => {
+  try { res.json(await require('../services/decisioni').getDecisioni(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/decisioni/:id/:action', async (req, res) => {
+  if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
+  try {
+    if (!['applica', 'lascia', 'annulla'].includes(req.params.action)) return res.status(400).json({ error: 'azione sconosciuta' });
+    res.json(await require('../services/decisioni').decide(pool, req.params.id, req.params.action));
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
 router.get('/aidb', async (req, res) => {
   try { res.json(await require('../services/aidb').getAidb(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });

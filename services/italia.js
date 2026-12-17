@@ -539,6 +539,10 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   // 22/11 sera: Sicure sulla carta e Migliori sulla carta spente (verdetto: vincono spesso ma perdono; il Bivio fa meglio). Dati in archivio.
   // 🏆 le migliori del giorno sulla carta (20/11): fiducia + valore + quadro buono, stessa richiesta
   // 🧭 il bivio sulla carta (22/11): per ogni partita la giocata che fa crescere di piu' la cassa, stessa richiesta
+  // ⚡ 17/12: le regole applicate da Christian (Analisi → Decisioni) prima di scegliere e avvisare; poi, senza fermare la lettura,
+  // l'avviso se un'idea e' pronta da decidere (al massimo ogni 3 ore)
+  try { await require('./decisioni').refresh(pool, { nowMs }); } catch (e) { /* restano le ultime */ }
+  require('./decisioni').notify(pool, { nowMs }).catch(e => console.warn('decisioni avviso:', e.message));
   try { golOut.bivioCarta = await require('./bivio').record(pool, mergedAll, c.myBooks, nowMs); } catch (e) { golOut.erroreBivio = e.message; }
   // 🪜 la scalata (21/11): la giocata del giorno, fissata alla prima scansione che la trova
   try { golOut.scalata = await require('./scalata').record(pool, mergedAll, c.myBooks, nowMs); } catch (e) { golOut.erroreScalata = e.message; }
@@ -1370,7 +1374,9 @@ function isSicura(r) {
   const mine = r.selection === 'home' ? h : a, other = r.selection === 'home' ? a : h;
   if (!(mine < other)) return false;   // solo la favorita di Pinnacle
   const odd = r.play ? Number(r.play.odd) : Number(r.odd), fair = Number(r.fair_prob);
-  if (!(odd >= SIC.minOdd && odd < SIC.maxOdd) || !(fair > 0)) return false;
+  // ⚡ 17/12: se Christian applica "Sicure da 1,50" (Analisi → Decisioni) la soglia sale
+  const minO = require('./decisioni').flag('sic150') ? 1.5 : SIC.minOdd;
+  if (!(odd >= minO && odd < SIC.maxOdd) || !(fair > 0)) return false;
   return (odd * fair - 1) * 100 >= SIC.minEdge;   // vantaggio sulla quota da giocare
 }
 /** Puro: quante Sicure oggi e se si possono ancora giocare (nessun tetto al giorno se SIC_PER_DAY non c'e'; vale il freno del giorno). */
@@ -1575,12 +1581,13 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     pin: soft(top30.length ? pool.query(`SELECT event_id, pin_h, pin_d, pin_a, updated_at FROM goal_watch WHERE event_id = ANY($1)`, [top30]) : { rows: [] }),
     hist: soft(top30.length ? pinHistory(pool, top30) : null), alerts: soft(require('./alerts').alertTimes(pool)), playedSum: soft(PL.getPlayed(pool)), team: soft(require('./team').stateOf(pool)), rem: soft(lastRemaining(pool)),
     // 17/12 (Christian: "più fluido"): anche queste letture partono subito, insieme alle altre (prima 6 viaggi in fila verso Supabase)
-    cashBC: soft(require('./bookcash').getBookCash(pool)), boost: soft(require('./aidb').boost2530(pool)),
+    cashBC: soft(require('./bookcash').getBookCash(pool)), boost: soft(require('./aidb').boost2530(pool)), dec: soft(require('./decisioni').refresh(pool)),
     scalRows: soft(pool.query(`SELECT event_id, played_odd, book FROM scalata_picks WHERE result IS NULL OR result NOT IN ('won', 'lost', 'skip', 'void')`)),
     svShown: soft(require('./calib').loadState(pool, 'svago_shown')), sicShown: soft(require('./calib').loadState(pool, 'sic_shown'))
   } : {};
   if (isI) pre.plan = soft(pre.rem.then(remS => (remS !== null && remS !== undefined ? planOf(pool, c, remS) : null)));
   for (const k of Object.keys(pre)) pre[k] = tm(k, pre[k]);   // 17/12: tempi di ogni lettura in out.timing.parti
+  if (isI) await pre.dec;   // ⚡ 17/12: le regole applicate (es. Sicure da 1,50) devono esserci prima di scegliere le schede
   const rows = primaryRows(all);   // le misure restano sulla prima uscita; la F2 guarda anche le riletture
   const last = lastRes.rows[0] || null;
   const byBook = [...new Set(rows.map(r => r.book))].map(b => ({ book: BOOK_NAMES[b] || b, ...stats(rows.filter(r => r.book === b)) })).sort((a, b) => b.signals - a.signals);
@@ -1698,6 +1705,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
       coppe: isCoppe(r),
       svago: isSvago(r),
       sicura: isSicura(r),   // 🎯 13/12
+      sbo_edge: (() => { const v = require('./aidb').sboEdge(r.odd, r.selection, r.sbo_h, r.sbo_d, r.sbo_a); return v === null ? null : Math.round(v * 10) / 10; })(),   // 🅢 17/12: per la decisione «SBOBet contro»
       guess: (() => { const GS = require('./guess'), f = firstRowOf.get(sigKey(r)) || r, g = GS.guessOf(f.pin_h, f.pin_d, f.pin_a), a = GS.aiGuess(f, latestPin(r), calAi, require('./calib').adjust, wAi, eloAi ? eloAi(r.home, r.away) : null);
         return g ? { pick: g.pick, prob: g.prob, ai: a ? { pick: a.pick, prob: a.prob, movedPts: a.movedPts } : null } : null; })(),
       paper: PAPER.groups.filter(g => isPaperGroup(r, g)).map(g => g.key),
@@ -1773,6 +1781,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     const bestSet = new Set(out.best), nowV = Date.now();
     // 💪 7/12: ⭐ a quota 2,50–3 +25% quando la fascia e' confermata a 100 partite (lo applica la pagina sulla puntata Kelly)
     try { out.boost2530 = (await pre.boost) || null; } catch (e) { out.boost2530 = null; }
+    try { out.decisioni = { ...((await pre.dec) || {}) }; } catch (e) { out.decisioni = {}; }   // ⚡ 17/12: le regole applicate da Christian
     // 🎰 7/12: il colpaccio (dal 13/12 Doppietta) si sceglie piu' sotto, dopo le 🎯 Sicure
     for (const r of out.recent) r.verdict = verdictOf(r, { best: bestSet, budget, bc, nowMs: nowV, toHour: c.toHour });
     for (const r of out.recent) if (r.inScalata && !r.played) r.verdict = { play: 'scalata', text: r.scalPlayed ? `già giocata a ${String(r.scalPlayed.odd.toFixed(2)).replace('.', ',')}` : 'segnala la quota dalla pagina Oggi, nella scheda della scalata' };   // 29/11 (Christian): non "NON GIOCARE" in rosso

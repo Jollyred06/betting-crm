@@ -339,6 +339,7 @@
 .grp{font:700 15px/1.2 var(--body);color:var(--muted);margin:30px 0 10px;letter-spacing:.2px}.grp small{font-weight:500}
 .block.scalata{margin-bottom:16px}.scalmini{border:1.5px dashed var(--line);border-radius:16px;padding:12px 16px}
 .anverdict{margin:10px 0 0;padding:10px 12px;border-radius:12px;font-size:14.5px;line-height:1.35;border:1px solid var(--line)}.anverdict.ok{border-color:var(--ok);background:rgba(27,138,75,.12)}.anverdict.warn{border-color:#e0b45a}.anverdict.bad{border-color:var(--bad,#e5675b)}
+.dready{margin:0 0 10px;padding:12px 14px;border:1.5px solid #e0b45a;border-radius:14px;background:rgba(224,180,90,.08)}.dhead{font-size:15px;margin-bottom:6px}.dprop{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:15.5px;line-height:1.35;margin-bottom:4px}.darr{color:#e0b45a;font-weight:700}.dbtn{display:flex;gap:8px;margin-top:10px}.dbtn button{flex:1;margin:0;padding:11px 8px}.dalarm{margin-top:6px;font-size:13.5px;color:#e0b45a}.drule{display:grid;grid-template-columns:44px 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14.5px;line-height:1.35}.ddate{color:var(--muted);font-size:13px;padding-top:1px}
 .ndrow{padding:9px 0;border-top:1px solid var(--line)}.ndmore{border-top:1px solid var(--line);padding-top:9px}.ndmore>summary{cursor:pointer;font-size:14px;list-style:none;line-height:1.5}.ndmore>summary::-webkit-details-marker{display:none}.ndmore>summary::before{content:'▸ ';color:var(--muted)}.ndmore[open]>summary::before{content:'▾ '}.ndmore .ndrow:first-of-type{border-top:1px solid var(--line);margin-top:8px;padding-top:9px}.ndrow:first-child{border-top:none;padding-top:2px}.ndtop{display:flex;justify-content:space-between;gap:10px;font-size:15px}
 .ndbar{height:7px;border-radius:99px;background:rgba(255,255,255,.08);margin:6px 0 4px;overflow:hidden}.ndbar i{display:block;height:100%;border-radius:99px;background:var(--ok)}.ndrow.done .ndbar i{background:#e0b45a}.ndrow small{font-size:13px}
 .kcash{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 0}.kcash>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}.kcash b{font:800 26px/1.1 var(--display);color:var(--ink)}.kcash small{font-size:13.5px}
@@ -678,7 +679,8 @@
   let preferStale = false; const lastOk = new Map();
   // 7/12: dai dati di Italia si legge se la fascia 2,50–3 e' confermata (puntata +25%)
   let BOOST2530 = null;
-  const seeData = (url, d) => { try { if (url === '/api/tracker/italia' && d) BOOST2530 = d.boost2530 || null; } catch (e) { /* facoltativo */ } return d; };
+  let DEC = {};   // ⚡ 17/12: le regole applicate da Christian in Analisi → Decisioni (dal server, d.decisioni)
+  const seeData = (url, d) => { try { if (url === '/api/tracker/italia' && d) { BOOST2530 = d.boost2530 || null; DEC = d.decisioni || {}; } } catch (e) { /* facoltativo */ } return d; };
   function getJson(url) {
     if (preferStale && lastOk.has(url)) return Promise.resolve(lastOk.get(url));
     const hit = memo.get(url);
@@ -1127,9 +1129,45 @@
       ${clv == null ? '' : `<div class="anverdict ${clv > 1 ? 'ok' : clv > 0 ? 'warn' : 'bad'}">${clv > 1 ? '✅ <b>Il metodo funziona</b>: giochi quote migliori di quelle di chiusura. Le perse sono sfortuna, il guadagno arriva con le partite.' : clv > 0 ? '🟡 <b>Appena positivo</b>: il valore c\'è ma è poco, si guarda la prossima settimana.' : '❌ <b>Da guardare</b>: le quote giocate sono sotto quelle di chiusura.'}</div>`}
       ${can ? `<p class="muted tnum" style="font-size:14px;margin:8px 2px 0">⭐ Canone su tutto l'archivio: <b>${can.settled}</b> partite chiuse · vinte ${can.won} su ${num(can.expected, 0)} attese · resa <b class="${cls(can.roiPct)}">${can.roiPct > 0 ? '+' : ''}${num(can.roiPct, 0)}%</b> · valore ${can.avgClvPct > 0 ? '+' : ''}${num(can.avgClvPct, 1)}%</p>` : ''}
 </section>${nextDecisions(it, A, I, AN)}`;
+      loadDecisioni();
     } catch (e) { box.innerHTML = ''; }
   }
   // 🎯 8/12: le prossime decisioni gia' prese con Christian, con quanto manca (barra) e cosa succede quando si arriva
+  // ⚡ 17/12 (Christian: "prepara"): le idee si decidono sul valore alla chiusura (pronte in 30-50 partite). Pronta = ✅ Applica / ❌ Lascia:
+  // non cambia niente da sola. Sotto, le regole nate dai dati con data e numeri.
+  async function loadDecisioni() {
+    const box = $('decBox'); if (!box) return;
+    try {
+      const D = await getJson('/api/tracker/decisioni'), I = D.ideas || [];
+      const sg = (v, d = 1) => v == null ? '–' : (v > 0 ? '+' : '') + num(v, d) + '%';
+      const nums = x => `valore alla chiusura <b class="${cls(x.clv)}">${sg(x.clv)}</b> su ${x.n}${x.lo != null ? ` <span class="muted">(sicuro tra ${sg(x.lo)} e ${sg(x.hi)})</span>` : ''} · resa <span class="${cls(x.roi)}">${sg(x.roi, 0)}</span> su ${x.settled}`;
+      const ready = I.filter(x => x.state === 'pronta'), wait = I.filter(x => x.state === 'attendi'), coll = I.filter(x => x.state === 'raccolta').sort((a, b) => b.progress - a.progress), done = I.filter(x => x.decided);
+      const card = x => `<div class="dready"><div class="dhead">⚡ <b>Pronta</b> · ${x.ic} ${esc(x.title)}</div>
+        <div class="dprop"><span class="muted">Oggi: ${esc(x.now)}</span><span class="darr">→</span><b>${esc(x.proposal)}</b></div>
+        <small class="muted tnum">${nums(x)}</small>
+        <div class="dbtn"><button class="primary" onclick="decidi('${x.id}', 'applica', this)">✅ Applica</button><button class="ghost" onclick="decidi('${x.id}', 'lascia', this)">❌ Lascia com'è</button></div></div>`;
+      const line = x => { const pc = Math.round(100 * (x.progress || 0));
+        return `<div class="ndrow"><div class="ndtop"><span>${x.ic} <b>${esc(x.title)}</b></span><b class="tnum">${x.state === 'attendi' ? '⏳' : pc + '%'}</b></div><div class="ndbar"><i style="width:${x.state === 'attendi' ? 100 : pc}%"></i></div>
+          <small class="muted">${x.state === 'attendi' ? `quasi pronta, si aspetta: ${esc(x.wait)}` : `${esc(x.question)} · ${x.n >= x.minN ? `${x.n} misurate, manca un po' di certezza` : `${x.n}/${x.minN} misurate`}`}${x.n ? ' · ' + nums(x) : ''}</small></div>`; };
+      const dec = x => `<div class="ndrow"><div class="ndtop"><span>${x.ic} <b>${esc(x.title)}</b></span><button class="linkbtn" style="white-space:nowrap;padding:0 0 0 10px" onclick="decidi('${x.id}', 'annulla', this)">↩️ Annulla</button></div>
+        <small class="muted">${x.decided.stato === 'applicata' ? '✅ Applicata: ' + esc(x.decided.text) : '❌ Lasciata com\'era'} · dal ${esc(x.decided.at.slice(8, 10) + '/' + x.decided.at.slice(5, 7))}</small>${x.alarm ? `<div class="dalarm">⚠️ ${esc(x.alarm)}</div>` : ''}</div>`;
+      const st = D.storia || [];
+      box.innerHTML = `${ready.map(card).join('')}<div class="card3">
+        <h4 style="margin:2px 0 2px">⚡ Si decidono sul valore alla chiusura</h4>
+        ${[...wait, ...coll].map(line).join('') || '<p class="muted">Nessuna idea in prova.</p>'}
+        ${done.length ? `<h4 style="margin:12px 0 2px">Già decise</h4>${done.map(dec).join('')}` : ''}
+        <details class="ndmore" style="margin-top:8px"><summary>📜 Regole nate dai dati (${st.length})</summary>
+          ${st.map(r => `<div class="drule"><span class="ddate tnum">${esc(r.at.slice(8, 10) + '/' + r.at.slice(5, 7))}</span><div>${r.ic} <b>${esc(r.title)}</b><br><small class="muted">${esc(r.nums || '')}</small></div></div>`).join('')}
+        </details></div>`;
+    } catch (e) { box.innerHTML = ''; }
+  }
+  async function decidi(id, action, b) {
+    if (action === 'annulla' && !confirm('Annullare questa decisione? La regola torna com\'era prima.')) return;
+    if (!(await ensureKey())) return; b.disabled = true; const t0 = b.textContent; b.textContent = '⏳ Salvo…';
+    try { const r = await postRetry(`/api/tracker/decisioni/${id}/${action}`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: '{}' });
+      const j = await r.json().catch(() => ({})); if (r.ok) { loadDecisioni(); softRefresh(); } else { b.disabled = false; b.textContent = j.error || 'Non salvata, riprova'; } }
+    catch (e) { b.disabled = false; b.textContent = t0; }
+  }
   function nextDecisions(it, A, I, AN) {
     try {
       const g = lab => (A && (A.profile || []).find(x => x.label === lab)) || null;
@@ -1147,9 +1185,9 @@
         return `<div class="ndrow${done ? ' done' : ''}" data-k="${k.toFixed(3)}"><div class="ndtop"><span>${ic} <b>${lab}</b></span><b class="tnum">${n || 0}/${need}</b></div><div class="ndbar"><i style="width:${(k * 100).toFixed(0)}%"></i></div><small class="muted">${then}${extra}</small></div>`; };
       const all = [`${row('💪', 'Fascia 2,50–3: +25%', bo ? bo.settled : g('⭐ Favorita a quota 2,50–3') && g('⭐ Favorita a quota 2,50–3').settled, 100, bo && bo.active ? 'attiva: le ⭐ di questa fascia puntano il 25% in più' : 'parte da sola se resa e valore restano positivi', res(g('⭐ Favorita a quota 2,50–3')))}`, `${row('🟡', 'Goldbet', gb && gb.settled, 50, '⭐ su Goldbet: a 50 si decide se tenerlo', res(gb))}`, `${(() => { const sf = g('🎯 Sicure'), n = sf ? sf.settled : 0;
           return row('🎯', 'Sicure', n, 50, 'partite chiuse (favorita a quota 1,40–1,80 con valore): a 50 si controlla che vincano davvero 7 su 10 e rendano', sf && sf.settled ? ` · vinte ${sf.won} su ${sf.settled}${res(sf)}` : ''); })()}`, `${(() => { const up = g('📉 Pinnacle in calo'), fl = g('📉 Pinnacle fermo o contro'), n = (up ? up.settled : 0) + (fl ? fl.settled : 0);
-          return row('📉', 'Pinnacle in calo', n, 400, 'segnali chiusi con la storia di Pinnacle: a 400 si decide se dare la precedenza a quelle "in calo"', up && fl && up.avgClvPct != null && fl.avgClvPct != null ? ` · valore alla chiusura <b><span class="${cls(up.avgClvPct)}">${sg(up.avgClvPct)}</span></b> in calo, <b><span class="${cls(fl.avgClvPct)}">${sg(fl.avgClvPct)}</span></b> le altre` : ''); })()}`, `${row('🗓️', '⭐ in anticipo', AN && AN.withClose, 50, 'con quota di chiusura: a 50 si decide se giocarle davvero', clvTxt(AN && AN.withClose ? AN.clv : null))}`, `${row('🔬', 'Vantaggio 8–12%', f8 && f8.settled, 100, 'in osservazione', res(f8))}`, `${row('🔬', 'Trovate a meno di 2 ore', s2 && s2.settled, 100, 'in osservazione, ora in coda', res(s2))}`, `${row('🔬', '4ª ⭐ dello stesso girone', g4 && g4.settled, 100, 'in osservazione, ora in coda', res(g4))}`];
+          return row('📉', 'Pinnacle in calo', n, 400, 'segnali chiusi con la storia di Pinnacle: a 400 si decide se dare la precedenza a quelle "in calo"', up && fl && up.avgClvPct != null && fl.avgClvPct != null ? ` · valore alla chiusura <b><span class="${cls(up.avgClvPct)}">${sg(up.avgClvPct)}</span></b> in calo, <b><span class="${cls(fl.avgClvPct)}">${sg(fl.avgClvPct)}</span></b> le altre` : ''); })()}`, `${row('🗓️', '⭐ in anticipo', AN && AN.withClose, 50, 'con quota di chiusura: a 50 si decide se giocarle davvero', clvTxt(AN && AN.withClose ? AN.clv : null))}`];   // ⚡ 17/12: Vantaggio 8–12%, trovate a meno di 2 ore e 4ª del girone si decidono ora in ⚡ Decisioni (sul valore alla chiusura)
       const items = all.map((h, i) => ({ h, ...rows[i] })).sort((a, b) => b.k - a.k), near = items.filter(x => x.k >= 0.25), far = items.filter(x => x.k < 0.25);
-      return `<section class="block"><h3>🎯 Prossime decisioni</h3><div class="card3">
+      return `<section class="block"><h3>🎯 Prossime decisioni</h3><div id="decBox"></div><div class="card3">
         ${near.map(x => x.h).join('')}
         ${far.length ? `<details class="ndmore"><summary>Altre in corso (${far.length}) · <span class="muted">${far.map(x => x.ic + ' ' + x.lab).join(', ')}</span></summary>${far.map(x => x.h).join('')}</details>` : ''}
       </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide con il <b>valore alla chiusura</b>: se è sopra zero la scelta è giusta anche quando la resa, su poche partite, è negativa per sfortuna.</p></section>`;
@@ -1465,7 +1503,9 @@
   let BANK = null, KELLY = null, KCAL = null;   // KCAL (3/12): quanto vantaggio resta alla chiusura per fascia, dai dati   // KELLY: la cassa dichiarata per Kelly (21/11); se c'e', comanda lei
   // 7/12 (Christian: "puntare di piu' dove si puo'" → "voglio solo quest'ultimo"): ⭐ a quota 2,50–3 +25% quando la fascia e' confermata
   // a 100 partite (resa e valore alla chiusura positivi). Lo decide il server (d.boost2530.active); il tetto del 2% della cassa resta.
-  const boostOf = (r, odd) => (BOOST2530 && BOOST2530.active && r && r.best && !r.planB && !r.svago && Number(odd) >= 2.5 && Number(odd) <= 3 ? BOOST2530.factor : 1);
+  const boostOf = (r, odd) => (BOOST2530 && BOOST2530.active && r && r.best && !r.planB && !r.svago && Number(odd) >= 2.5 && Number(odd) <= 3 ? BOOST2530.factor : 1)
+    // ⚡ 17/12: ⭐ favorita con vantaggio 8–12% +25%, se Christian applica la decisione (il tetto della cassa resta)
+    * (DEC.fav812 && r && r.best && !r.planB && !r.svago && isFav(r) && r.selection !== 'draw' && Number(r.edge_pct) >= 8 && Number(r.edge_pct) < 12 ? 1.25 : 1);
   function stakeOf(odd, p, bank = BANK, boost = 1) {
     odd = Number(odd); p = Number(p);
     // 21/11 sera (backup): il valore annunciato al 2-4% alla chiusura vale ~1,8% -> Kelly lo conta al 60%; dal 4% in su all'85%
@@ -1513,8 +1553,8 @@
       if (r.planB) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">🅱️ piano B: sempre 1 € (fino a 4 al giorno)</small></div>`;
       // 8/12 (Christian: "il 3 punto"): le ⭐ a rischio a 1 € fisso finche' non arrivano a 100 partite. Archivio: trovate a meno di
       // 2 ore dal via -23% su 38 (le altre +34% su 108); dalla 4ª dello stesso girone -41% su 7
-      if (r.sicPick && !r.best && earlyOf(r)) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">🕐 presto: più di 6 ore al via. Si può aspettare: sotto le 6 ore torna alla puntata normale, se la quota regge (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
-      if (r.best && risky(r)) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${r.__early ? '🕐 presto: più di 6 ore al via. Si può aspettare: sotto le 6 ore torna alla puntata normale, se la quota regge' : r.__gr > 3 ? `${r.__gr}ª ⭐ dello stesso girone oggi` : 'trovata a meno di 2 ore dal via'}: 1 € fisso finché non si sa se rendono (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
+      if (r.sicPick && !r.best && earlyOf(r) && !DEC.presto_sic) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">🕐 presto: più di 6 ore al via. Si può aspettare: sotto le 6 ore torna alla puntata normale, se la quota regge (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
+      if (r.best && risky(r)) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${riskWhy(r) === 'early' ? '🕐 presto: più di 6 ore al via. Si può aspettare: sotto le 6 ore torna alla puntata normale, se la quota regge' : riskWhy(r) === 'gr' ? `${r.__gr}ª ⭐ dello stesso girone oggi` : riskWhy(r) === 'sbo' ? `🅢 SBOBet non è d'accordo (vantaggio ${num(r.sbo_edge, 1)}% contro SBOBet)` : 'trovata a meno di 2 ore dal via'}: 1 € fisso finché non si sa se rendono (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
       if (r.best && (!isFav(r) || draw)) return `<div class="stakebox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${draw ? 'pareggio' : 'non favorita'}: puntata minima (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
       return `<div class="stakebox">💶 Punta <b>${num(st, st % 1 ? 2 : 0)} €</b>${bf > 1 ? `<small class="pos" style="display:block">💪 fascia 2,50–3 confermata: +${num((bf - 1) * 100, 0)}%</small>` : ''}<small class="muted tnum">${STAKE_PCT}% della cassa di ${num(KELLY, 0)} €${STAKE_PCT < 2 ? ' (🧯 freno: cassa 20% sotto il massimo)' : ''}${Math.abs(st - s) > 0.004 ? ` (${num(s, 2)} €, arrotondato all'euro)` : ''}${mn && s < mn ? ` · il ${STAKE_PCT}% sarebbe ${num(s, 2)} €, su ${esc(bk)} il minimo è ${num(mn, mn < 1 ? 2 : 0)} €` : ''}</small>${cashWarn(bk, st)}</div>`; }
     return `<small class="muted tnum" style="display:block;margin-top:2px">💶 Punta <b>${num(Math.max(1, Math.round(s)), 0)} €</b> · ${BANK && BANK >= 300 ? '¼ Kelly sulla cassa di ' + num(BANK, 0) + ' €, massimo 2%' : '2 € fissi finché la cassa è sotto i 300 €' + (BANK ? ' (ora ' + num(BANK, 0) + ' €)' : '')}</small>`;
@@ -1560,10 +1600,13 @@
   // 1/12 (Christian): sul secondo sito anche la puntata gia' arrotondata per quel sito (888 euro interi, gli altri 5 centesimi)
   // 16/12: + 🕐 presto, a piu' di 6 ore dal via (finestra dei feriali allargata a 12 ore): 1 € finche' non si misura
   const earlyOf = r => Date.parse(r.commence_time) - Date.now() > 6 * 3600000;
-  const risky = r => !!(r && (r.__gr > 3 || r.__soon || r.__early));   // 8/12: ⭐ in coda (4ª dello stesso girone o trovata a meno di 2 ore): 1 € fisso
+  // ⚡ 17/12: ogni motivo si spegne se Christian ha applicato la decisione (tornano a puntata normale); + SBOBet contro se applicata
+  const sboContro = r => !!(DEC.sbo_contro && r && r.sbo_edge != null && Number(r.sbo_edge) < 2);
+  const riskWhy = r => !r ? '' : r.__early && !DEC.presto_star ? 'early' : r.__gr > 3 && !DEC.girone4 ? 'gr' : r.__soon && !DEC.late2h ? 'soon' : sboContro(r) ? 'sbo' : '';
+  const risky = r => !!riskWhy(r);   // 8/12: ⭐ in coda (4ª dello stesso girone o trovata a meno di 2 ore): 1 € fisso
   function stakeFor(r, bk, odd) {
     const mn = BOOK_MIN[String(bk || '').toLowerCase()] || 1, draw = r.selection === 'draw' || r.pick === 'X';
-    if (!KELLY || r.planB || (r.svago && !r.sicPick) || (r.best && (!isFav(r) || draw)) || (r.best && risky(r)) || (r.sicPick && earlyOf(r))) return mn;   // 16/12: anche le Sicure 🕐 presto a 1 €   // 13/12: niente piu' 1 € sopra il 12%
+    if (!KELLY || r.planB || (r.svago && !r.sicPick) || (r.best && (!isFav(r) || draw)) || (r.best && risky(r)) || (r.sicPick && earlyOf(r) && !DEC.presto_sic)) return mn;   // 16/12: anche le Sicure 🕐 presto a 1 €   // 13/12: niente piu' 1 € sopra il 12%
     const pNow = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : r.fair_prob, k = stakeOf(odd, pNow, BANK, boostOf(r, odd));
     if (!(k > 0)) return null;
     return Math.max(mn, Math.round(k));   // 15/12: sempre euro interi
@@ -1690,7 +1733,7 @@
     { const cnt = {}; for (const r of L) { const k = String(r.league || '') + '|' + new Date(r.commence_time).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); cnt[k] = (cnt[k] || 0) + 1; r.__gr = cnt[k]; }
       // 7/12: anche le ⭐ trovate a meno di 2 ore dal via vanno in coda (in osservazione: 13 vinte su 37, -21%)
       for (const r of L) { r.__soon = Date.parse(r.commence_time) - Date.parse(r.created_at || r.commence_time) < 2 * 3600000; r.__early = earlyOf(r); }
-      L.sort((a, b2) => ((a.__gr > 3) || a.__soon || a.__early) - ((b2.__gr > 3) || b2.__soon || b2.__early)); }
+      L.sort((a, b2) => risky(a) - risky(b2)); }   // ⚡ 17/12: in coda solo i motivi ancora attivi
     // 7/12: segnate come ⭐ anche qui (prima solo in Segnali): servono alle regole di puntata (1 € sopra il 12%, non favorite, +25% fascia 2,50–3)
     L.forEach((r, i) => { r.best = true; r.__ord = L.length > 1 ? i + 1 : 0; });
     return L;

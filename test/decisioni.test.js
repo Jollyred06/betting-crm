@@ -1,0 +1,53 @@
+const assert = require('assert');
+const D = require('../services/decisioni');
+const A = require('../services/aidb');
+const idea = { id: 't', thr: 0, minN: 30, yes: { text: 'si', flag: 'f' }, no: { text: 'no' } };
+const g = (o = {}) => ({ measured: 40, settled: 40, avgClvPct: 5, clvSd: 6, roiPct: 5, roiSd: 100, clvHalf1: 5, clvHalf2: 5, half1N: 20, half2N: 20, ...o });
+
+// pronta si: fascia sopra zero, meta' d'accordo, resa non contro
+let j = D.judge(idea, g());
+assert.strictEqual(j.state, 'pronta'); assert.strictEqual(j.verdict, 'si'); assert.ok(j.lo > 0);
+// poche partite: raccolta
+assert.strictEqual(D.judge(idea, g({ measured: 10 })).state, 'raccolta');
+// fascia a cavallo dello zero: raccolta
+assert.strictEqual(D.judge(idea, g({ avgClvPct: 1, clvSd: 10 })).state, 'raccolta');
+// pronta no
+j = D.judge(idea, g({ avgClvPct: -4, clvHalf1: -4, clvHalf2: -4, roiPct: -5 }));
+assert.strictEqual(j.state, 'pronta'); assert.strictEqual(j.verdict, 'no');
+// le due meta' non d'accordo: attendi
+j = D.judge(idea, g({ clvHalf1: 9, clvHalf2: -1 }));
+assert.strictEqual(j.state, 'attendi'); assert.ok(/metà/.test(j.wait));
+// la resa nettamente contro: attendi (z = -40 / (100/sqrt 40) = -2,5)
+j = D.judge(idea, g({ roiPct: -40 }));
+assert.strictEqual(j.state, 'attendi'); assert.ok(/resa/.test(j.wait));
+// soglia diversa da zero (⭐ 8-12%: almeno il 5%)
+assert.strictEqual(D.judge({ ...idea, thr: 5 }, g({ avgClvPct: 6, clvHalf1: 6, clvHalf2: 6 })).state, 'raccolta');
+// nessun dato
+assert.strictEqual(D.judge(idea, null).state, 'raccolta');
+
+// build: interruttori solo dalle decisioni applicate, storia con le nuove in cima
+const prof = [{ label: '⭐ trovata a meno di 2 ore dal via', ...g() }];
+let b = D.build(prof, {});
+assert.deepStrictEqual(b.flags, {});
+const late = b.ideas.find(x => x.id === 'late2h');
+assert.strictEqual(late.state, 'pronta'); assert.strictEqual(late.flag, 'late2h');
+b = D.build(prof, { late2h: { stato: 'applicata', verdict: 'si', at: '2026-12-18T09:00:00Z', text: 'Tornano a puntata normale', flag: 'late2h', nums: 'x' } });
+assert.deepStrictEqual(b.flags, { late2h: true });
+assert.strictEqual(b.ideas.find(x => x.id === 'late2h').state, 'applicata');
+assert.strictEqual(b.storia[0].at, '2026-12-18'); assert.ok(b.storia[0].nuova);
+b = D.build(prof, { late2h: { stato: 'lasciata', verdict: 'si', at: '2026-12-18T09:00:00Z', text: 'x', flag: null } });
+assert.deepStrictEqual(b.flags, {});
+// controllo dopo la decisione: dalla data, 20+ partite che dicono il contrario -> allarme
+const after = { late2h: [{ label: '⭐ trovata a meno di 2 ore dal via', ...g({ measured: 25, avgClvPct: -5, clvHalf1: -5, clvHalf2: -5, roiPct: -10 }) }] };
+b = D.build(prof, { late2h: { stato: 'applicata', verdict: 'si', at: '2026-12-18T09:00:00Z', text: 'x', flag: 'late2h' } }, after);
+assert.ok(b.ideas.find(x => x.id === 'late2h').alarm);
+
+// aidb: scarto e meta' nel tempo
+const s = A.spread([1, 3, 5, 7], [100, -100], [1, 3, 5, 7]);
+assert.ok(Math.abs(s.clvSd - Math.sqrt(20 / 3)) < 1e-9); assert.strictEqual(s.clvHalf1, 2); assert.strictEqual(s.clvHalf2, 6);
+// ogni idea punta a un gruppo che esiste nella banca dati
+const labels = new Set(A.summarize([{ odd: 2, edge_pct: 6, is_fav: true, is_draw: false, selection: 'home', commence_time: '2026-12-01T15:00:00Z', seen_at: '2026-12-01T10:00:00Z', hours_before: 5, result: 'won', clv_pct: 3, book: 'snai', sicura: true, sbo_edge: 1, sbo_new: true }]).profile.map(x => x.label));
+const all = ['Tutte', '⭐ Favorita 8–12%', '⭐ trovata a meno di 2 ore dal via', '⭐ 4ª e oltre dello stesso girone', '🕐 ⭐ presto (6–12 ore)', '🕐 🎯 Sicure presto (6–12 ore)', '🎯 Sicure a quota 1,40–1,50', '🅢 ⭐ con SBOBet contro'];
+for (const i of D.IDEAS) assert.ok(all.includes(i.group), i.group);
+assert.ok(labels.has('Tutte'));
+console.log('decisioni: ok');

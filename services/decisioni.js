@@ -1,0 +1,158 @@
+'use strict';
+/**
+ * ⚡ DECISIONI (17/12/2026, Christian: "prepara" — potenziare Banca dati IA, Osservatorio e In osservazione).
+ * 1) Le idee si decidono sul VALORE ALLA CHIUSURA (quota presa contro il prezzo giusto di Pinnacle all'ultimo minuto), che si stabilizza
+ *    in 30-50 partite, invece di aspettare 100 partite di vinte/perse (che su poche partite sono quasi tutte caso).
+ *    Pronta = abbastanza partite misurate E la fascia di sicurezza al 95% tutta sopra (o tutta sotto) la soglia.
+ *    Due controlli: la prima e la seconda meta' nel tempo dicono la stessa cosa; la resa non va nettamente contro. Altrimenti si aspetta.
+ * 2) Quando un'idea e' pronta arriva UNA notifica; in Analisi: ✅ Applica / ❌ Lascia com'e'. Non cambia niente da sola: decide Christian.
+ * 3) Ogni decisione resta scritta (📜 Regole nate dai dati) e si controlla anche dopo: se una regola applicata smette di reggere, avviso.
+ */
+const Z = 1.96, ZR = 1.645, KEY = 'decisioni', KEY_SENT = 'decisioni_avvisi', NOTIFY_EVERY = 3 * 3600000, WATCH_MIN = 20;
+
+/** Le idee in prova. group = gruppo della Banca dati IA; thr = soglia del valore alla chiusura (%); minN = partite misurate minime. */
+const IDEAS = [
+  { id: 'fav812', ic: '💪', title: '⭐ Favorita 8–12%', group: '⭐ Favorita 8–12%', thr: 5, minN: 40, now: 'puntata normale',
+    question: 'il vantaggio dell\'8–12% resta vero alla chiusura (almeno il 5%)?',
+    yes: { text: 'Le ⭐ con vantaggio 8–12% puntano il 25% in più', flag: 'fav812' }, no: { text: 'Nessun aumento: alla chiusura valgono come le ⭐ normali' } },
+  { id: 'late2h', ic: '⏱️', title: '⭐ trovate a meno di 2 ore dal via', group: '⭐ trovata a meno di 2 ore dal via', thr: 0, minN: 30, now: '1 €',
+    question: 'hanno valore anche se trovate tardi?',
+    yes: { text: 'Tornano a puntata normale', flag: 'late2h' }, no: { text: 'Restano a 1 €: confermato' } },
+  { id: 'girone4', ic: '🔁', title: '4ª ⭐ dello stesso girone', group: '⭐ 4ª e oltre dello stesso girone', thr: 0, minN: 20, now: '1 €',
+    question: 'dalla 4ª dello stesso girone il valore c\'è ancora?',
+    yes: { text: 'Tornano a puntata normale', flag: 'girone4' }, no: { text: 'Restano a 1 €: confermato' } },
+  { id: 'presto', ic: '🕐', title: '⭐ presto (6–12 ore prima)', group: '🕐 ⭐ presto (6–12 ore)', thr: 0, minN: 30, now: '1 €',
+    question: 'le ⭐ viste a più di 6 ore dal via hanno valore?',
+    yes: { text: 'Tornano a puntata normale', flag: 'presto_star' }, no: { text: 'Restano a 1 €: confermato' } },
+  { id: 'prestoSic', ic: '🕐', title: '🎯 Sicure presto (6–12 ore prima)', group: '🕐 🎯 Sicure presto (6–12 ore)', thr: 0, minN: 30, now: '1 €',
+    question: 'le Sicure viste a più di 6 ore dal via hanno valore?',
+    yes: { text: 'Tornano a puntata normale', flag: 'presto_sic' }, no: { text: 'Restano a 1 €: confermato' } },
+  { id: 'sic140', ic: '🎯', title: 'Sicure a quota 1,40–1,50', group: '🎯 Sicure a quota 1,40–1,50', thr: 0, minN: 30, now: 'si giocano',
+    question: 'sotto 1,50 c\'è valore?',
+    yes: { text: 'Restano: le Sicure partono da 1,40' }, no: { text: 'Le Sicure partono da 1,50', flag: 'sic150' } },
+  { id: 'sboContro', ic: '🅢', title: '⭐ con SBOBet contro', group: '🅢 ⭐ con SBOBet contro', thr: 0, minN: 30, now: 'puntata normale',
+    question: 'quando SBOBet non è d\'accordo, la ⭐ ha ancora valore?',
+    yes: { text: 'Nessun cambio: SBOBet non serve come filtro' }, no: { text: 'Quando SBOBet è contro, la ⭐ va a 1 €', flag: 'sbo_contro' } },
+];
+
+/** 📜 Le regole nate dai dati prima di questa pagina (dai commenti nel codice e dalle decisioni prese con Christian). */
+const STORIA = [
+  { at: '2026-11-25', ic: '⭐', title: 'Le ⭐ solo sul favorito di Pinnacle', nums: 'prova a ritroso: favorito +6,4% di valore alla chiusura, non favorito +4,1%' },
+  { at: '2026-12-02', ic: '🔭', title: 'Il pareggio probabile non è un motivo per scartare', nums: 'favorite con pareggio al 30%+: resa +37%, stabile nei due periodi' },
+  { at: '2026-12-06', ic: '🅱️', title: 'Piano B fermato', nums: '+0% su 161 partite: vince quanto dice Pinnacle' },
+  { at: '2026-12-07', ic: '💪', title: 'Fascia 2,50–3: +25% quando confermata', nums: 'resa +31% su 91, stabile nei due periodi: si attiva da sola a 100 partite' },
+  { at: '2026-12-08', ic: '⏱️', title: '⭐ trovate a meno di 2 ore e 4ª dello stesso girone a 1 €', nums: 'meno di 2 ore −23% su 38 (le altre +34% su 108); dalla 4ª del girone −41% su 7' },
+  { at: '2026-12-13', ic: '🔭', title: 'Vantaggio sopra il 12% a puntata normale', nums: 'non sono quote sbagliate: valore alla chiusura +13,6% su 17' },
+  { at: '2026-12-13', ic: '🎯', title: 'Nascono le 🎯 Sicure', nums: 'la regola su tutto l\'archivio: favorita a quota 1,40–1,80 con valore, resa positiva' },
+  { at: '2026-12-15', ic: '🤝', title: 'IA e Pinnacle d\'accordo: nessuna regola', nums: 'a 100 partite l\'IA non aggiunge niente a Pinnacle' },
+  { at: '2026-12-17', ic: '🧠', title: 'Motore indipendente da Pinnacle: non serve', nums: 'esame su 9.676 partite 2023-26: indovina 52,6% contro 54,3% di Pinnacle, unito a Pinnacle pesa zero' },
+];
+
+const r1 = x => (x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x) * 10) / 10);
+
+/** Puro: lo stato di un'idea dal suo gruppo della Banca dati IA. */
+function judge(idea, g) {
+  const base = { n: g ? g.measured || 0 : 0, minN: idea.minN, thr: idea.thr, settled: g ? g.settled || 0 : 0, clv: g ? r1(g.avgClvPct) : null, roi: g ? r1(g.roiPct) : null };
+  if (!g || !g.measured || g.clvSd == null || !(g.measured >= 2)) return { ...base, state: 'raccolta', verdict: null, progress: 0, lo: null, hi: null };
+  const n = g.measured, se = g.clvSd / Math.sqrt(n), m = g.avgClvPct, lo = m - Z * se, hi = m + Z * se, z = se > 0 ? (m - idea.thr) / se : 0;
+  const fill = Math.min(1, n / idea.minN), sure = Math.min(1, Math.abs(z) / Z), progress = Math.min(fill, sure);
+  const out = { ...base, lo: r1(lo), hi: r1(hi), progress, verdict: null, state: 'raccolta', wait: null };
+  if (n < idea.minN || (lo <= idea.thr && hi >= idea.thr)) return out;
+  const v = lo > idea.thr ? 'si' : 'no', sign = v === 'si' ? 1 : -1;
+  // controllo 1: le due meta' nel tempo dicono la stessa cosa
+  if (g.half1N >= 8 && g.half2N >= 8 && ((g.clvHalf1 - idea.thr) * sign <= 0 || (g.clvHalf2 - idea.thr) * sign <= 0))
+    return { ...out, state: 'attendi', verdict: v, wait: `le due metà non sono d'accordo (${fmt(g.clvHalf1)} e ${fmt(g.clvHalf2)})` };
+  // controllo 2: la resa non va nettamente contro
+  const roiZ = g.roiSd > 0 && g.settled >= 2 ? g.roiPct / (g.roiSd / Math.sqrt(g.settled)) : 0;
+  if ((v === 'si' && roiZ < -ZR) || (v === 'no' && roiZ > ZR)) return { ...out, state: 'attendi', verdict: v, wait: `la resa va contro (${fmt(g.roiPct, 0)} su ${g.settled})` };
+  return { ...out, state: 'pronta', verdict: v, progress: 1 };
+}
+const fmt = (x, d = 1) => (x == null ? '–' : (x > 0 ? '+' : '') + Number(x).toFixed(d).replace('.', ',') + '%');
+
+/** Puro: il quadro completo. profile = gruppi di tutta la banca dati; since(id) = gruppi dalla data della decisione (per il controllo dopo). */
+function build(profile, decided = {}, sinceProfile = {}) {
+  const gOf = (p, l) => (p || []).find(x => x.label === l) || null;
+  const ideas = IDEAS.map(idea => {
+    const j = judge(idea, gOf(profile, idea.group)), d = decided[idea.id] || null;
+    const proposal = j.verdict ? idea[j.verdict === 'si' ? 'yes' : 'no'] : null;
+    let state = j.state, alarm = null;
+    if (d) {
+      state = d.stato;
+      // dopo la decisione: con le partite nuove la regola regge ancora?
+      const after = judge({ ...idea, minN: WATCH_MIN }, gOf(sinceProfile[idea.id], idea.group));
+      if (d.stato === 'applicata' && after.n >= WATCH_MIN && after.verdict && after.verdict !== d.verdict && after.state !== 'raccolta')
+        alarm = `dal ${d.at.slice(8, 10)}/${d.at.slice(5, 7)}: valore alla chiusura ${fmt(after.clv)} su ${after.n}, ora dice il contrario`;
+    }
+    return { id: idea.id, ic: idea.ic, title: idea.title, question: idea.question, now: idea.now, ...j, state, proposal: proposal ? proposal.text : null,
+      flag: proposal && proposal.flag ? proposal.flag : null, decided: d, alarm };
+  });
+  const flags = {};
+  for (const [id, d] of Object.entries(decided)) if (d && d.stato === 'applicata' && d.flag) flags[d.flag] = true;
+  const storia = [...STORIA, ...Object.entries(decided).filter(([, d]) => d && d.stato).map(([id, d]) => {
+    const idea = IDEAS.find(x => x.id === id) || { ic: '⚡', title: id };
+    return { at: d.at.slice(0, 10), ic: idea.ic, title: d.stato === 'applicata' ? d.text : `${idea.title}: lasciata com'era`, nums: d.nums, nuova: true, id };
+  })].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  return { ideas, flags, storia };
+}
+
+// --- stato salvato e interruttori (letti in modo sincrono da italia.js e alerts.js) ---
+let FL = {}, flAt = 0;
+function flag(name) { return !!FL[name]; }
+async function loadDecided(pool) { await require('./calib').ensureCalib(pool); return (await require('./calib').loadState(pool, KEY)) || {}; }
+async function refresh(pool, { nowMs = Date.now(), force = false } = {}) {
+  if (!force && nowMs - flAt < 5 * 60000) return FL;
+  try { const d = await loadDecided(pool); FL = build([], d).flags; flAt = nowMs; } catch (e) { /* restano gli ultimi */ }
+  return FL;
+}
+
+async function profiles(pool, decided) {
+  const A = require('./aidb'), rows = await A.loadRows(pool), profile = A.summarize(rows).profile;
+  const since = {};
+  for (const [id, d] of Object.entries(decided)) if (d && d.at) { const t = Date.parse(d.at); since[id] = A.summarize(rows.filter(r => Date.parse(r.seen_at) >= t)).profile; }
+  return { profile, since };
+}
+
+async function getDecisioni(pool) {
+  const decided = await loadDecided(pool), { profile, since } = await profiles(pool, decided), out = build(profile, decided, since);
+  FL = out.flags; flAt = Date.now();
+  return out;
+}
+
+/** Applica / lascia / annulla. Applica e lascia solo su un'idea pronta (i numeri del momento restano scritti). */
+async function decide(pool, id, action, { nowMs = Date.now() } = {}) {
+  const idea = IDEAS.find(x => x.id === id); if (!idea) throw new Error('idea sconosciuta');
+  const decided = await loadDecided(pool);
+  if (action === 'annulla') { delete decided[id]; }
+  else {
+    const cur = (await getDecisioni(pool)).ideas.find(x => x.id === id);
+    if (!cur || cur.decided || cur.state !== 'pronta') throw new Error('questa idea non è pronta');
+    const p = idea[cur.verdict === 'si' ? 'yes' : 'no'];
+    decided[id] = { stato: action === 'applica' ? 'applicata' : 'lasciata', verdict: cur.verdict, at: new Date(nowMs).toISOString(), text: p.text, flag: action === 'applica' && p.flag ? p.flag : null,
+      nums: `valore alla chiusura ${fmt(cur.clv)} su ${cur.n} (fascia ${fmt(cur.lo)} … ${fmt(cur.hi)}) · resa ${fmt(cur.roi, 0)} su ${cur.settled}` };
+  }
+  await require('./calib').saveState(pool, KEY, decided);
+  await refresh(pool, { nowMs, force: true });
+  return getDecisioni(pool);
+}
+
+/** Una notifica per ogni idea che diventa pronta (e per ogni regola applicata che smette di reggere). Al massimo ogni 3 ore. */
+async function notify(pool, { nowMs = Date.now(), push = (m, o) => require('./alerts').push(m, o) } = {}) {
+  const C = require('./calib'); await C.ensureCalib(pool);
+  const sent = (await C.loadState(pool, KEY_SENT)) || {};
+  if (sent.__at && nowMs - sent.__at < NOTIFY_EVERY) return 0;
+  const { ideas } = await getDecisioni(pool); let n = 0;
+  for (const x of ideas) {
+    const key = x.state === 'pronta' ? `${x.id}:${x.verdict}` : x.alarm ? `${x.id}:calo:${x.decided && x.decided.at}` : null;
+    if (!key || sent[key]) continue;
+    const msg = x.state === 'pronta'
+      ? { title: `⚡ Decisione pronta: ${x.title}`, message: `Proposta: ${x.proposal}\nValore alla chiusura ${fmt(x.clv)} su ${x.n} · resa ${fmt(x.roi, 0)}\nDecidi tu in Analisi: ✅ Applica o ❌ Lascia`, tag: 'decisione-' + x.id }
+      : { title: `⚠️ Regola da ricontrollare: ${x.title}`, message: `${x.alarm}\nIn Analisi puoi annullarla`, tag: 'decisione-' + x.id };
+    try { await push(msg, { pool }); } catch (e) { /* la prossima volta */ }
+    sent[key] = nowMs; n++;
+  }
+  sent.__at = nowMs;
+  await C.saveState(pool, KEY_SENT, sent);
+  return n;
+}
+
+module.exports = { IDEAS, STORIA, judge, build, flag, refresh, getDecisioni, decide, notify, Z };

@@ -97,6 +97,13 @@ function booksAbove(quotes, selection, pin) {
 
 const resultOf = (sel, score) => { const m = /^(\d+)-(\d+)$/.exec(String(score || '')); if (!m) return null; const o = +m[1] > +m[2] ? 'home' : +m[1] === +m[2] ? 'draw' : 'away'; return o === sel ? 'won' : 'lost'; };
 
+/** Puro: scarto del valore alla chiusura e della resa, valore alla chiusura nella prima e nella seconda meta' (in ordine di tempo). */
+function spread(clvs, rets, clvByTime) {
+  const sd = a => { if (a.length < 2) return null; const m = a.reduce((s, x) => s + x, 0) / a.length; return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+  const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null, h = Math.floor(clvByTime.length / 2);
+  return { clvSd: sd(clvs), roiSd: sd(rets), clvHalf1: mean(clvByTime.slice(0, h)), clvHalf2: mean(clvByTime.slice(h)), half1N: h, half2N: clvByTime.length - h };
+}
+
 /** Puro: profilo delle partite buone (valore alla chiusura > 0) e ottime (buone e vinte), per caratteristica. */
 function summarize(rows) {
   const all = rows.map(r => ({ ...r, odd: Number(r.odd), edge: Number(r.edge_pct), p: Number(r.win_prob) || null, clv: r.clv_pct == null ? null : Number(r.clv_pct), h: Number(r.hours_before), ba: r.books_above == null ? null : Number(r.books_above), pr: r.pin_rise == null ? null : Number(r.pin_rise), sb: r.sbo_edge == null ? null : Number(r.sbo_edge), sbNew: T(r.seen_at) >= T(SBO.since) }));
@@ -116,7 +123,10 @@ function summarize(rows) {
       measured: c.length, avgClvPct: c.length ? c.reduce((s, r) => s + r.clv, 0) / c.length : null, goodPct: c.length ? 100 * good.length / c.length : null,
       topPct: d.length ? 100 * top.length / d.length : null,
       // 29/11: come si muove Pinnacle dopo il segnale (valore alla chiusura meno vantaggio al segnale, in punti): sotto zero = il vantaggio si restringe
-      movePts: c.length ? c.reduce((s, r) => s + (r.clv - r.edge), 0) / c.length : null };
+      movePts: c.length ? c.reduce((s, r) => s + (r.clv - r.edge), 0) / c.length : null,
+      // ⚡ 17/12 (Christian: "prepara"): quanto e' sicuro il valore alla chiusura (scarto, due meta' nel tempo) e quanto oscilla la resa,
+      // per decidere quando un'idea e' pronta (services/decisioni.js) invece di aspettare sempre 100 partite
+      ...spread(c.map(r => r.clv), d.map(r => (r.result === 'won' ? r.odd - 1 : -1) * 100), c.slice().sort((x, y) => T(x.seen_at) - T(y.seen_at)).map(r => r.clv)) };
   };
   const groups = [
     ['Tutte', () => true],
@@ -136,6 +146,8 @@ function summarize(rows) {
     // 5/12 (backup): la proposta e' dare piu' peso SOLO alle favorite 8-12% (quota 1,60-3, mai pareggio): "Vantaggio 8-12%" contava
     // anche pareggi e sfavorite (93 contro 35 favorite). Si misura questa, verso le 100
     ['⭐ Favorita 8–12%', r => r.is_fav === true && !r.is_draw && r.edge >= 8 && r.edge < 12 && r.odd >= 1.6 && r.odd <= 3],
+    // ⚡ 17/12: il confronto per le ⭐ 8-12%: le ⭐ normali (vantaggio 5-8%)
+    ['⭐ Favorita 5–8%', r => r.is_fav === true && !r.is_draw && r.edge >= 5 && r.edge < 8 && r.odd >= 1.6 && r.odd <= 3],
     // 7/12: la 4ª ⭐ e oltre dello stesso girone nello stesso giorno (in ordine di vantaggio), contro le prime 3
     ['⭐ 4ª e oltre dello stesso girone', r => r.grRank >= 4], ['⭐ Prime 3 del girone', r => r.grRank >= 1 && r.grRank <= 3],
     // 7/12 (Christian, "si"): quando la ⭐ e' trovata (meno di 2 ore dal via: 13 vinte su 37, 18,4 attese, -21%) e su che sito
@@ -239,9 +251,12 @@ async function getAidb(pool) {
     fillPinRise(pool).catch(e => console.warn('aidb pinnacle in calo:', e.message)),
     fillSbo(pool).catch(e => console.warn('aidb sbobet:', e.message))
   ]);
-  const rows = (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct
+  return summarize(await loadRows(pool));
+}
+/** Le righe della banca dati con il valore alla chiusura (anche per le decisioni, che le guardano dalla data di una regola in poi). */
+async function loadRows(pool) {
+  return (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct
     FROM ai_db a ORDER BY a.commence_time DESC LIMIT 20000`)).rows;
-  return summarize(rows);
 }
 
 /** 🅢 15/12: SBOBet secondo giudice. Puro: vantaggio % della quota contro SBOBet senza margine, oppure null. */
@@ -294,4 +309,4 @@ async function fillExtra(pool) {
   if (up.length) await setMany(pool, [['close_ok', 'boolean']], up);
 }
 
-module.exports = { sboEdge, SBO, fillPinRise, boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };
+module.exports = { spread, loadRows, sboEdge, SBO, fillPinRise, boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };
