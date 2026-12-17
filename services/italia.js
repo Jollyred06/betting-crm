@@ -535,6 +535,9 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   try { golOut.scalata = await require('./scalata').record(pool, mergedAll, c.myBooks, nowMs); } catch (e) { golOut.erroreScalata = e.message; }
   // 🛡️ 7/12: svago doppia chance (stimata dalle quote 1X2 dei 4 siti): nessun credito in piu', usa questa lettura
   try { Object.assign(golOut, await require('./doppia').record(pool, mergedAll.filter(ev => !isNoise(ev)), nowMs)); } catch (e) { golOut.erroreDoppie = e.message; }
+  // 📦 17/12: pacchetto dei feriali (2 Svago migliori dell'ora; doppie chance e doppietta nei loro moduli). Stessa lettura, zero crediti
+  try { const D = require('./doppia'), amb = D.ambiguous(mergedAll), k = ev => String(ev.home_team || '').toLowerCase().trim() + '|' + String(ev.away_team || '').toLowerCase().trim();
+    Object.assign(golOut, await require('./pacchetto').record(pool, mergedAll.filter(ev => !isNoise(ev) && !amb.has(k(ev))), nowMs)); } catch (e) { golOut.errorePacchetto = e.message; }
   const found = findSignals(records, c, nowMs), diagI = lastDiag;
   const foundB = c.bEnabled ? findSignals(records, cfgFor(c, 'B'), nowMs) : [];
   const foundT = c.tEnabled ? findSignals(records, cfgFor(c, 'T'), nowMs) : [];
@@ -1730,7 +1733,10 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     out.svagoBudget = sb;
     const sfc = sicCfg(env), sfb = sicBudget((playedSum && playedSum.items) || [], sfc);
     out.sicBudget = sfb;
-    try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12
+    // 📦 17/12: pacchetto dei feriali (2 Svago + 2 doppie chance + 1 doppietta): le doppie e la doppietta non ripetono le sue partite
+    try { out.pacchetto = budget.stopped ? null : await require('./pacchetto').forItalia(pool, { nowMs: Date.now() }); } catch (e) { out.pacchetto = null; out.errorePacchetto = e.message; }
+    const pkOn = !!(out.pacchetto && out.pacchetto.weekday && !out.pacchetto.stopped), pkEv = new Set(((out.pacchetto && out.pacchetto.today) || []).map(x => x.event_id));
+    try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth, perDay: pkOn ? 2 : undefined, exclude: pkEv }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12
     try { const pl = await pre.plan; out.scanHours = pl && pl.hours ? pl.hours : c.scanHours; } catch (e) { out.scanHours = c.scanHours; }
     out.budget = budget;
     const bc = budgetCfg(env);
@@ -1796,7 +1802,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     for (const r of listF) r.verdict = r.sicWarn ? { play: 'no', text: `⚠️ Sicura: non giocarla, ${r.sicWarn}.` }
       : { play: 'sicura', text: `🎯 Sicura: favorita a quota bassa con valore. Nell'archivio queste vincono 7 volte su 10 e rendono. ${r.play.book} a ${String(Number(r.play.odd).toFixed(2)).replace('.', ',')} o più.` };
     // 🎰 13/12: la Doppietta usa anche le 🎯 Sicure, quindi si sceglie dopo di loro
-    try { out.colpaccio = budget.stopped ? null : await require('./colpaccio').forItalia(pool, out, { nowMs: nowV }); } catch (e) { out.colpaccio = null; out.erroreColpaccio = e.message; }
+    try { out.colpaccio = budget.stopped ? null : await require('./colpaccio').forItalia(pool, out, { nowMs: nowV, weekdayPool: pkOn, exclude: new Set([...pkEv, ...(((out.doppie && out.doppie.list) || []).map(x => x.event_id))]) }); } catch (e) { out.colpaccio = null; out.erroreColpaccio = e.message; }
     for (const r of out.recent) if (svSet.has(r.id) && r.svagoWarn) r.verdict = { play: 'no', text: `⚠️ Svago: non giocarla, ${r.svagoWarn}.` };
     for (const r of out.recent) if (svSet.has(r.id) && !r.svagoWarn) r.verdict = { play: 'svago', text: `🎈 Svago: è il risultato più probabile, ma non è una giocata di valore (in media si perde circa il 7%). Giocala solo per divertimento, ${r.play.book} a ${Number(r.play.odd).toFixed(2).replace('.', ',')}` };
     // vinte contro attese della lista da giocare (stesse regole: selezione, niente coppe, quota fino al massimo)

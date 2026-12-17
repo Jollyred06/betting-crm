@@ -62,7 +62,9 @@ async function betsOf(pool) {
       (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d WHERE d.played_stake > 0`)).rows;
       return dcBetsFrom(rows); })().catch(() => []),   // tabella non ancora creata
     (async () => { const C = require('./colpaccio'), rows = (await pool.query('SELECT * FROM colpaccio WHERE played_stake > 0')).rows;
-      return colpBetsFrom(await C.withResults(pool, rows)); })().catch(() => [])
+      return colpBetsFrom(await C.withResults(pool, rows)); })().catch(() => []),
+    // 📦 17/12: le Svago del pacchetto dei feriali
+    (async () => (await require('./pacchetto').playedRows(pool)).map(r => ({ book: norm(r.book), stake: r.played_stake, odd: r.played_odd, result: r.result, placedAt: r.played_at, kickoff: r.commence_time, kind: 'pacchetto' })))().catch(() => [])
   ]);
   return parts.flat();
 }

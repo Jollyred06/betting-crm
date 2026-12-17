@@ -112,7 +112,7 @@ const outOf = sc => { const m = /^(\d+)-(\d+)$/.exec(String(sc || '')); if (!m) 
 function resultOf(dc, score) { const o = outOf(score); return o ? (DC[dc].includes(o) ? 'won' : 'lost') : null; }
 
 /** Per Oggi: le proposte di oggi (max RULE.perDay, dal 16/12 una, dalla piu' probabile, una per partita), le giocate e il conto. */
-async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svagoPnlMonth = 0 } = {}) {
+async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svagoPnlMonth = 0, perDay = RULE.perDay, exclude = null } = {}) {   // 17/12: nei feriali 2 (pacchetto), mai le partite del pacchetto
   await ensure(pool);
   const rows = (await pool.query(`SELECT d.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d
     WHERE d.commence_time > NOW() - INTERVAL '40 days' ORDER BY d.commence_time DESC`).catch(() => pool.query(`SELECT d.*, NULL AS score FROM dc_paper d ORDER BY d.commence_time DESC LIMIT 300`))).rows
@@ -122,14 +122,17 @@ async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svago
   const pnl = L => L.reduce((a, r) => a + (r.result === 'won' ? (r.played_odd - 1) * r.played_stake : r.result === 'void' ? 0 : -r.played_stake), 0);
   const pnlMonth = pnl(done.filter(r => new Date(r.played_at || r.commence_time).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }).slice(0, 7) === month));
   const stopped = svagoStopped || svagoPnlMonth + pnlMonth <= -20;
+  // 17/12: il numero del giorno conta anche quelle gia' giocate oggi (prima, giocata una, ne compariva subito un'altra)
+  const dayOf = t => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), todayD = dayOf(nowMs);
+  const left = Math.max(0, perDay - played.filter(r => r.played_at && dayOf(r.played_at) === todayD).length);
   const seen = new Set(), today = [];
-  for (const r of rows.filter(x => T(x.commence_time) > nowMs && !x.played_stake && !x.skipped).sort((a, b) => b.prob - a.prob)) {
-    if (seen.has(r.event_id)) continue; seen.add(r.event_id); today.push({ ...r, bookName: NAMES[r.book] || r.book });
-    if (today.length >= RULE.perDay) break;
+  for (const r of (left ? rows : []).filter(x => T(x.commence_time) > nowMs && !x.played_stake && !x.skipped).sort((a, b) => b.prob - a.prob)) {
+    if (seen.has(r.event_id) || (exclude && exclude.has(r.event_id))) continue; seen.add(r.event_id); today.push({ ...r, bookName: NAMES[r.book] || r.book });
+    if (today.length >= left) break;
   }
   const paper = rows.filter(r => r.result && r.result !== 'void' && T(r.commence_time) < nowMs);
   return { list: stopped ? [] : today, stopped, mine: played.filter(r => !r.result || T(r.commence_time) > nowMs - 86400000).map(r => ({ ...r, bookName: NAMES[r.book] || r.book })),
-    stats: { played: played.length, settled: done.length, won: done.filter(r => r.result === 'won').length, pnl: pnl(done), pnlMonth,
+    perDay, stats: { played: played.length, settled: done.length, won: done.filter(r => r.result === 'won').length, pnl: pnl(done), pnlMonth,
       paper: { n: paper.length, won: paper.filter(r => r.result === 'won').length, expected: paper.reduce((a, r) => a + r.prob, 0) } }, rule: RULE };
 }
 

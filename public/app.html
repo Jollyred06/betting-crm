@@ -1091,8 +1091,9 @@
     return `<details class="fold"><summary><span>📏 Le regole di adesso</span><small>Stelle, Sicure, la più sicura, Svago, Doppia chance, Doppietta, protezioni e letture</small></summary><div class="card3" style="margin-bottom:10px">
       ${li('⭐', '<b>Stelle</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata: 2% della cassa (1% se la cassa scende del 20% sotto il massimo), anche per le 🎯 Sicure. Si giocano in ordine ①②③, dalla quota più sopra il minimo; in coda e a 1 € la 4ª dello stesso girone, quelle trovate a meno di 2 ore dal via e quelle 🕐 presto (più di 6 ore al via, anche le Sicure). A quota 2,50–3 +25% quando la fascia è confermata a 100 partite.')}
       ${li('🎯', '<b>Sicure</b>: favorita di Pinnacle, mai il pareggio, quota 1,40–1,80, vantaggio dal 3%. Puntata come le ⭐ (2% della cassa), avviso con suono; non occupano i posti delle ⭐ ma contano nel freno di giornata.')}
+      ${li('📦', '<b>Pacchetto dei feriali</b> (lun–ven, dalla lettura delle 9): 2 Svago migliori del momento (favorita di Pinnacle, mai il pareggio, quota 1,60–3,50, al massimo il 3% sotto la quota giusta; prima i campionati dove Pinnacle ha margine basso; mai stessa partita, campionato o ora; se possibile tutto su un sito), 2 doppie chance e 1 doppietta (senza ⭐ e Sicure, con le 2 più probabili del pacchetto). 1 € l’una, stop a −10 € al mese. Nel weekend non c’è: solo le migliori con valore vero.')}
       ${li('🎈', '<b>Svago</b>: la favorita di Pinnacle, mai il pareggio, quota 1,60–3,50; 1 € l\'una, massimo 5 al giorno e 20 € persi al mese.')}
-      ${li('🛡️', '<b>Doppia chance</b>: una al giorno, la più probabile (almeno 2 su 3), da quota 1,30; si accetta fino al 3% sotto la quota giusta (in media 3 centesimi per euro: è svago); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
+      ${li('🛡️', '<b>Doppia chance</b>: una al giorno (due nei feriali, nel pacchetto), la più probabile (almeno 2 su 3), da quota 1,30; si accetta fino al 3% sotto la quota giusta (in media 3 centesimi per euro: è svago); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
       ${li('👑', '<b>La più sicura di oggi</b> (scalata): una al giorno, la favorita più probabile a quota 1,40–1,80 con valore dal 3%, mai il pareggio. Paroli 2 → 4 → 8 €: dopo una vinta sali, dopo 3 vinte di fila incassi e riparti da 2, dopo una persa torni a 2.')}
       ${li('🎰', '<b>Doppietta</b> (era il Colpaccio): ogni giorno una multipla delle 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito; 1 €, massimo 15 € di perdita al mese.')}
       ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate sempre in euro interi, uguali su tutti i siti.')}
@@ -1755,6 +1756,7 @@
         <details class="fold quiet scal"${SCAL_ACT ? ' open' : ''}><summary><span>👑 La più sicura di oggi</span><small id="scalSum">${SCAL_SUM}</small></summary><section class="block scalata" id="scalataSlot">${SCALATA_HTML}</section></details>
         ${sicHtml(d)}
         <h3 class="grp">🎲 Piccole a 1 € <small>· per divertimento</small></h3>
+        ${pacchettoHtml(d.pacchetto, d)}
         ${(() => { const sb = d.svagoBudget; if (!sb || !sb.on) return '';
           const sv = (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
           const left = Math.max(0, sb.monthLossEur + Math.min(0, sb.pnlMonth));
@@ -1982,6 +1984,39 @@
   // La quota e' una STIMA dalle quote 1X2 del sito: si gioca solo se sul sito e' davvero almeno 1,50.
   // 13/12 sera: la quota minima di ogni doppia (da 1,40, mai sotto 1 / probabilita')
   const dcMin = x => Math.max(1.3, Math.ceil(100 * 0.97 / Number(x.prob) - 1e-9) / 100);   // 16/12: fino al 3% sotto la quota giusta
+  // 📦 17/12 (Christian: "2 Svago, 2 doppie chance e 1 doppietta nei feriali" -> "prepara"): le 2 Svago del pacchetto, giocabili da qui.
+  // Le doppie chance e la doppietta del pacchetto restano nelle loro sezioni qui sotto (stessi tasti di sempre).
+  function pacchettoHtml(K, d) {
+    if (!K || !K.weekday) return '';
+    const S = K.stats || {}, hm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+    const open = (K.today || []).filter(x => !x.played_stake && !x.skipped && Date.parse(x.commence_time) > Date.now());
+    const done = (K.today || []).filter(x => x.played_stake > 0);
+    const dcN = d && d.doppie && !d.doppie.stopped ? (d.doppie.list || []).length : 0, C = d && d.colpaccio && d.colpaccio.today, coOk = C && !C.played_stake && !C.skipped && !C.result;
+    const card = x => `<article class="dcard"><div class="dtop"><span class="dcsign">${esc(x.pick || '')}</span><div><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted">vince ${esc(x.selection === 'home' ? x.home : x.away)} · ${esc(x.league || '')} · ${hm(x.commence_time)}</small></div></div>
+      <div class="pgrid"><div><small>Su</small><b>${esc(x.bookName)}</b></div><div class="min"><small>Gioca solo da</small><b>${num(x.min_odd, 2)}</b></div></div>
+      <p class="muted" style="margin:4px 0 6px;font-size:13.5px">Esce circa <b>${num(x.prob * 10, 1)} volte su 10</b> · quota letta ${num(x.odd, 2)} · 1 €</p>
+      <div class="pact">${bookLink({ play: { book: x.bookName }, home: x.home, away: x.away, selection: x.selection })}
+        <label class="dcodd">Quota trovata<input autocomplete="off" id="pko_${x.id}" type="number" inputmode="decimal" step="0.01" placeholder="${num(x.odd, 2)}"></label>
+        <button class="quickbtn" onclick="pkPlayed(${Number(x.id)}, this)">✅ Fatto: 1 €</button><button class="playbtn skipbtn" onclick="pkSkip(${Number(x.id)}, this)">🚫 Non c'era a ${num(x.min_odd, 2)}</button></div></article>`;
+    const row = x => { const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : Date.parse(x.commence_time) < Date.now() ? '⚽' : '🕒';
+      const pnl = x.result === 'won' ? `<b class="pos">+${num(x.played_odd - 1, 2)} €</b>` : x.result === 'lost' ? '<b class="neg">−1,00 €</b>' : `<span class="muted">${hm(x.commence_time)}</span>`;
+      return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">🎈 ${esc(x.pick || '')} · ${esc(x.bookName)} ${num(x.played_odd, 2)} · 1 €</small></div>${pnl}</div>`; };
+    const sub = `${open.length ? `<b class="act">● ${open.length} da giocare</b> · ` : ''}2 Svago${dcN ? ` · ${dcN} doppie chance` : ''}${coOk ? ' · 1 doppietta' : ''}${K.book ? ' · su ' + esc(({ '888sport_it': '888sport', snai: 'Snai', goldbet: 'Goldbet', eurobet: 'Eurobet' })[K.book] || K.book) : ''}`;
+    return `<details class="fold quiet pacchetto"${open.length ? ' open' : ''}><summary><span>📦 Pacchetto dei feriali</span><small>${sub}</small></summary>
+      <p class="muted" style="font-size:13.5px;margin:2px 0 6px">Lun–ven: le 2 migliori del momento (favorita, al massimo il 3% sotto la quota giusta), più doppie chance e doppietta qui sotto. Conto del mese: <b class="${cls(S.monthPnl || 0)}">${signedMoney(S.monthPnl || 0)}</b>${K.stopped ? ' · <b class="neg">fermo fino al mese prossimo (stop a −10 €)</b>' : ' · stop a −10 €'}.</p>
+      ${K.stopped ? '' : open.length ? open.map(card).join('') : done.length ? '' : '<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con la lettura delle 9 o con le prossime.</p>'}
+      ${done.length ? `<div class="card3" style="margin-top:8px">${done.map(row).join('')}</div>` : ''}</details>`;
+  }
+  async function pkPlayed(id, b) {
+    const o = ($('pko_' + id) || {}).value; if (!o) { alert('Scrivi la quota che hai trovato sul sito'); return; }
+    if (!(await ensureKey())) return; b.disabled = true; b.textContent = '⏳ Salvo…';
+    try { const r = await postRetry(`/api/tracker/pacchetto/${id}/played`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ odd: o }) });
+      const j = await r.json().catch(() => ({})); if (r.ok) { b.textContent = '✅ Segnata'; softRefresh(); } else { b.disabled = false; b.textContent = j.error || 'Non salvata, riprova'; } } catch (e) { b.disabled = false; b.textContent = 'Non salvata, riprova'; }
+  }
+  async function pkSkip(id, b) {
+    if (!(await ensureKey())) return; b.disabled = true;
+    try { await postRetry(`/api/tracker/pacchetto/${id}/skip`, { method: 'POST', headers: { 'x-run-key': key } }); b.textContent = '🚫 Saltata'; softRefresh(); } catch (e) { b.disabled = false; }
+  }
   function doppieHtml(D) {
     if (!D) return '';
     const S = D.stats || {}, nm = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'una delle due, niente pareggio' };
@@ -2008,8 +2043,8 @@
     const dw = doneL.filter(x => x.result === 'won').length, dp = doneL.reduce((a, x) => a + (x.result === 'won' ? Number(x.played_odd) - 1 : x.result === 'void' ? 0 : -1), 0);
     const mine = openL.map(dcRow).join('') + (doneL.length ? `<details class="pmore fin"><summary><b>✅ Finite: ${dw} ${dw === 1 ? 'vinta' : 'vinte'} su ${doneL.length} · <span class="${cls(dp)}">${signedMoney(dp)}</span></b> <span class="muted">vedi</span></summary>${doneL.map(dcRow).join('')}</details>` : '');
     const dAct = !D.stopped && D.list.length, dLive = openL.length;
-    return `<details class="fold quiet doppie"${dAct || dLive ? ' open' : ''}><summary><span>🛡️ Doppia chance</span><small>${dAct ? `<b class="act">● ${D.list.length} da giocare</b> · ` : dLive ? `${dLive} in gioco · ` : doneL.length ? `finite ${dw} vinte su ${doneL.length} · ` : ''}esce 7 volte su 10, da 1,40 · 1 €</small></summary>
-      <p class="muted" style="font-size:13.5px;margin:2px 0 6px">La quota del sito è <b>stimata</b>: controlla quella vera, e giocala solo se è almeno la <b>quota minima</b> della scheda (da 1,30: più è bassa, più deve essere probabile). Dentro il tetto dello Svago.${S.played ? ` Giocate ${S.played}${S.settled ? `, vinte ${S.won} su ${S.settled} · <b class="${cls(S.pnl)}">${signedMoney(S.pnl)}</b>` : ''}.` : ''}${S.paper && S.paper.n ? ` Sulla carta: ${S.paper.won} uscite su ${S.paper.n} (attese ${num(S.paper.expected, 1)}).` : ''}</p>
+    return `<details class="fold quiet doppie"${dAct || dLive ? ' open' : ''}><summary><span>🛡️ Doppia chance</span><small>${dAct ? `<b class="act">● ${D.list.length} da giocare</b> · ` : dLive ? `${dLive} in gioco · ` : doneL.length ? `finite ${dw} vinte su ${doneL.length} · ` : ''}${(D.perDay || 1) > 1 ? 'oggi 2 (pacchetto dei feriali)' : 'una al giorno'}, da 1,30 · 1 €</small></summary>
+      <p class="muted" style="font-size:13.5px;margin:2px 0 6px">La quota del sito è <b>stimata</b>: controlla quella vera, e giocala solo se è almeno la <b>quota minima</b> della scheda (da 1,30, fino al 3% sotto la quota giusta: è svago). Dentro il tetto dello Svago.${S.played ? ` Giocate ${S.played}${S.settled ? `, vinte ${S.won} su ${S.settled} · <b class="${cls(S.pnl)}">${signedMoney(S.pnl)}</b>` : ''}.` : ''}${S.paper && S.paper.n ? ` Sulla carta: ${S.paper.won} uscite su ${S.paper.n} (attese ${num(S.paper.expected, 1)}).` : ''}</p>
       ${D.stopped ? '<p class="muted" style="margin:0;font-size:13.5px">Svago fermo: niente doppie chance fino a domani o al mese prossimo.</p>' : D.list.length ? D.list.map(card).join('') : '<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>'}
       ${mine ? `<div class="card3" style="margin-top:8px">${mine}</div>` : ''}</details>`;
   }
@@ -2051,6 +2086,8 @@
       if (fb && fb.on && !fb.stopped) (d.sicList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(r => r && !r.sicWarn && !r.played && !r.skipped).forEach(r => L.push(row('🎯', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· puntata sulla scheda</span>`, 'sic')));
       const sb = d.svagoBudget;
       if (sb && sb.on && !sb.stopped) (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean).forEach(r => L.push(row('🎈', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· 1 €</span>`, 'svago')));
+      // 📦 17/12: le Svago del pacchetto dei feriali
+      const K = d.pacchetto; if (K && K.weekday && !K.stopped) (K.today || []).filter(x => !x.played_stake && !x.skipped && Date.parse(x.commence_time) > Date.now()).forEach(x => L.push(row('📦', `<b>${esc(x.pick)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da ${num(x.min_odd, 2)} <span class="nw">· 1 €</span>`, 'pacchetto')));
       const D = d.doppie; if (D && !D.stopped) (D.list || []).forEach(x => L.push(row('🛡️', `<b>${esc(x.dc)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da ${num(dcMin(x), 2)} <span class="nw">· 1 €</span>`, 'doppie')));
       if (SCAL_PLAY) L.push(row('👑', SCAL_SUM.replace(/<b class="act">● da giocare<\/b> · /, '<b>') + '</b>', 'scal'));
       const C = d.colpaccio && d.colpaccio.today; if (C && !C.result && !C.played_stake && !C.skipped && d.colpaccio.capLeft >= 1 && !C.legs.some(l => Date.parse(l.commence_time) <= Date.now())) L.push(row('🎰', `<b>doppietta</b> · ${esc(C.book)} quota ${num(C.odd, 2)} <span class="nw">· 1 €</span>`, 'colp'));
@@ -2576,7 +2613,7 @@
         ci: sd !== null ? [mean - 1.96 * sd / Math.sqrt(c.length), mean + 1.96 * sd / Math.sqrt(c.length)] : null,
         avgSlipPct: sl2.length ? sl2.reduce((a, x) => a + Number(x.slipPct), 0) / sl2.length : null, okMinPct: om.length ? 100 * om.filter(x => x.okMin).length / om.length : null, ms }; };
     // 10/12: doppie chance e colpaccio dentro conti e lista (il valore alla chiusura resta solo per ⭐, piano B e svago: per loro non si misura)
-    const extras = [...(d.doppie || []), ...(d.colpaccio || [])].map(x => ({ ...x, list: x.kind, clvPct: null }));
+    const extras = [...(d.doppie || []), ...(d.colpaccio || []), ...(d.pacchetto || [])].map(x => ({ ...x, list: x.kind, clvPct: null }));   // 📦 17/12: + pacchetto dei feriali
     d.items = [...(d.items || []), ...extras].sort((a, b) => Date.parse(b.commence_time) - Date.parse(a.commence_time));
     const realItems = (d.items || []).filter(x => String(x.at || '') >= REAL_SINCE), testItems = (d.items || []).filter(x => String(x.at || '') < REAL_SINCE);
     const RS = statsOf(realItems), TS = statsOf(testItems);
@@ -2604,10 +2641,10 @@
     const byDay = []; for (const x of d.items) { const k = dayLabel(x.commence_time); let g = byDay.find(z => z.k === k); if (!g) byDay.push(g = { k, t: Date.parse(x.commence_time), xs: [] }); g.xs.push(x); }
     const DCN = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'non pareggio' };
     const rowX = x => { const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : '⏳';
-      const what = x.kind === 'doppia' ? `🛡️ <span class="bi">${esc(x.dc)}</span> ${esc(DCN[x.dc] || '')}` : `🎰 multipla di ${(x.legs || []).length}: ${(x.legs || []).map(l => `${l.result === 'won' ? '✅' : l.result === 'lost' ? '❌' : ''}${esc(shortTeam(l.home))}–${esc(shortTeam(l.away))} ${esc(l.pick || '')}`).join(' · ')}`;
-      return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${x.kind === 'doppia' ? `${esc(x.home)} – ${esc(x.away)}` : 'Doppietta'}</b><small class="muted tnum">${what} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}</small></div>
+      const what = x.kind === 'pacchetto' ? `📦 <span class="bi">${esc(x.pick || '')}</span> pacchetto dei feriali` : x.kind === 'doppia' ? `🛡️ <span class="bi">${esc(x.dc)}</span> ${esc(DCN[x.dc] || '')}` : `🎰 multipla di ${(x.legs || []).length}: ${(x.legs || []).map(l => `${l.result === 'won' ? '✅' : l.result === 'lost' ? '❌' : ''}${esc(shortTeam(l.home))}–${esc(shortTeam(l.away))} ${esc(l.pick || '')}`).join(' · ')}`;
+      return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${x.kind === 'doppia' || x.kind === 'pacchetto' ? `${esc(x.home)} – ${esc(x.away)}` : 'Doppietta'}</b><small class="muted tnum">${what} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}</small></div>
         <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b></div>`; };
-    const rowOf = x => { if (x.kind === 'doppia' || x.kind === 'colpaccio') return rowX(x);
+    const rowOf = x => { if (x.kind === 'doppia' || x.kind === 'colpaccio' || x.kind === 'pacchetto') return rowX(x);
       const past = Date.parse(x.commence_time) < Date.now(), fin = x.result === 'won' || x.result === 'lost' || x.result === 'void';
       const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : '⏳';
       return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel[x.selection] || ''} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.clvPct != null ? ` · <span class="${cls(x.clvPct)}">${pct(x.clvPct, 1)}</span>` : ''}${x.score ? ' · ' + esc(x.score) : ''} <button class="pedbtn" aria-label="modifica" onclick="const e=this.closest('.pm').querySelector('.pedit');e.hidden=!e.hidden">✏️</button></small><div class="pedit" hidden>${past ? resEdit(x.signalId, x.home, x.away, fin) : ''}<button class="linkbtn" onclick="deletePlay(${x.id})">🗑️ Cancella giocata</button></div></div>
@@ -2640,7 +2677,7 @@
     // 4/12 (Christian: "fai ordine"): una riga per tipo, come era la giocata nella banca dati; il primo weekend a parte, in grigio
     const SC = window.__SCAL && window.__SCAL.pnl != null ? window.__SCAL : await getJson('/api/tracker/scalata').catch(() => null);
     const scRow = SC && SC.staked ? `<div class="prow"><span class="sdot info"></span><div><b>🪜 Scalata</b> <span class="muted tnum">puntati ${money(SC.staked)} · saldo ${signedMoney(SC.pnl)} · conto nella pagina Oggi</span></div></div>` : '';
-    const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato <small class="muted">· soldi veri dal 22/11</small></h4>${lrow('ok', '⭐ Stelle', grp('stelle'), 'favorita, vantaggio dal 5%')}${grp('pianoB').n ? lrow('info', '🅱️ Piano B', grp('pianoB'), 'fermo dal 6/12') : ''}${lrow('info', '🎈 Svago', grp('svago'), 'per divertimento')}${grp('sicure').n ? lrow('ok', '🎯 Sicure', grp('sicure'), 'favorite a quota bassa con valore, dal 13/12') : ''}${grp('doppia').n ? lrow('info', '🛡️ Doppia chance', grp('doppia'), '1 €, per divertimento') : ''}${grp('colpaccio').n ? lrow('info', '🎰 Colpaccio', grp('colpaccio'), 'multipla del weekend') : ''}${scRow}${grp('fuori').n ? lrow('bad', '⚠️ Fuori regola', grp('fuori'), 'giocate fuori da ⭐, 🅱️ e 🎈') : ''}${grp('primo').n ? `<div style="opacity:.6">${lrow('', '🧪 Primo weekend', grp('primo'), 'prima delle regole: non le giudica')}</div>` : ''}</div>`;
+    const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato <small class="muted">· soldi veri dal 22/11</small></h4>${lrow('ok', '⭐ Stelle', grp('stelle'), 'favorita, vantaggio dal 5%')}${grp('pianoB').n ? lrow('info', '🅱️ Piano B', grp('pianoB'), 'fermo dal 6/12') : ''}${lrow('info', '🎈 Svago', grp('svago'), 'per divertimento')}${grp('sicure').n ? lrow('ok', '🎯 Sicure', grp('sicure'), 'favorite a quota bassa con valore, dal 13/12') : ''}${grp('doppia').n ? lrow('info', '🛡️ Doppia chance', grp('doppia'), '1 €, per divertimento') : ''}${grp('colpaccio').n ? lrow('info', '🎰 Doppietta', grp('colpaccio'), 'multipla di 2, 1 €') : ''}${grp('pacchetto').n ? lrow('info', '📦 Pacchetto dei feriali', grp('pacchetto'), 'le 2 migliori del momento, 1 €, dal 17/12') : ''}${scRow}${grp('fuori').n ? lrow('bad', '⚠️ Fuori regola', grp('fuori'), 'giocate fuori da ⭐, 🅱️ e 🎈') : ''}${grp('primo').n ? `<div style="opacity:.6">${lrow('', '🧪 Primo weekend', grp('primo'), 'prima delle regole: non le giudica')}</div>` : ''}</div>`;
     const listsBox = L3 ? `<div class="block" style="margin:10px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato</h4>${lrow('ok', '⭐ Le liste del CRM', L3.stelle, 'Justice League, Prova e Coppe')}${lrow('info', '🎈 Svago', L3.svago, 'per divertimento, in media −7%')}${lrow(L3.fuori.n ? 'bad' : 'ok', '⚠️ Fuori lista', L3.fuori, 'in media perdono circa il 9%: meglio lo Svago')}</div>` : '';
     $('playedBox').innerHTML = listsBox2 + `<h3 style="margin-top:14px">Le giocate</h3>` + list
       // 8/12: "Il tuo valore" e "Tutti i numeri" in un riquadro solo

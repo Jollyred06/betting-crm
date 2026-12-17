@@ -51,6 +51,10 @@ router.get('/played', async (req, res) => {
         return { kind: 'colpaccio', id: r.id, legs: (r.legs || []).map(l => ({ home: l.home, away: l.away, pick: l.pick, result: l.result })), book: NM[r.book] || r.book, odd: r.odd, stake: r.played_stake, at: r.played_at,
           commence_time: Number.isFinite(last) ? new Date(last).toISOString() : r.played_at, result: res, pnlEur: pnlOf(res, r.odd, r.played_stake) }; });
     } catch (e) { out.colpaccio = []; }
+    // 📦 17/12: le Svago del pacchetto dei feriali giocate
+    try { out.pacchetto = (await require('../services/pacchetto').playedRows(pool)).map(r => ({ kind: 'pacchetto', id: r.id, home: r.home, away: r.away, selection: r.selection, pick: r.pick, book: r.bookName,
+      odd: r.played_odd, stake: r.played_stake, at: r.played_at, commence_time: r.commence_time, score: r.score || null, result: r.result,
+      pnlEur: r.result === 'won' ? (r.played_odd - 1) * r.played_stake : r.result === 'lost' ? -r.played_stake : r.result === 'void' ? 0 : null })); } catch (e) { out.pacchetto = []; }
     res.json(out);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -264,6 +268,19 @@ router.post('/colpaccio/:id/played', async (req, res) => {
 router.post('/colpaccio/:id/skip', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
   try { res.json(await require('../services/colpaccio').markSkipped(pool, req.params.id)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
+// 📦 17/12: pacchetto dei feriali (Svago migliori dell'ora): giocata, saltata, esito a mano
+router.post('/pacchetto/:id/played', async (req, res) => {
+  if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
+  try { const r = await require('../services/pacchetto').markPlayed(pool, req.params.id, (req.body || {}).odd); res.status(r.error ? 400 : 200).json(r); } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/pacchetto/:id/skip', async (req, res) => {
+  if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
+  try { res.json(await require('../services/pacchetto').markSkipped(pool, req.params.id)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/pacchetto/:id/result', async (req, res) => {
+  if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
+  try { const r = await require('../services/pacchetto').markResult(pool, req.params.id, (req.body || {}).result); res.status(r.error ? 400 : 200).json(r); } catch (err) { res.status(500).json({ error: err.message }); }
 });
 // 🏆 6/12: pagella della settimana
 router.get('/pagella', async (req, res) => {

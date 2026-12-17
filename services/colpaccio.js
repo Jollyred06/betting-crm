@@ -37,6 +37,28 @@ function pick(rows, { nowMs = Date.now() } = {}) {
     legs: best.legs.map(({ r, odd, p }) => ({ id: r.id, event_id: r.event_id, selection: r.selection, pick: sign[r.selection], home: r.home, away: r.away, league: r.league, odd, prob: p, min_odd: Number(r.min_odd), commence_time: r.commence_time })) };
 }
 
+/** 📦 17/12 (pacchetto dei feriali): senza ⭐ e Sicure, la doppietta si fa con le 2 partite piu' probabili delle candidate del
+ *  pacchetto (favorita di Pinnacle, al massimo il 3% sotto la quota giusta), sullo stesso sito, partite di campionati e ore diverse.
+ *  Puro. cands: candidate di services/pacchetto (un sito ciascuna); exclude: partite gia' nel pacchetto o nelle doppie chance. */
+function pickWeekday(cands, { nowMs = Date.now(), exclude = null, book = null } = {}) {
+  const ok = (cands || []).filter(c => T(c.commence_time) > nowMs + 30 * 60000 && !(exclude && exclude.has(c.event_id)));
+  const H = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hour12: false }), hk = c => romeDay(T(c.commence_time)) + H.format(new Date(c.commence_time));
+  let best = null;
+  for (const bk of [...new Set(ok.map(c => c.book))]) {
+    const legs = [], lg = new Set(), hr = new Set();
+    for (const c of ok.filter(x => x.book === bk).sort((a, b) => b.prob - a.prob)) {
+      const l = String(c.league || '').toLowerCase(); if (lg.has(l) || hr.has(hk(c))) continue;
+      legs.push(c); lg.add(l); hr.add(hk(c)); if (legs.length === LEGS) break;
+    }
+    if (legs.length < LEGS) continue;
+    const odd = legs.reduce((a, c) => a * c.odd, 1), prob = legs.reduce((a, c) => a * c.prob, 1), ev = prob * odd - 1;
+    if (!best || prob > best.prob + 1e-9 || (Math.abs(prob - best.prob) < 1e-9 && bk === book)) best = { book: bk, odd, prob, ev, legs };
+  }
+  if (!best) return null;
+  return { book: best.book, odd: best.odd, prob: best.prob, ev: best.ev, stake: STAKE, weekday: true,
+    legs: best.legs.map(c => ({ id: null, event_id: c.event_id, selection: c.selection, pick: c.pick, home: c.home, away: c.away, league: c.league, odd: c.odd, prob: c.prob, min_odd: c.minOdd, commence_time: c.commence_time })) };
+}
+
 /** Puro: esito della multipla dagli esiti delle partite. */
 function outcome(results) {
   if (results.some(r => r === 'lost')) return 'lost';
@@ -53,14 +75,21 @@ async function ensure(pool) {
 }
 
 async function withResults(pool, rows) {
-  const ids = [...new Set(rows.flatMap(r => (r.legs || []).map(l => Number(l.id))))];
-  const res = ids.length ? new Map((await pool.query('SELECT id, result, result_score FROM italia_signals WHERE id = ANY($1)', [ids])).rows.map(x => [Number(x.id), x])) : new Map();
-  return rows.map(r => { const legs = (r.legs || []).map(l => ({ ...l, result: (res.get(Number(l.id)) || {}).result || null, score: (res.get(Number(l.id)) || {}).result_score || null }));
+  const ids = [...new Set(rows.flatMap(r => (r.legs || []).filter(l => l.id != null).map(l => Number(l.id))))];
+  // 📦 17/12: le partite della doppietta dei feriali non sono segnali: il risultato viene dalle partite viste (goal_watch)
+  const evs = [...new Set(rows.flatMap(r => (r.legs || []).filter(l => l.id == null && l.event_id).map(l => String(l.event_id))))];
+  const [res, gw] = await Promise.all([
+    ids.length ? pool.query('SELECT id, result, result_score FROM italia_signals WHERE id = ANY($1)', [ids]).then(q => new Map(q.rows.map(x => [Number(x.id), x]))) : new Map(),
+    evs.length ? pool.query('SELECT event_id, result_score FROM goal_watch WHERE event_id = ANY($1)', [evs]).then(q => new Map(q.rows.map(x => [String(x.event_id), x.result_score]))).catch(() => new Map()) : new Map()]);
+  const outOf = sc => { const m = /^(\d+)-(\d+)$/.exec(String(sc || '')); return m ? (+m[1] > +m[2] ? 'home' : +m[1] === +m[2] ? 'draw' : 'away') : null; };
+  const legRes = l => { if (l.id != null) { const x = res.get(Number(l.id)) || {}; return { result: x.result || null, score: x.result_score || null }; }
+    const sc = gw.get(String(l.event_id)) || null, o = outOf(sc); return { result: l.manual || (o ? (o === l.selection ? 'won' : 'lost') : null), score: sc }; };
+  return rows.map(r => { const legs = (r.legs || []).map(l => ({ ...l, ...legRes(l) }));
     return { ...r, odd: Number(r.odd), prob: Number(r.prob), ev: Number(r.ev), stake: Number(r.stake), played_stake: r.played_stake == null ? null : Number(r.played_stake), legs, result: outcome(legs.map(l => l.result)) }; });
 }
 
 /** In getItalia: la proposta di oggi (congelata), lo storico e quanto resta del tetto del mese. */
-async function forItalia(pool, out, { nowMs = Date.now() } = {}) {
+async function forItalia(pool, out, { nowMs = Date.now(), weekdayPool = false, exclude = null } = {}) {
   await ensure(pool);
   const day = romeDay(nowMs);
   // 17/12: lo storico parte subito, insieme alla riga di oggi (se oggi si scrive una riga nuova, lo storico si rilegge)
@@ -68,7 +97,9 @@ async function forItalia(pool, out, { nowMs = Date.now() } = {}) {
   let today = (await pool.query('SELECT * FROM colpaccio WHERE day = $1', [day])).rows[0] || null, wrote = false;
   if (!today) {   // 13/12: ogni giorno, con le ⭐ e le 🎯 Sicure
     const ids = new Set([...(out.best || []), ...(out.sicList || [])]), planB = new Set(out.planB || []);
-    const p = pick((out.recent || []).filter(r => ids.has(r.id) && !planB.has(r.id)), { nowMs });
+    let p = pick((out.recent || []).filter(r => ids.has(r.id) && !planB.has(r.id)), { nowMs });
+    // 📦 17/12: nei feriali, senza ⭐ e Sicure, con le candidate del pacchetto (lette alla scansione)
+    if (!p && weekdayPool) { try { const st = await require('./calib').loadState(pool, 'pacchetto_cand'); if (st && st.day === day) p = pickWeekday(st.list, { nowMs, exclude, book: st.book }); } catch (e) { /* facoltativo */ } }
     if (p) wrote = true;
     if (p) today = (await pool.query(`INSERT INTO colpaccio (day, book, legs, odd, prob, ev, stake) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (day) DO NOTHING RETURNING *`,
       [day, p.book, JSON.stringify(p.legs), p.odd, p.prob, p.ev, p.stake])).rows[0] || (await pool.query('SELECT * FROM colpaccio WHERE day = $1', [day])).rows[0];
@@ -96,4 +127,4 @@ async function markSkipped(pool, id) {
   return { ok: q.rowCount === 1 };
 }
 
-module.exports = { withResults, pick, outcome, forItalia, markPlayed, markSkipped, isWeekend, LEGS, STAKE, MONTH_CAP };
+module.exports = { pickWeekday, withResults, pick, outcome, forItalia, markPlayed, markSkipped, isWeekend, LEGS, STAKE, MONTH_CAP };
