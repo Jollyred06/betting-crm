@@ -34,12 +34,26 @@ function noVig(p) {
 }
 
 /** Margine tolto con il metodo "power": trova c con somma((1/quota)^c) = 1. Rispetto al metodo proporzionale da' meno probabilita' alle quote alte. */
+// 17/12 (Christian: "più fluido"): era la funzione che consumava piu' tempo del server (migliaia di chiamate a ogni pagina, 300
+// potenze l'una). Ora: (1) si ferma appena la ricerca non puo' piu' cambiare (stesso risultato esatto delle 100 prove di prima);
+// (2) le stesse quote non si ricalcolano (memoria delle ultime 20.000 terne).
+const NVP = new Map();
 function noVigPower(p) {
+  const k = p.home + '|' + p.draw + '|' + p.away, hit = NVP.get(k);
+  if (hit) return { home: hit.home, draw: hit.draw, away: hit.away };
+  const out = noVigPowerCalc(p);
+  if (NVP.size >= 20000) NVP.delete(NVP.keys().next().value);
+  NVP.set(k, out);
+  return { home: out.home, draw: out.draw, away: out.away };
+}
+function noVigPowerCalc(p) {
   const q = [1 / p.home, 1 / p.draw, 1 / p.away];
   if (q[0] + q[1] + q[2] <= 1) return noVig(p);          // nessun margine (o negativo): niente da togliere in questo modo
   let lo = 1, hi = 30;
   for (let i = 0; i < 100; i++) {
-    const c = (lo + hi) / 2, s = q[0] ** c + q[1] ** c + q[2] ** c;
+    const c = (lo + hi) / 2;
+    if (c === lo || c === hi) break;                      // lo e hi gia' vicinissimi: le altre prove non cambierebbero niente
+    const s = q[0] ** c + q[1] ** c + q[2] ** c;
     if (s > 1) lo = c; else hi = c;
   }
   const c = (lo + hi) / 2, r = q.map(x => x ** c), s = r[0] + r[1] + r[2];

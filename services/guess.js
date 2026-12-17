@@ -212,7 +212,17 @@ async function getGuess(pool) {
   // tavolino, o il feed sbagliava), vale quello anche per le partite viste; se e' "rinviata", la partita non insegna niente.
   const fixed = new Map(); for (const r of rows) if (r.result_score && r.event_id) fixed.set(r.event_id, r.result_score);
   ownRows = ownRows.map(g => (fixed.has(g.event_id) ? { ...g, result_score: fixed.get(g.event_id) } : g)).filter(g => /^[0-9]+-[0-9]+$/.test(g.result_score || ''));
-  return guessStats(rows, { cal, adjust: C.adjust, eloOf, ownRows, extraRows: ownRows });
+  // 17/12 (Christian: "più fluido"): l'IA si riallenava da zero ogni 10 minuti (su Render fino a 5 secondi di server bloccato) anche
+  // senza un solo risultato nuovo. Ora si riallena solo se e' cambiato qualcosa che impara: segnali, risultati, storico ed Elo pronti.
+  let h = 2166136261; const mix = str => { for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } };
+  for (const r of rows) mix(`${r.event_id}|${r.result_score || ''}|${r.created_at}|${r.pin_h}`);
+  for (const g of ownRows) mix(`${g.event_id}|${g.result_score}|${g.pin_h}|${g.f_h}`);
+  const sig = `${rows.length}|${ownRows.length}|${cal ? 1 : 0}|${eloOf ? 1 : 0}|${h >>> 0}`;
+  if (lastGuess && lastGuess.sig === sig) return lastGuess.val;
+  const val = guessStats(rows, { cal, adjust: C.adjust, eloOf, ownRows, extraRows: ownRows });
+  lastGuess = { sig, val };
+  return val;
 }
+let lastGuess = null;
 
 module.exports = { marginStudy, margOf, aiPickOf, hasPreds, peekGuess, weeklyOf, weekOf, ownBuild, ownShift, ownGroup, contextOf, CONTEXTS, getGuessCached, learn, weightsOf, EXPERTS, aiGuess, LIVE_SINCE, guessOf, outcomeOf, guessStats, getGuess };

@@ -15,7 +15,8 @@ assert.strictEqual(I.quickRise({ event_id: 'ev2', selection: 'home', created_at:
   const pool = { query: async (sql, args) => {
     if (/FROM ai_db a JOIN LATERAL/.test(sql)) return { rows: [{ id: 7, event_id: 'ev1', selection: 'home', created_at: at(2) }, { id: 8, event_id: 'ev9', selection: 'home', created_at: at(2) }] };
     if (/FROM pin_history/.test(sql)) return { rows: hist.get('ev1').map(r => ({ event_id: 'ev1', ...r })) };
-    if (/UPDATE ai_db SET pin_rise/.test(sql)) { ups.push(args); return { rows: [] }; }
+    // 17/12: un solo UPDATE per tutte le righe (unnest di id e valori)
+    if (/UPDATE ai_db a SET pin_rise/.test(sql)) { args[0].forEach((id, i) => ups.push([id, args[1][i]])); assert.ok(/pin_rise_done = TRUE/.test(sql)); return { rows: [] }; }
     return { rows: [] };
   } };
   const n = await A.fillPinRise(pool, { nowMs: Date.parse(at(5)) });

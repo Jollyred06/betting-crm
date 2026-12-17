@@ -203,28 +203,42 @@ async function boost2530(pool, { nowMs = Date.now() } = {}) {
   return v;
 }
 
+/** 17/12 (Christian: "che salvi più velocemente"): tante righe in UNA query (prima una query per riga: con 120 ms a viaggio verso
+ *  Supabase, 50 risultati nuovi = 6 secondi). cols: [[nome, tipo sql]], rows: [[id, v1, v2...]]. */
+async function setMany(pool, cols, rows, extraSet = '') {
+  for (let i = 0; i < rows.length; i += 1000) {
+    const part = rows.slice(i, i + 1000), arrs = [part.map(r => Number(r[0])), ...cols.map((_, j) => part.map(r => r[j + 1]))];
+    await pool.query(`UPDATE ai_db a SET ${cols.map(([c]) => `${c} = v.${c}`).join(', ')}${extraSet} FROM unnest($1::int[], ${cols.map(([, t], j) => `$${j + 2}::${t}[]`).join(', ')}) AS v(id, ${cols.map(([c]) => c).join(', ')}) WHERE a.id = v.id`, arrs);
+  }
+}
 async function getAidb(pool) {
   await ensure(pool);
-  // risultati: dalle partite viste (goal_watch), come Bivio e Tutti d'accordo; poi quelli già scritti nei segnali
-  const open = (await pool.query(`SELECT a.id, a.selection, g.result_score FROM ai_db a JOIN goal_watch g ON g.event_id = a.event_id WHERE a.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$'`)).rows;
-  for (const r of open) await pool.query('UPDATE ai_db SET result = $2, result_score = $3, settled_at = NOW() WHERE id = $1', [r.id, resultOf(r.selection, r.result_score), r.result_score]);
-  await pool.query(`UPDATE ai_db a SET result = s.result, result_score = s.result_score, settled_at = NOW() FROM italia_signals s
-    WHERE a.result IS NULL AND s.id = a.signal_id AND s.result IN ('won','lost','void')`).catch(() => null);
-  // 1/12 (Christian: Odense-Nordsjaelland corretto da 0-1 a 2-1 nei segnali, ma qui restava 0-1): se un risultato viene CORRETTO
-  // nei segnali, la banca dati IA (e quindi Osservatorio e In osservazione) si allinea. Vale l'ultimo risultato scritto per quella partita.
-  await pool.query(`UPDATE ai_db a SET result = s.result, result_score = s.result_score, settled_at = NOW()
-    FROM (SELECT DISTINCT ON (event_id, selection) event_id, selection, result, result_score FROM italia_signals
-          WHERE result IN ('won','lost','void') AND result_score IS NOT NULL ORDER BY event_id, selection, updated_at DESC NULLS LAST, settled_at DESC NULLS LAST, id DESC) s
-    WHERE s.event_id = a.event_id AND s.selection = a.selection AND a.result IS NOT NULL AND s.result_score IS DISTINCT FROM a.result_score`).catch(e => console.warn('aidb correzioni:', e.message));
-  // 29/11: "siti sopra Pinnacle" per le schede che non l'hanno ancora (dalla prima lettura del segnale con le quote), una volta sola
-  try {
-    const miss = (await pool.query(`SELECT a.id, a.selection, s.quotes, s.pin_h, s.pin_d, s.pin_a FROM ai_db a JOIN LATERAL (SELECT quotes, pin_h, pin_d, pin_a FROM italia_signals s
-      WHERE s.event_id = a.event_id AND s.selection = a.selection AND s.quotes IS NOT NULL AND s.pin_h IS NOT NULL ORDER BY s.created_at LIMIT 1) s ON true WHERE a.books_above IS NULL LIMIT 3000`)).rows;
-    for (const m of miss) { const n = booksAbove(m.quotes, m.selection, { h: m.pin_h, d: m.pin_d, a: m.pin_a }); if (n !== null) await pool.query('UPDATE ai_db SET books_above = $2 WHERE id = $1', [m.id, n]); }
-  } catch (e) { console.warn('aidb siti sopra:', e.message); }
-  try { await fillExtra(pool); } catch (e) { console.warn('aidb dati in piu:', e.message); }
-  try { await fillPinRise(pool); } catch (e) { console.warn('aidb pinnacle in calo:', e.message); }
-  try { await fillSbo(pool); } catch (e) { console.warn('aidb sbobet:', e.message); }
+  // 17/12 (Christian: "più fluido"): i lavori di aggiornamento indipendenti partono insieme (prima 10 viaggi in fila verso il database)
+  await Promise.all([
+    (async () => {
+      // risultati: dalle partite viste (goal_watch), come Bivio e Tutti d'accordo; poi quelli già scritti nei segnali
+      const open = (await pool.query(`SELECT a.id, a.selection, g.result_score FROM ai_db a JOIN goal_watch g ON g.event_id = a.event_id WHERE a.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$'`)).rows;
+      if (open.length) await setMany(pool, [['result', 'text'], ['result_score', 'text']], open.map(r => [r.id, resultOf(r.selection, r.result_score), r.result_score]), ', settled_at = NOW()');
+      await pool.query(`UPDATE ai_db a SET result = s.result, result_score = s.result_score, settled_at = NOW() FROM italia_signals s
+        WHERE a.result IS NULL AND s.id = a.signal_id AND s.result IN ('won','lost','void')`).catch(() => null);
+      // 1/12 (Christian: Odense-Nordsjaelland corretto da 0-1 a 2-1 nei segnali, ma qui restava 0-1): se un risultato viene CORRETTO
+      // nei segnali, la banca dati IA (e quindi Osservatorio e In osservazione) si allinea. Vale l'ultimo risultato scritto per quella partita.
+      await pool.query(`UPDATE ai_db a SET result = s.result, result_score = s.result_score, settled_at = NOW()
+        FROM (SELECT DISTINCT ON (event_id, selection) event_id, selection, result, result_score FROM italia_signals
+              WHERE result IN ('won','lost','void') AND result_score IS NOT NULL ORDER BY event_id, selection, updated_at DESC NULLS LAST, settled_at DESC NULLS LAST, id DESC) s
+        WHERE s.event_id = a.event_id AND s.selection = a.selection AND a.result IS NOT NULL AND s.result_score IS DISTINCT FROM a.result_score`).catch(e => console.warn('aidb correzioni:', e.message));
+    })().catch(e => console.warn('aidb risultati:', e.message)),
+    // 29/11: "siti sopra Pinnacle" per le schede che non l'hanno ancora (dalla prima lettura del segnale con le quote), una volta sola
+    (async () => {
+      const miss = (await pool.query(`SELECT a.id, a.selection, s.quotes, s.pin_h, s.pin_d, s.pin_a FROM ai_db a JOIN LATERAL (SELECT quotes, pin_h, pin_d, pin_a FROM italia_signals s
+        WHERE s.event_id = a.event_id AND s.selection = a.selection AND s.quotes IS NOT NULL AND s.pin_h IS NOT NULL ORDER BY s.created_at LIMIT 1) s ON true WHERE a.books_above IS NULL LIMIT 3000`)).rows;
+      const up = []; for (const m of miss) { const n = booksAbove(m.quotes, m.selection, { h: m.pin_h, d: m.pin_d, a: m.pin_a }); if (n !== null) up.push([m.id, n]); }
+      if (up.length) await setMany(pool, [['books_above', 'int']], up);
+    })().catch(e => console.warn('aidb siti sopra:', e.message)),
+    fillExtra(pool).catch(e => console.warn('aidb dati in piu:', e.message)),
+    fillPinRise(pool).catch(e => console.warn('aidb pinnacle in calo:', e.message)),
+    fillSbo(pool).catch(e => console.warn('aidb sbobet:', e.message))
+  ]);
   const rows = (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct
     FROM ai_db a ORDER BY a.commence_time DESC LIMIT 20000`)).rows;
   return summarize(rows);
@@ -241,7 +255,8 @@ function sboEdge(odd, selection, h, d, a) {
 async function fillSbo(pool) {
   const rows = (await pool.query(`SELECT a.id, a.selection, a.odd, s.sbo_h, s.sbo_d, s.sbo_a FROM ai_db a JOIN LATERAL (SELECT sbo_h, sbo_d, sbo_a FROM italia_signals s
     WHERE s.event_id = a.event_id AND s.selection = a.selection AND s.sbo_h IS NOT NULL ORDER BY s.created_at LIMIT 1) s ON true WHERE a.sbo_edge IS NULL AND a.seen_at >= $1 LIMIT 2000`, [SBO.since])).rows;
-  for (const r of rows) { const e = sboEdge(r.odd, r.selection, r.sbo_h, r.sbo_d, r.sbo_a); if (e !== null) await pool.query('UPDATE ai_db SET sbo_edge = $2 WHERE id = $1', [r.id, e]); }
+  const up = []; for (const r of rows) { const e = sboEdge(r.odd, r.selection, r.sbo_h, r.sbo_d, r.sbo_a); if (e !== null) up.push([r.id, e]); }
+  if (up.length) await setMany(pool, [['sbo_edge', 'numeric']], up);
 }
 const MY = ['888sport_it', 'eurobet', 'goldbet', 'snai'], IDX = { home: 0, draw: 1, away: 2 };
 /** Puro: sui siti di Christian la quota era ancora almeno al minimo alla chiusura? null se non misurata. */
@@ -259,7 +274,7 @@ async function fillPinRise(pool, { nowMs = Date.now() } = {}) {
     WHERE a.pin_rise_done IS NOT TRUE AND a.commence_time < to_timestamp($1::double precision / 1000) LIMIT 3000`, [nowMs])).rows;
   if (!miss.length) return 0;
   const I = require('./italia'), hist = await I.pinHistory(pool, [...new Set(miss.map(m => m.event_id))]);
-  for (const m of miss) { const v = I.quickRise(m, hist); await pool.query('UPDATE ai_db SET pin_rise = $2, pin_rise_done = TRUE WHERE id = $1', [m.id, v === null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10]); }
+  if (miss.length) await setMany(pool, [['pin_rise', 'numeric']], miss.map(m => { const v = I.quickRise(m, hist); return [m.id, v === null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10]; }), ', pin_rise_done = TRUE');
   return miss.length;
 }
 async function fillExtra(pool) {
@@ -275,7 +290,8 @@ async function fillExtra(pool) {
   // la quota c'era ancora alla chiusura? (dalle quote lette alla chiusura), una volta sola
   const miss = (await pool.query(`SELECT a.id, a.selection, a.min_odd, s.close_quotes FROM ai_db a JOIN LATERAL (SELECT close_quotes FROM italia_signals s
     WHERE s.event_id = a.event_id AND s.selection = a.selection AND s.close_quotes IS NOT NULL ORDER BY s.created_at DESC LIMIT 1) s ON true WHERE a.close_ok IS NULL LIMIT 3000`)).rows;
-  for (const m of miss) { const ok = closeOk(m.close_quotes, m.selection, m.min_odd); if (ok !== null) await pool.query('UPDATE ai_db SET close_ok = $2 WHERE id = $1', [m.id, ok]); }
+  const up = []; for (const m of miss) { const ok = closeOk(m.close_quotes, m.selection, m.min_odd); if (ok !== null) up.push([m.id, ok]); }
+  if (up.length) await setMany(pool, [['close_ok', 'boolean']], up);
 }
 
 module.exports = { sboEdge, SBO, fillPinRise, boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };

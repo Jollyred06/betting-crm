@@ -140,14 +140,18 @@ const FRIENDLY = /friendl|amichev|club friendly|test match/i;
 // 9/12 (LASK-Fenerbahce: alle 13:30 giocavano le Under 19 di Youth League, chiamate "Champions League" con gli stessi nomi):
 // nelle coppe europee i grandi giocano dalle 16 in poi (ora italiana); prima e' quasi sempre la Youth League
 const EURO_CUP = /champions league|europa league|conference league/i;
-const koHourRome = t => { const d = new Date(t); if (isNaN(d)) return null; return Number(d.toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Rome' })); };
+// 17/12: un solo formattatore (toLocaleString ne creava uno nuovo a ogni chiamata: lento sul server)
+const ROME_H = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Rome' });
+const koHourRome = t => { const d = new Date(t); if (isNaN(d)) return null; return Number(ROME_H.format(d)) % 24; };
 const youthCup = r => EURO_CUP.test(r.league || '') && koHourRome(r.commence_time) !== null && koHourRome(r.commence_time) < 16;
 const isNoise = r => !!r && (FLAGS.some(f => words(r.home_team || r.home).includes(f) || words(r.away_team || r.away).includes(f))
   || FRIENDLY.test(r.league || '') || LEAGUE_FLAGS.some(f => words(r.league).includes(f)) || youthCup(r));
 // Fascia di quota consigliata: 4-6 vinte su 10 (saldo piu' regolare a parita' di vantaggio)
 const BAND = { min: 1.6, max: 2.6 };
 const inBand = odd => Number(odd) >= BAND.min && Number(odd) <= BAND.max;
-const words = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+// 17/12: gli stessi nomi di squadre e campionati tornano migliaia di volte: il risultato si tiene in memoria (copia a ogni uso)
+const WORDS = new Map();
+const words = s => { const k = String(s || ''); let w = WORDS.get(k); if (!w) { w = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean); if (WORDS.size > 30000) WORDS.clear(); WORDS.set(k, w); } return w.slice(); };
 // Nomi che non hanno parole in comune tra le fonti (football-data.org scrive "Athletic Club" o "Athletic", il feed "Athletic Bilbao")
 const ALIAS = { 'athletic club': 'athletic bilbao', 'athletic': 'athletic bilbao', 'athletic club bilbao': 'athletic bilbao' };
 const canonWords = s => { const w = words(s), k = w.join(' '); return ALIAS[k] ? ALIAS[k].split(' ') : w; };
@@ -1707,7 +1711,8 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 16/11/2026: le giocate fatte dalla lista Svago (dal suo avvio) si riconoscono dal segnale e hanno un budget a parte
     try {
       const its = (playedSum && playedSum.items) || [], ids = its.map(x => Number(x.signalId)).filter(Boolean);
-      const sg = ids.length ? new Map((await pool.query(`SELECT id, strategy, selection, odd, edge_pct, league, pin_h, pin_d, pin_a, fair_prob, created_at, commence_time FROM italia_signals WHERE id = ANY($1::int[])`, [ids])).rows.map(r => [Number(r.id), r])) : new Map();
+      // 17/12: dalla copia in memoria dei segnali (gia' letta per la pagina) invece di un altro viaggio verso il database
+      const want = new Set(ids), sg = ids.length ? new Map((await require('./sigstore').all(pool)).filter(r => want.has(Number(r.id))).map(r => [Number(r.id), r])) : new Map();
       for (const x of its) { const r = sg.get(Number(x.signalId)); x.svago = !!(r && T(x.at) >= T(SVAGO.since) && isSvago({ ...r, play: { odd: Number(x.odd) } }));
         // 🎯 13/12: una Sicura giocata (da quando c'e' il gruppo): la regola sulla quota giocata (il vantaggio puo' essere sceso un po', fino all'1%)
         x.sicura = !!(r && T(x.at) >= T(SIC.since) && isSicura({ ...r, fair_prob: Number(r.fair_prob) * 1.02, play: { odd: Number(x.odd) } }));

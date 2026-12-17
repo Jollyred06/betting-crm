@@ -63,14 +63,17 @@ async function withResults(pool, rows) {
 async function forItalia(pool, out, { nowMs = Date.now() } = {}) {
   await ensure(pool);
   const day = romeDay(nowMs);
-  let today = (await pool.query('SELECT * FROM colpaccio WHERE day = $1', [day])).rows[0] || null;
+  // 17/12: lo storico parte subito, insieme alla riga di oggi (se oggi si scrive una riga nuova, lo storico si rilegge)
+  const histP = pool.query('SELECT * FROM colpaccio ORDER BY day DESC LIMIT 60'); histP.catch(() => {});
+  let today = (await pool.query('SELECT * FROM colpaccio WHERE day = $1', [day])).rows[0] || null, wrote = false;
   if (!today) {   // 13/12: ogni giorno, con le ⭐ e le 🎯 Sicure
     const ids = new Set([...(out.best || []), ...(out.sicList || [])]), planB = new Set(out.planB || []);
     const p = pick((out.recent || []).filter(r => ids.has(r.id) && !planB.has(r.id)), { nowMs });
+    if (p) wrote = true;
     if (p) today = (await pool.query(`INSERT INTO colpaccio (day, book, legs, odd, prob, ev, stake) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (day) DO NOTHING RETURNING *`,
       [day, p.book, JSON.stringify(p.legs), p.odd, p.prob, p.ev, p.stake])).rows[0] || (await pool.query('SELECT * FROM colpaccio WHERE day = $1', [day])).rows[0];
   }
-  const hist = await withResults(pool, (await pool.query('SELECT * FROM colpaccio ORDER BY day DESC LIMIT 60')).rows);
+  const hist = await withResults(pool, (wrote ? await pool.query('SELECT * FROM colpaccio ORDER BY day DESC LIMIT 60') : await histP).rows);
   // 13/12: il tetto conta la PERDITA del mese (perse e giocate ancora aperte meno le vinte), non i soldi giocati
   const month = day.slice(0, 7), mh = hist.filter(h => h.day.slice(0, 7) === month && h.played_stake > 0);
   const usedMonth = Math.max(0, mh.reduce((a, h) => a + (h.result === 'won' ? -(h.odd - 1) * h.played_stake : h.played_stake), 0));

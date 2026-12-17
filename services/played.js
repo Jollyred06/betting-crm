@@ -111,8 +111,22 @@ async function skippedSignalIds(pool) {
   catch (e) { return new Map(); }
 }
 
-async function getPlayed(pool) {
+// 17/12 (Christian: "più fluido"): /italia, i saldi dei siti e /played chiedevano le giocate nello stesso momento e ognuno rifaceva
+// tutte le letture. Ora chi arriva mentre un calcolo e' gia' in corso usa quello (niente copie: appena finito, il prossimo ricalcola)
+let playedFly = null;
+// ognuno riceve la sua copia (chi la usa puo' segnarci sopra, es. svago/sicura in /italia, senza toccare gli altri)
+const copyPlayed = o => (o && typeof o === 'object' ? { ...o, items: Array.isArray(o.items) ? o.items.map(x => ({ ...x })) : o.items } : o);
+function getPlayed(pool) {
+  if (playedFly && playedFly.pool === pool) return playedFly.p.then(copyPlayed);
+  const p = getPlayedCalc(pool).finally(() => { if (playedFly && playedFly.p === p) playedFly = null; });
+  playedFly = { pool, p };
+  return p.then(copyPlayed);
+}
+async function getPlayedCalc(pool) {
   await ensurePlayed(pool);
+  // 17/12: le non giocate partono subito, in parallelo alla lista delle giocate (prima erano l'ultima lettura in fila)
+  const skP = ensureSkipped(pool).then(() => pool.query(`SELECT k.*, s.home, s.away, s.selection, s.commence_time, s.clv_pct FROM skipped_bets k JOIN italia_signals s ON s.id = k.signal_id ORDER BY k.created_at DESC LIMIT 500`));
+  skP.catch(() => {});
   const { rows } = await pool.query(
     `SELECT p.*, s.home, s.away, s.selection, s.commence_time, s.odd AS signal_odd, s.book AS signal_book, s.fair_prob, s.result, s.result_score,
        s.event_id, s.league, s.edge_pct, s.pin_h, s.pin_d, s.pin_a,
@@ -162,8 +176,7 @@ async function getPlayed(pool) {
     out.lists = lists;
   } catch (e) { out.lists = null; }
   try {
-    await ensureSkipped(pool);
-    const sk = (await pool.query(`SELECT k.*, s.home, s.away, s.selection, s.commence_time, s.clv_pct FROM skipped_bets k JOIN italia_signals s ON s.id = k.signal_id ORDER BY k.created_at DESC LIMIT 500`)).rows;
+    const sk = (await skP).rows;
     const by = {}; for (const r of sk) by[r.reason] = (by[r.reason] || 0) + 1;
     // quota di giocabilita': delle giocate tentate, quante sono riuscite. 6/12: solo soldi veri (prima contava anche le 81 prove
     // di novembre e diceva "riuscite 70%", ma erano 40 giocate su 92 tentate, il 43%)

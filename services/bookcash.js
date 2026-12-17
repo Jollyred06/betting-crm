@@ -50,30 +50,27 @@ function colpBetsFrom(rows) {
 async function loadSets(pool) { try { return (await require('./calib').loadState(pool, 'book_cash')) || { books: {}, log: [] }; } catch (e) { return { books: {}, log: [] }; } }
 
 async function betsOf(pool) {
-  const out = [];
-  try {
-    const P = await require('./played').getPlayed(pool);
-    for (const x of P.items || []) out.push({ book: norm(x.book), stake: x.stake, odd: x.odd, result: x.result, placedAt: x.at, kickoff: x.commence_time, kind: 'giocata' });
-  } catch (e) { /* facoltativo */ }
-  try {
-    const S = require('./scalata'), rows = (await pool.query(`SELECT id, day, commence_time, book, odd, played_odd, played_at, result FROM scalata_picks ORDER BY commence_time, id`)).rows;
-    const C = await S.getScalataCassa(pool), L = S.ladder(rows, { ...(C || {}), keepAll: true });
-    for (const x of L.steps || []) out.push({ book: norm(x.book), stake: x.stake, odd: Number(x.played_odd) > 1 ? x.played_odd : x.odd, result: x.open ? null : x.result, placedAt: scalPlacedAt(x), kickoff: x.commence_time, kind: 'scalata' });
-  } catch (e) { /* facoltativo */ }
-  try {
-    const rows = (await pool.query(`SELECT d.book, d.dc, d.played_odd, d.played_stake, d.played_at, d.commence_time, d.manual_result,
+  // 17/12 (Christian: "più fluido"): le quattro letture partono insieme (prima una dopo l'altra: ~8 viaggi verso il database in fila).
+  // L'ordine della lista resta lo stesso: giocate, scalata, doppie, colpaccio.
+  const parts = await Promise.all([
+    (async () => { const P = await require('./played').getPlayed(pool);
+      return (P.items || []).map(x => ({ book: norm(x.book), stake: x.stake, odd: x.odd, result: x.result, placedAt: x.at, kickoff: x.commence_time, kind: 'giocata' })); })().catch(() => []),
+    (async () => { const S = require('./scalata'), [rows, C] = await Promise.all([pool.query(`SELECT id, day, commence_time, book, odd, played_odd, played_at, result FROM scalata_picks ORDER BY commence_time, id`).then(x => x.rows), S.getScalataCassa(pool)]);
+      const L = S.ladder(rows, { ...(C || {}), keepAll: true });
+      return (L.steps || []).map(x => ({ book: norm(x.book), stake: x.stake, odd: Number(x.played_odd) > 1 ? x.played_odd : x.odd, result: x.open ? null : x.result, placedAt: scalPlacedAt(x), kickoff: x.commence_time, kind: 'scalata' })); })().catch(() => []),
+    (async () => { const rows = (await pool.query(`SELECT d.book, d.dc, d.played_odd, d.played_stake, d.played_at, d.commence_time, d.manual_result,
       (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d WHERE d.played_stake > 0`)).rows;
-    out.push(...dcBetsFrom(rows));
-  } catch (e) { /* tabella non ancora creata */ }
-  try {
-    const C = require('./colpaccio'), rows = (await pool.query('SELECT * FROM colpaccio WHERE played_stake > 0')).rows;
-    out.push(...colpBetsFrom(await C.withResults(pool, rows)));
-  } catch (e) { /* tabella non ancora creata */ }
-  return out;
+      return dcBetsFrom(rows); })().catch(() => []),   // tabella non ancora creata
+    (async () => { const C = require('./colpaccio'), rows = (await pool.query('SELECT * FROM colpaccio WHERE played_stake > 0')).rows;
+      return colpBetsFrom(await C.withResults(pool, rows)); })().catch(() => [])
+  ]);
+  return parts.flat();
 }
 
 async function getBookCash(pool, { nowMs = Date.now() } = {}) {
-  const st = await loadSets(pool), bets = await betsOf(pool);
+  // 17/12: saldi scritti, giocate e massimo della cassa letti insieme
+  const C0 = require('./calib');
+  const [st, bets, pk0] = await Promise.all([loadSets(pool), betsOf(pool), C0.loadState(pool, 'cassa_peak').catch(() => undefined)]);
   const books = myBooks().map(k => {
     const set = st.books[k], mine = bets.filter(b => b.book === k);
     return { key: k, name: NAMES[k] || k, ...(set ? balanceOf(set, mine, nowMs) : { saldo: null, open: mine.filter(b => !b.result).reduce((a, b) => a + Number(b.stake || 0), 0) }) };
@@ -88,7 +85,7 @@ async function getBookCash(pool, { nowMs = Date.now() } = {}) {
   // 13/12 sera (Christian: "ok" al 2% della cassa con freno): il massimo raggiunto, misurato sul guadagno (cosi' versamenti e prelievi
   // non sembrano vincite o perdite). Freno quando la cassa e' scesa del 20% sotto il massimo: la puntata passa dal 2% all'1%.
   if (known.length) try {
-    const C = require('./calib'); let pk = await C.loadState(pool, 'cassa_peak');
+    const C = require('./calib'); let pk = pk0 === undefined ? await C.loadState(pool, 'cassa_peak') : pk0;
     if (!pk || !(out.realPnl <= pk.pnl)) { pk = { pnl: out.realPnl, at: new Date(nowMs).toISOString() }; await C.saveState(pool, 'cassa_peak', pk); }
     out.peak = peakOf(now, out.realPnl, pk.pnl);
   } catch (e) { /* facoltativo */ }
