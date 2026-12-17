@@ -382,6 +382,12 @@
 .ktri .kt.st{color:#e0b45a;background:rgba(224,180,90,.10)}.ktri .kt.pb{color:#5fc4b8;background:rgba(95,196,184,.10)}.ktri .kt.sv{color:#8fb3ff;background:rgba(143,179,255,.10)}
 .ktri .kt.knone{opacity:.45;background:none;border-style:dashed}
 .aday summary .mineline{display:block;margin-top:8px;font-size:15px}
+.kline{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}.kline .kc{font-size:13.5px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface2,rgba(255,255,255,.04))}
+.kline .kc.st{border-color:rgba(224,180,90,.6)}.kline .kc.sf{border-color:rgba(224,180,90,.6)}.kline .kc.sv{border-color:rgba(143,179,255,.6)}.kline .kc.pb{border-color:rgba(95,196,184,.6)}.kline .kc.knone{opacity:.6;border-style:dashed}
+.arow .m .aq{color:var(--text)!important;margin-top:2px}.arow .apk{display:inline-block;min-width:20px;text-align:center;font-weight:800;color:var(--ink);background:rgba(255,255,255,.08);border-radius:6px;padding:0 5px}
+.arow .akind{font-size:12.5px;font-weight:700;white-space:nowrap}.arow .akind.stella,.arow .akind.sicura{color:#e0b45a}.arow .akind.svago{color:#8fb3ff}.arow .akind.pianoB{color:#5fc4b8}.arow .akind.fr{color:var(--bad)}
+.arow .al{margin-top:1px;display:flex;min-width:0;white-space:nowrap}.arow .al .alg{overflow:hidden;text-overflow:ellipsis;min-width:0}.arow .al .awho{flex:none}.arow .aact .resbtn.rdone{border-color:transparent;opacity:.75;padding-left:0}.arow .aact{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.arow .aact .resbtn{display:inline-flex;align-items:center;width:auto;margin:0;font-size:13px;line-height:1.2;padding:5px 10px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--text);min-height:0}.arow .aact .resform{flex-basis:100%}
+.arow .ares{font-size:18px;line-height:1}.arow .ascore{font-size:15px;margin-top:4px;white-space:nowrap}.arow .ascore.pos{color:var(--ok)}.arow .ascore.neg{color:var(--bad)}
 .kchip{align-self:flex-start;display:inline-block;margin:0 0 4px;padding:1px 8px;border-radius:7px;border:1px solid currentColor;font-size:13px;font-weight:800;letter-spacing:.03em}
 .kchip.st{color:#e0b45a;background:rgba(224,180,90,.12)}.kchip.pb{color:#5fc4b8;background:rgba(95,196,184,.12)}.kchip.sv{color:#8fb3ff;background:rgba(143,179,255,.12)}.kchip.fr{color:var(--bad,#e5675b);background:rgba(229,103,91,.12)}
 .pmore.aother{margin:0;border-top:1px solid var(--line)}.pmore.aother>summary{padding:12px 14px;font-size:14.5px;font-weight:700;color:var(--muted);cursor:pointer;list-style:none}.pmore.aother>summary::before{content:'▸ '}.pmore.aother[open]>summary::before{content:'▾ '}
@@ -2724,7 +2730,7 @@
   }
   // RISULTATO A MANO per i segnali italiani (le serie minori non le copre nessuna fonte gratuita): gol dei 90 minuti, si puo' correggere
   const resUrl = (h, a, t) => 'https://www.google.com/search?q=' + encodeURIComponent(`${h} ${a} risultato ${t ? new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : ''}`.trim());
-  const resEdit = (id, home, away, done, t) => `${done ? '' : `<a class="linkbtn resbtn" href="${resUrl(home, away, t)}" target="_blank" rel="noopener" onclick="rememberSpot()">🔎 vedi il risultato</a>`}<button class="linkbtn resbtn" onclick="toggleRes(this)">${done ? '✏️ correggi' : '✏️ scrivi il risultato'}</button><div class="resform" hidden data-sid="${Number(id)}" data-name="${esc((home || '') + ' – ' + (away || ''))}"><input autocomplete="off" inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(home || 'casa')}"><span>–</span><input autocomplete="off" inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(away || 'trasferta')}"><button onclick="saveItRes(this)">Salva</button><button class="linkbtn" onclick="saveItRes(this, true)">rinviata o annullata</button></div>`;
+  const resEdit = (id, home, away, done, t) => `${done ? '' : `<a class="linkbtn resbtn" href="${resUrl(home, away, t)}" target="_blank" rel="noopener" onclick="rememberSpot()">🔎 vedi il risultato</a>`}<button class="linkbtn resbtn${done ? ' rdone' : ''}" onclick="toggleRes(this)">${done ? '✏️ correggi' : '✏️ scrivi'}</button><div class="resform" hidden data-sid="${Number(id)}" data-name="${esc((home || '') + ' – ' + (away || ''))}"><input autocomplete="off" inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(home || 'casa')}"><span>–</span><input autocomplete="off" inputmode="numeric" maxlength="2" placeholder="0" aria-label="Gol ${esc(away || 'trasferta')}"><button onclick="saveItRes(this)">Salva</button><button class="linkbtn" onclick="saveItRes(this, true)">rinviata o annullata</button></div>`;
   function toggleRes(btn) { const f = btn.nextElementSibling; if (f) { f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus(); } }
   async function saveItRes(btn, voided) {
     const box = btn.closest('.resform'), [a, b] = box.querySelectorAll('input'), name = box.dataset.name, id = Number(box.dataset.sid);
@@ -2777,16 +2783,24 @@
         // 24/11 (Christian: "a prima vista non e' chiaro"): a destra solo l'esito della puntata; sotto: cosa si puntava, chi aveva ragione, il valore
         const KC = { stella: ['st', '⭐ STELLA'], pianoB: ['pb', '🅱️ PIANO B'], svago: ['sv', '🎈 SVAGO'], sicura: ['st', '🎯 SICURA'] };
         const chipOf = r => { const c = r.kind ? KC[r.kind] : r.played ? ['fr', '⚠️ FUORI REGOLA'] : null; return c ? `<span class="kchip ${c[0]}">${c[1]}</span>` : ''; };
-        const rowOf = r => { const m = String(r.result_score || '').match(/(\d+)\s*-\s*(\d+)/), o = m ? (+m[1] > +m[2] ? '1' : +m[1] === +m[2] ? 'X' : '2') : null, mk = p => o ? (p === o ? ' ✅' : ' ❌') : '';
-            const esito = r.result === 'won' ? `<span class="res won">✅ VINTA</span>` : r.result === 'lost' ? `<span class="res lost">❌ PERSA</span>` : r.result === 'void' ? `<span class="res">annullata</span>` : `<span class="res wait">⏳ da leggere</span>`;
+        // 17/12 (Christian: "più rapido e intuitivo"): la riga in 3 righe corte. 1) squadre; 2) cosa, quota, sito, tipo e valore;
+        // 3) campionato e chi aveva ragione (Pinnacle e IA in breve); a destra l'esito con il risultato; tasti piccoli in fila
+        const KS = { stella: '⭐ Stella', pianoB: '🅱️ Piano B', svago: '🎈 Svago', sicura: '🎯 Sicura' };
+        const rowOf = r => { const m = String(r.result_score || '').match(/(\d+)\s*-\s*(\d+)/), o = m ? (+m[1] > +m[2] ? '1' : +m[1] === +m[2] ? 'X' : '2') : null, mk = p => o ? (p === o ? '✅' : '❌') : '';
+            const fin = r.result === 'won' || r.result === 'lost' || r.result === 'void';
+            const kind = r.kind ? `<span class="akind ${r.kind}">${KS[r.kind] || ''}</span>` : r.played ? '<span class="akind fr">⚠️ fuori regola</span>' : '';
+            const esito = r.result === 'won' ? '<span class="ares won">✅</span>' : r.result === 'lost' ? '<span class="ares lost">❌</span>' : r.result === 'void' ? '<span class="ares">↩️</span>' : '<span class="ares wait">⏳</span>';
+            // chi aveva ragione: il segno si scrive solo se e' diverso da quello giocato (es. sfavorita: "Pinnacle 2 ❌"), poi ✅/❌ a partita finita
+            const say = p => (p !== r.pick || !o ? esc(p) + (o ? ' ' : '') : '') + mk(p);
+            const who = r.guess ? ` · Pinnacle ${say(r.guess.pin)}${r.guess.ai ? ` · IA ${say(r.guess.ai)}` : ''}` : '';
             return `<div class="arow"><span class="t">${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</span>
-            <span class="m">${chipOf(r)}<a class="tlink" href="${liveUrl(r.home, r.away, r.commence_time)}" rel="noopener" onclick="rememberSpot()">${esc(r.home)} – ${esc(r.away)}</a>
-              <small>Puntata <b>${esc(r.pick)}</b> a <b>${num(r.odd, 2)}</b> su ${esc(r.book)}${notMine(r.book) ? ' <span class="muted">(sito che non hai)</span>' : ''}${r.played ? ` · ✍️ giocata a ${num(r.played.odd, 2)}` : ''}</small>
-              ${!r.played && r.skipped ? `<small class="skipline">🚫 Non giocata: <b>${esc(r.skipped.label)}</b>${r.skipped.odd ? ` (${r.skipped.book ? esc(r.skipped.book) + ' ' : ''}${num(r.skipped.odd, 2)})` : ''}${r.skipped.at ? ` · segnalato alle ${new Date(r.skipped.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}` : ''}</small>` : ''}
+            <span class="m"><a class="tlink" href="${liveUrl(r.home, r.away, r.commence_time)}" rel="noopener" onclick="rememberSpot()">${esc(r.home)} – ${esc(r.away)}</a>
+              <small class="aq"><span class="apk">${esc(r.pick)}</span> a <b>${num(r.odd, 2)}</b> · ${esc(r.book)}${notMine(r.book) ? ' <span class="muted">(non hai il conto)</span>' : ''}${r.played ? ` · ✍️ <b>${num(r.played.odd, 2)}</b>` : ''}${r.clv_pct !== null ? ` · <span class="${cls(r.clv_pct)}">${pct(r.clv_pct, 1)}</span>` : ''} ${kind}</small>
+              ${!r.played && r.skipped ? `<small class="skipline">🚫 Non giocata: <b>${esc(r.skipped.label)}</b>${r.skipped.odd ? ` (${r.skipped.book ? esc(r.skipped.book) + ' ' : ''}${num(r.skipped.odd, 2)})` : ''}</small>` : ''}
               ${alertLine(r, { noSkip: true })}
-              ${r.guess ? `<small>🤖 IA diceva <b>${r.guess.ai || '—'}</b>${r.guess.ai ? mk(r.guess.ai) : ''} · Pinnacle diceva <b>${r.guess.pin}</b>${mk(r.guess.pin)}</small>` : ''}
-              <small class="muted">${esc(r.league || '')}${r.clv_pct !== null ? ` · valore alla chiusura <span class="${cls(r.clv_pct)}">${pct(r.clv_pct, 1)}</span>` : ''}</small>${resEdit(r.id, r.home, r.away, r.result === 'won' || r.result === 'lost' || r.result === 'void', r.commence_time)}</span>
-            <span class="v">${esito}${m ? `<small class="tnum" style="font-size:14px;font-weight:700;color:var(--ink)">${esc(r.result_score)}</small>` : ''}</span></div>`; };
+              <small class="muted al"><span class="alg">${esc(r.league || '')}</span><span class="awho">${who}</span></small>
+              <span class="aact">${resEdit(r.id, r.home, r.away, fin, r.commence_time)}</span></span>
+            <span class="v">${esito}${m ? `<b class="ascore ${r.result === 'won' ? 'pos' : r.result === 'lost' ? 'neg' : ''}">${esc(r.result_score)}</b>` : ''}</span></div>`; };
         const res = g.results && g.results.settled ? ` · ${g.results.won} vinte su ${g.results.settled}` : '';
         // 6/12 (Christian: "fallo bene graficamente"): il giorno diviso come in Oggi. In alto i 3 gruppi che il CRM ti ha DAVVERO
         // proposto (⭐ / 🅱️ / 🎈, a 1 € l'una) e le tue giocate vere; nella lista prima le partite proposte o giocate, le altre
@@ -2798,7 +2812,10 @@
         const M = G.mine || { count: 0 };
         // 8/12: il Piano B e' fermo dal 6/12: dopo, la casella vuota non serve (resta nei giorni in cui c'era)
         const pbOn = String(g.day) <= '2026-12-06' || (G.pianoB && G.pianoB.count);
-        const sumNew = `<span class="ktri${pbOn ? '' : ' k2'}">${tile('stella', 'st', '⭐ Stelle')}${pbOn ? tile('pianoB', 'pb', '🅱️ Piano B') : ''}${tile('svago', 'sv', '🎈 Svago')}</span>
+        // 17/12: una riga di chip al posto dei 3 riquadri grandi (prima mezza schermata per dire "0 nessuna")
+        const chip = (k, cl, ic) => { const c = G[k] || { count: 0 }; return c.count ? `<span class="kc ${cl}">${ic} <b>${c.count}</b>${c.settled ? ` · ${c.won}/${c.settled} <span class="${cls(c.pnlEur)}">${signedMoney(c.pnlEur)}</span>` : ''}</span>` : ''; };
+        const chips = chip('stella', 'st', '⭐') + (pbOn ? chip('pianoB', 'pb', '🅱️') : '') + chip('sicura', 'sf', '🎯') + chip('svago', 'sv', '🎈');
+        const sumNew = `<span class="kline">${chips || '<span class="kc knone">nessuna ⭐, 🎯 o 🎈 proposta</span>'}</span>
           <span class="mineline">${M.count ? `✍️ Le tue giocate: <b>${M.count}</b>${M.settled ? ` · vinte ${M.won} su ${M.settled} · <b class="${cls(M.pnlEur)}">${signedMoney(M.pnlEur)}</b>` : ''}` : '✍️ Nessuna giocata'}</span>`;
         const sumOld = `${(() => { const j = g.jl; if (!j) return ''; if (!j.count) return '<span class="jlline">🗂️ Regola di allora (Justice League): nessuna partita</span>';
             return `<span class="jlline old">🗂️ Regola di allora (Justice League): <b>${j.count} ${j.count === 1 ? 'partita' : 'partite'}</b>${j.settled ? ` · <b>${j.won} ${j.won === 1 ? 'vinta' : 'vinte'} su ${j.settled}</b> · <span class="${cls(j.pnlEur)}">${signedMoney(j.pnlEur)}</span>` : ''} · 💎 ${j.top ? `${j.top}${j.topSettled ? ` (${j.topWon} su ${j.topSettled})` : ''}` : '0'}</span>`; })()}`;
