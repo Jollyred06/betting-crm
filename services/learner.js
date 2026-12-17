@@ -64,14 +64,23 @@ function walkForward(measured) {
   const byKick = [...measured].sort((a, b) => Date.parse(a.commence_time) - Date.parse(b.commence_time));
   const kicks = byKick.map(x => Date.parse(x.commence_time)), memo = new Map();
   const firstK = t => { let lo = 0, hi = kicks.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (kicks[mid] < t) lo = mid + 1; else hi = mid; } return lo; };
+  // 17/12 (Christian: "più fluido"): prima un modello da zero per ogni k (migliaia di calcoli su migliaia di righe: fino a 12 secondi
+  // con il server BLOCCATO, anche i salvataggi aspettavano). Ora i modelli dei "primi k" si costruiscono in una passata sola, sommando
+  // una riga alla volta: stessi numeri esatti (stesse somme nello stesso ordine), in qualche millisecondo.
+  const need = [];
+  for (const r of ordered) { if ((r.strategy || 'I') !== 'I') continue; const k = firstK(Date.parse(r.created_at)); if (k >= MIN_TRAIN) need.push([r, k]); }
+  const ks = [...new Set(need.map(x => x[1]))].sort((a, b) => a - b), F = Object.entries(FEATURES);
+  const sums = Object.fromEntries(F.map(([f]) => [f, new Map()])); let tot = 0, i = 0;
+  for (const k of ks) {
+    for (; i < k; i++) { const r = byKick[i], v = num(r.clv_pct); tot += v; for (const [f, def] of F) { const g = def.of(r), e = sums[f].get(g); if (e) { e.s += v; e.n++; } else sums[f].set(g, { s: v, n: 1 }); } }
+    const mu = tot / k, effects = {};
+    for (const [f] of F) effects[f] = Object.fromEntries([...sums[f]].map(([g, e]) => [g, { n: e.n, raw: e.s / e.n - mu, shrunk: e.n / (e.n + K) * (e.s / e.n - mu) }]));
+    memo.set(k, { mu, effects, n: k });
+  }
   const judged = [];
-  for (const r of ordered) {
-    if ((r.strategy || 'I') !== 'I') continue;
-    const k = firstK(Date.parse(r.created_at));
-    if (k < MIN_TRAIN) continue;
-    if (!memo.has(k)) memo.set(k, fit(byKick.slice(0, k)));
-    const m = memo.get(k);
-    judged.push({ id: r.id, clv: num(r.clv_pct), pred: predict(m, r), pick: predict(m, r) >= m.mu + PICK_MARGIN });
+  for (const [r, k] of need) {
+    const m = memo.get(k), pred = predict(m, r);
+    judged.push({ id: r.id, clv: num(r.clv_pct), pred, pick: pred >= m.mu + PICK_MARGIN });
   }
   const all = band(judged.map(j => j.clv)), picked = band(judged.filter(j => j.pick).map(j => j.clv)), skipped = band(judged.filter(j => !j.pick).map(j => j.clv));
   // il modello "ha dimostrato" qualcosa solo se le sue scelte battono chiaramente quelle scartate
