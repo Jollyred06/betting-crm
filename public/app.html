@@ -657,11 +657,15 @@
   }
   // 22/11: se il server manda una copia vecchia (X-Stale) la sta gia' rifacendo: dopo qualche secondo si richiede e, se e' cambiata, si ridisegna
   const staleTry = new Map();
+  // ⚡ 18/12 (Christian: "più veloce nei salvataggi"): subito dopo un salvataggio si chiede al server la pagina NUOVA (x-refresh), non la
+  // copia vecchia: il server usa il ricalcolo gia' partito dopo il salvataggio (~1-2 s) invece di mandare quella di prima e farci aspettare 10 s
+  let forceUntil = 0;
   async function fetchRaw(url) {
     // 17/12 (Christian: "che non si rompa"): una lettura che non risponde in 45 secondi si ferma con un errore chiaro invece di
     // lasciare la pagina appesa (il server gratuito che si sveglia ci mette al massimo ~30 secondi)
     const ac = typeof AbortController === 'function' ? new AbortController() : null, to = ac ? setTimeout(() => ac.abort(), 45000) : null;
-    let r; try { r = await fetch(url, ac ? { signal: ac.signal } : undefined); } catch (e) { throw new Error(e && e.name === 'AbortError' ? 'il server non risponde (45 s): riprova tra poco' : (e && e.message) || 'connessione'); } finally { if (to) clearTimeout(to); }
+    const fo = Date.now() < forceUntil && /\/api\/tracker\/(italia|played|casse-siti|scalata|decisioni|archive)(\?|$)/.test(url) ? { 'x-refresh': '1' } : null;
+    let r; try { r = await fetch(url, ac || fo ? { ...(ac ? { signal: ac.signal } : {}), ...(fo ? { headers: fo } : {}) } : undefined); } catch (e) { throw new Error(e && e.name === 'AbortError' ? 'il server non risponde (45 s): riprova tra poco' : (e && e.message) || 'connessione'); } finally { if (to) clearTimeout(to); }
     let raw, d;
     if (typeof r.text === 'function') { raw = await r.text(); d = JSON.parse(raw); } else { d = await r.json(); raw = JSON.stringify(d); }
     if (d && d.error && !Array.isArray(d)) throw new Error(d.error);
@@ -2103,13 +2107,13 @@
     const url = kind === 'sig' ? `/api/tracker/italia/${encodeURIComponent(id)}/result` : `/api/tracker/partita/${encodeURIComponent(id)}/risultato`;
     try { const r = await postRetry(url, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ homeGoals: Number(i1.value), awayGoals: Number(i2.value) }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) { b.disabled = false; b.textContent = 'Salva'; alert('Non salvato: ' + (j.error || r.status)); return; }
-      memo.clear(); if (curPage === 'home') loadOggi(); else softRefresh(); } catch (e) { b.disabled = false; b.textContent = 'Salva'; }
+      b.textContent = '✅ Salvato'; softRefresh(); } catch (e) { b.disabled = false; b.textContent = 'Salva'; }
   }
   async function manClear(id, a) {
     if (!confirm('Tolgo il risultato che hai scritto? La partita torna in attesa del risultato ufficiale.')) return;
     if (!(await ensureKey())) return;
     try { const r = await postRetry(`/api/tracker/partita/${encodeURIComponent(id)}/risultato`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
-      if (r.ok) { memo.clear(); if (curPage === 'home') loadOggi(); else softRefresh(); } } catch (e) { /* riprova */ }
+      if (r.ok) { a.textContent = '✅ tolto'; softRefresh(); } } catch (e) { /* riprova */ }
   }
   async function pkResult(id, result, b) {
     if (!confirm(result === 'won' ? 'Segno la Svago del pacchetto come vinta?' : 'Segno la Svago del pacchetto come persa?')) return;
@@ -2696,7 +2700,8 @@
   const SKIP_TEXT = { quota: 'quota scesa', trovata: 'partita non trovata', tempo: 'non avevo tempo' };
   let softTimer = null;
   // 4/12: il server rifa' le pagine dietro le quinte in circa 6-8 s; si richiede dopo 10 s (prima 6 s: arrivava a meta' e si aspettava)
-  function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(() => { memo.clear(); if (curPage === 'home') loadOggi(); else loadSignals(); }, 10000); }
+  // ⚡ 18/12: dopo un salvataggio la pagina si aggiorna in 1-2 secondi con i dati nuovi (prima aspettava 10 secondi e poi il ricalcolo)
+  function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(() => { forceUntil = Date.now() + 6000; staleTry.clear(); memo.clear(); if (curPage === 'home') loadOggi(); else loadSignals(); }, 250); }
   async function undoSkip(sid) {
     if (!sid) { alert('Un attimo: sto ancora salvando.'); return; }
     if (!(await ensureKey())) return;

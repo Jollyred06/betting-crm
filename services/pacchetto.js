@@ -94,13 +94,16 @@ const resultOf = (sel, score) => { const o = outOf(score); return o ? (o === sel
 /** Conto del mese del pacchetto: svago del pacchetto + doppie chance e doppietta giocate nei feriali. Parte che legge. */
 async function monthPnl(pool, nowMs = Date.now()) {
   const month = romeDay(nowMs).slice(0, 7), pnl = (res, odd, st) => (res === 'won' ? (Number(odd) - 1) * Number(st) : res === 'lost' ? -Number(st) : 0);
+  // 18/12 (Christian: "più veloce nei salvataggi"): le tre letture partono insieme (prima una dopo l'altra: ~0,5 s in più a ogni calcolo di Oggi)
+  const [pk, dc, cp] = await Promise.all([
+    pool.query(`SELECT p.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = p.event_id) AS score FROM pacchetto p WHERE p.played_stake > 0 AND p.day LIKE $1`, [month + '%']).then(x => x.rows).catch(() => []),
+    pool.query(`SELECT d.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d WHERE d.played_stake > 0 AND d.played_at >= date_trunc('month', NOW())`).then(x => x.rows).catch(() => []),
+    pool.query(`SELECT * FROM colpaccio WHERE played_stake > 0 AND day LIKE $1`, [month + '%']).then(x => require('./colpaccio').withResults(pool, x.rows)).catch(() => [])]);
   let tot = 0;
-  try { const rows = (await pool.query(`SELECT p.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = p.event_id) AS score FROM pacchetto p WHERE p.played_stake > 0 AND p.day LIKE $1`, [month + '%'])).rows;
-    for (const r of rows) tot += pnl(r.manual_result || resultOf(r.selection, r.score), r.played_odd, r.played_stake); } catch (e) { /* tabella nuova */ }
-  try { const D = require('./doppia'), rows = (await pool.query(`SELECT d.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d WHERE d.played_stake > 0 AND d.played_at >= date_trunc('month', NOW())`)).rows;
-    for (const r of rows) if (isWeekday(T(r.played_at))) tot += pnl(r.manual_result === 'won' || r.manual_result === 'lost' ? r.manual_result : D.resultOf(r.dc, r.score), r.played_odd, r.played_stake); } catch (e) { /* facoltativo */ }
-  try { const C = require('./colpaccio'), rows = await C.withResults(pool, (await pool.query(`SELECT * FROM colpaccio WHERE played_stake > 0 AND day LIKE $1`, [month + '%'])).rows);
-    for (const r of rows) if (isWeekday(Date.parse(r.day + 'T12:00:00Z'))) tot += pnl(r.result, r.odd, r.played_stake); } catch (e) { /* facoltativo */ }
+  for (const r of pk) tot += pnl(r.manual_result || resultOf(r.selection, r.score), r.played_odd, r.played_stake);
+  const D = require('./doppia');
+  for (const r of dc) if (isWeekday(T(r.played_at))) tot += pnl(r.manual_result === 'won' || r.manual_result === 'lost' ? r.manual_result : D.resultOf(r.dc, r.score), r.played_odd, r.played_stake);
+  for (const r of cp) if (isWeekday(Date.parse(r.day + 'T12:00:00Z'))) tot += pnl(r.result, r.odd, r.played_stake);
   return Math.round(tot * 100) / 100;
 }
 
@@ -145,12 +148,13 @@ async function record(pool, merged, nowMs = Date.now(), { push = (m, o) => requi
 /** Per Oggi: le Svago del pacchetto di oggi (da giocare e giocate), il conto e lo stop. */
 async function forItalia(pool, { nowMs = Date.now() } = {}) {
   await ensure(pool);
-  const rows = (await pool.query(`SELECT p.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = p.event_id) AS score FROM pacchetto p WHERE p.day >= $1 ORDER BY p.commence_time`,
-    [romeDay(nowMs - 40 * 86400000)])).rows.map(fix);
+  // 18/12: le righe, il conto del mese e la scelta del sito partono insieme
+  const [rowsRaw, mp, cand] = await Promise.all([
+    pool.query(`SELECT p.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = p.event_id) AS score FROM pacchetto p WHERE p.day >= $1 ORDER BY p.commence_time`, [romeDay(nowMs - 40 * 86400000)]),
+    monthPnl(pool, nowMs), require('./calib').loadState(pool, 'pacchetto_cand').catch(() => null)]);
+  const rows = rowsRaw.rows.map(fix);
   const day = romeDay(nowMs), month = day.slice(0, 7), played = rows.filter(r => r.played_stake > 0), done = played.filter(r => r.result === 'won' || r.result === 'lost');
   const pnlOf = L => Math.round(L.reduce((a, r) => a + (r.result === 'won' ? (r.played_odd - 1) * r.played_stake : -r.played_stake), 0) * 100) / 100;
-  const mp = await monthPnl(pool, nowMs);
-  let cand = null; try { cand = await require('./calib').loadState(pool, 'pacchetto_cand'); } catch (e) { /* facoltativo */ }
   return { weekday: isWeekday(nowMs), today: rows.filter(r => r.day === day), mine: played.filter(r => !r.result || T(r.commence_time) > nowMs - 86400000),
     stats: { played: played.length, settled: done.length, won: done.filter(r => r.result === 'won').length, pnl: pnlOf(done), monthPnl: mp },
     stopped: mp <= RULE.monthStop, book: cand && cand.day === day ? cand.book : null, rule: RULE };
