@@ -9,7 +9,8 @@ const H = require('./history');
 
 const SEASONS_BACK = 15;                   // 16/11/2026: dalla stagione 2012/13 (prima: 6 stagioni)
 const SINCE_NEW = '2012-07-01';            // file "new" (un file per campionato con tutte le stagioni): dal 2012
-const DATA_VERSION = '3';                  // 3 (17/11/2026): anche quota massima e media tra i bookmaker, per la prova del metodo                  // cambia quando serve riscaricare tutto
+const DATA_VERSION = '4';                  // 4 (19/12/2026): anche i tiri in porta (HST/AST), per 🤖 IA Bet
+// const DATA_VERSION = '3';                  // 3 (17/11/2026): anche quota massima e media tra i bookmaker, per la prova del metodo                  // cambia quando serve riscaricare tutto
 const BANDS = [0, 0.15, 0.25, 0.35, 0.5, 0.65, 1.0001];
 const BAND_LABELS = ['sotto 15%', '15–25%', '25–35%', '35–50%', '50–65%', '65% e oltre'];
 const K_LEAGUE = 300;                      // quanto pesa una lega: con 300 partite in quella fascia conta la meta' lega, la meta' il generale
@@ -23,6 +24,8 @@ async function ensureCalib(pool) {
   for (const col of ['ph', 'pd', 'pa']) await pool.query(`ALTER TABLE hist_pin ALTER COLUMN ${col} DROP NOT NULL`);
   // 17/11/2026: quota piu' alta e quota media tra tutti i bookmaker (chiusura, altrimenti prima della chiusura)
   for (const col of ['mh', 'md', 'ma', 'ah', 'ad', 'aa']) await pool.query(`ALTER TABLE hist_pin ADD COLUMN IF NOT EXISTS ${col} NUMERIC(8,3)`);
+  // 🤖 19/12: tiri in porta di casa e fuori (solo i file «mmz4281»: i campionati del formato nuovo non li hanno)
+  for (const col of ['hst', 'ast']) await pool.query(`ALTER TABLE hist_pin ADD COLUMN IF NOT EXISTS ${col} SMALLINT`);
   await pool.query(`CREATE TABLE IF NOT EXISTS calib_state (key TEXT PRIMARY KEY, val TEXT)`);
   ready = true;
 }
@@ -43,7 +46,8 @@ function rowsToPin(leagueCode, rows, newFmt = false, sinceStr = null) {
     const mx = pick3(r, [['MaxCH', 'MaxCD', 'MaxCA'], ['MaxH', 'MaxD', 'MaxA'], ['BbMxH', 'BbMxD', 'BbMxA']]);
     const av = pick3(r, [['AvgCH', 'AvgCD', 'AvgCA'], ['AvgH', 'AvgD', 'AvgA'], ['BbAvH', 'BbAvD', 'BbAvA']]);
     out.push({ league: leagueCode, date, home, away, hg, ag, ph: q ? q[0] : null, pd: q ? q[1] : null, pa: q ? q[2] : null,
-      mh: mx ? mx[0] : null, md: mx ? mx[1] : null, ma: mx ? mx[2] : null, ah: av ? av[0] : null, ad: av ? av[1] : null, aa: av ? av[2] : null });
+      mh: mx ? mx[0] : null, md: mx ? mx[1] : null, ma: mx ? mx[2] : null, ah: av ? av[0] : null, ad: av ? av[1] : null, aa: av ? av[2] : null,
+      hst: newFmt ? null : num(r.HST), ast: newFmt ? null : num(r.AST) });
   }
   return out;
 }
@@ -56,15 +60,15 @@ function urlsFor(code, nowMs, back = SEASONS_BACK) {
 }
 
 async function upsertPin(pool, list) {
-  const COLS = ['league', 'match_date', 'home', 'away', 'hg', 'ag', 'ph', 'pd', 'pa', 'mh', 'md', 'ma', 'ah', 'ad', 'aa'], K = COLS.length;
+  const COLS = ['league', 'match_date', 'home', 'away', 'hg', 'ag', 'ph', 'pd', 'pa', 'mh', 'md', 'ma', 'ah', 'ad', 'aa', 'hst', 'ast'], K = COLS.length;
   let n = 0;
   for (let i = 0; i < list.length; i += 200) {
     const batch = list.slice(i, i + 200), p = [];
-    const vals = batch.map((m, k) => { p.push(m.league, m.date, m.home, m.away, m.hg, m.ag, m.ph, m.pd, m.pa, m.mh ?? null, m.md ?? null, m.ma ?? null, m.ah ?? null, m.ad ?? null, m.aa ?? null);
+    const vals = batch.map((m, k) => { p.push(m.league, m.date, m.home, m.away, m.hg, m.ag, m.ph, m.pd, m.pa, m.mh ?? null, m.md ?? null, m.ma ?? null, m.ah ?? null, m.ad ?? null, m.aa ?? null, m.hst ?? null, m.ast ?? null);
       const b = k * K; return '(' + COLS.map((_, j) => '$' + (b + j + 1)).join(',') + ')'; });
     const keep = c => `${c} = COALESCE(EXCLUDED.${c}, hist_pin.${c})`;
     await pool.query(`INSERT INTO hist_pin (${COLS.join(', ')}) VALUES ${vals.join(',')}
-      ON CONFLICT (league, match_date, home, away) DO UPDATE SET hg = EXCLUDED.hg, ag = EXCLUDED.ag, ${['ph', 'pd', 'pa', 'mh', 'md', 'ma', 'ah', 'ad', 'aa'].map(keep).join(', ')}`, p);
+      ON CONFLICT (league, match_date, home, away) DO UPDATE SET hg = EXCLUDED.hg, ag = EXCLUDED.ag, ${['ph', 'pd', 'pa', 'mh', 'md', 'ma', 'ah', 'ad', 'aa', 'hst', 'ast'].map(keep).join(', ')}`, p);
     n += batch.length;
   }
   return n;
@@ -192,4 +196,4 @@ async function rebuildModels(pool) {
   try { await require('./elo').rebuild(pool, all); } catch (e) { /* facoltativo */ }
 }
 
-module.exports = { rebuildModels, loadState, saveState, getCalRaw, BANDS, BAND_LABELS, K_LEAGUE, rowsToPin, urlsFor, refreshHistory, maybeRefresh, startRefresh, isRunning, calibrate, adjust, report, getCalibration, ensureCalib };
+module.exports = { rebuildModels, loadState, saveState, getCalRaw, BANDS, BAND_LABELS, K_LEAGUE, rowsToPin, upsertPin, urlsFor, refreshHistory, maybeRefresh, startRefresh, isRunning, calibrate, adjust, report, getCalibration, ensureCalib };

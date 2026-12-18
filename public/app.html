@@ -402,7 +402,9 @@
   .gtab { font-size:13.5px; } .gtab td, .gtab th { padding:5px 3px 5px 0; vertical-align:top; } .gtab td.tnum { font-size:13.5px; white-space:nowrap; }
   .orow.sigrow, .orow.wide { flex-wrap:wrap; row-gap:4px; align-items:center; } .orow.sigrow > .oq, .orow.wide > .oq { margin-left:auto; } .orow.sigrow > .om, .orow.wide > .om { order:3; flex:1 1 100%; } .orow.sigrow .vbadge { margin-top:2px; }
   .rinv { display:block; background:none; border:0; padding:8px 0 2px; font:inherit; font-size:13.5px; cursor:pointer; text-align:left; }
+  .judges { margin:8px 0 0; font-size:13.5px; line-height:1.45; color:var(--muted); } .judges b { font-weight:700; }
   .twinup { margin:8px 0 0; padding:7px 10px; border-radius:10px; background:rgba(229,83,75,.12); border:1px solid rgba(229,83,75,.4); font-size:13.5px; line-height:1.35; }
+  .jgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.jgrid>div{background:var(--card2, rgba(255,255,255,.04));border-radius:12px;padding:8px 10px}.jgrid small{display:block;color:var(--muted);font-size:12.5px}.jgrid b{font-size:20px}
   .tenup { margin:8px 0 0; padding:7px 10px; border-radius:10px; background:rgba(224,180,90,.12); border:1px solid rgba(224,180,90,.35); font-size:13.5px; line-height:1.35; }
   .pinup { margin:8px 0 0; padding:7px 10px; border-radius:10px; background:color-mix(in srgb, var(--ok) 12%, transparent); font-size:13.5px; line-height:1.35; }
   .ossfix { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:4px; } .ossfix .resform { flex-basis:100%; }
@@ -1137,8 +1139,8 @@
       </div>
       ${clv == null ? '' : `<div class="anverdict ${clv > 1 ? 'ok' : clv > 0 ? 'warn' : 'bad'}">${clv > 1 ? '✅ <b>Il metodo funziona</b>: giochi quote migliori di quelle di chiusura. Le perse sono sfortuna, il guadagno arriva con le partite.' : clv > 0 ? '🟡 <b>Appena positivo</b>: il valore c\'è ma è poco, si guarda la prossima settimana.' : '❌ <b>Da guardare</b>: le quote giocate sono sotto quelle di chiusura.'}</div>`}
       ${can ? `<p class="muted tnum" style="font-size:14px;margin:8px 2px 0">⭐ Canone su tutto l'archivio: <b>${can.settled}</b> partite chiuse · vinte ${can.won} su ${num(can.expected, 0)} attese · resa <b class="${cls(can.roiPct)}">${can.roiPct > 0 ? '+' : ''}${num(can.roiPct, 0)}%</b> · valore ${can.avgClvPct > 0 ? '+' : ''}${num(can.avgClvPct, 1)}%</p>` : ''}
-</section>${nextDecisions(it, A, I, AN)}<div id="tenBox"></div>`;
-      loadDecisioni(); loadTenuta();
+</section>${nextDecisions(it, A, I, AN)}<div id="judBox"></div><div id="tenBox"></div>`;
+      loadDecisioni(); loadGiudici(); loadTenuta();
     } catch (e) { box.innerHTML = ''; }
   }
   // 🎯 8/12: le prossime decisioni gia' prese con Christian, con quanto manca (barra) e cosa succede quando si arriva
@@ -1171,6 +1173,22 @@
     } catch (e) { box.innerHTML = ''; }
   }
   // ⚡ 19/12: tenuta delle quote per sito, dalle giocate vere (giocata = quota ancora buona; «🚫 Non c'era» = quota gia' scesa)
+  // ⚖️ 19/12: i tre giudici (Pinnacle, SBOBet, IA Bet): chi indovina di piu' e come rendono le ⭐ quando sono d'accordo o no
+  async function loadGiudici() {
+    const box = $('judBox'); if (!box) return;
+    try {
+      const G = await getJson('/api/tracker/giudici'), S = G.iaBet || {}, E = S.exam, sg = (v, d = 1) => v == null ? '–' : (v > 0 ? '+' : '') + num(v, d) + '%';
+      const head = !S.ready ? `<p class="muted" style="margin:0">🤖 IA Bet si sta preparando (impara dallo storico e dalle partite chiuse): torna fra qualche minuto.</p>`
+        : `<div class="jgrid"><div><small>Pinnacle</small><b>${E ? num(E.pinPct, 1) + '%' : '–'}</b></div><div><small>🤖 IA Bet</small><b>${E ? num(E.iaPct, 1) + '%' : '–'}</b></div><div><small>d'accordo</small><b>${E ? E.agreePct + '%' : '–'}</b></div></div>
+          <p class="muted" style="margin:6px 0 0;font-size:13.5px">${E ? `Esiti indovinati negli ultimi ${E.days} giorni, su ${E.n} partite che IA Bet conosce. Quando non sono d'accordo: ha ragione Pinnacle ${E.pinRightWhenDiff} volte, IA Bet ${E.iaRightWhenDiff}.` : 'L\'esame parte appena IA Bet conosce abbastanza partite.'}
+          IA Bet conosce ${E && E.coveragePct != null ? E.coveragePct + '% delle partite' : 'ancora poche squadre'} (impara da ${num(S.matches || 0, 0)} partite e cresce ogni giorno con tutte quelle lette).</p>`;
+      const rows = (G.groups || []).map(x => `<div class="ndrow"><div class="ndtop"><span>${esc(x.label)}</span><b class="tnum ${x.settled >= 10 ? cls(x.roiPct) : 'muted'}">${x.settled >= 10 ? sg(x.roiPct, 0) : 'pochi dati'}</b></div>
+        <small class="muted tnum">${x.settled || 0} chiuse · valore alla chiusura ${sg(x.avgClvPct)} su ${x.measured || 0}</small></div>`).join('');
+      box.innerHTML = `<section class="block"><h3>⚖️ I tre giudici</h3><div class="card3">${head}
+        ${rows ? `<h4 style="margin:12px 0 2px">Le ⭐ secondo i giudici</h4>${rows}` : ''}
+        <p class="muted" style="margin:8px 0 0;font-size:12.5px">Pinnacle è il mercato dei professionisti, SBOBet il secondo sito «furbo», IA Bet guarda solo partite giocate (gol, tiri in porta, forza, riposo), mai le quote. Le puntate non cambiano finché una ⚡ Decisione non lo dimostra e la applichi tu.</p></div></section>`;
+    } catch (e) { box.innerHTML = ''; }
+  }
   async function loadTenuta() {
     const box = $('tenBox'); if (!box) return;
     try {
@@ -1527,6 +1545,7 @@
   // a 100 partite (resa e valore alla chiusura positivi). Lo decide il server (d.boost2530.active); il tetto del 2% della cassa resta.
   const boostOf = (r, odd) => (BOOST2530 && BOOST2530.active && r && r.best && !r.planB && !r.svago && Number(odd) >= 2.5 && Number(odd) <= 3 ? BOOST2530.factor : 1)
     // ⚡ 17/12: ⭐ favorita con vantaggio 8–12% +25%, se Christian applica la decisione (il tetto della cassa resta)
+    * (DEC.tre_accordo && r && r.best && !r.planB && !r.svago && treAccordo(r) ? 1.25 : 1)   // ⚖️ 19/12: tutti e tre i giudici d'accordo, se applicata
     * (DEC.fav812 && r && r.best && !r.planB && !r.svago && isFav(r) && r.selection !== 'draw' && Number(r.edge_pct) >= 8 && Number(r.edge_pct) < 12 ? 1.25 : 1);
   function stakeOf(odd, p, bank = BANK, boost = 1) {
     odd = Number(odd); p = Number(p);
@@ -1576,7 +1595,7 @@
       // 8/12 (Christian: "il 3 punto"): le ⭐ a rischio a 1 € fisso finche' non arrivano a 100 partite. Archivio: trovate a meno di
       // 2 ore dal via -23% su 38 (le altre +34% su 108); dalla 4ª dello stesso girone -41% su 7
       if (r.sicPick && !r.best && earlyOf(r) && !DEC.presto_sic) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">🕐 presto: più di 6 ore al via. Si può aspettare: sotto le 6 ore torna alla puntata normale, se la quota regge (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
-      if (r.best && risky(r)) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${riskWhy(r) === 'early' ? '🕐 presto: più di 6 ore al via. Si può aspettare: sotto le 6 ore torna alla puntata normale, se la quota regge' : riskWhy(r) === 'gr' ? `${r.__gr}ª ⭐ dello stesso girone oggi` : riskWhy(r) === 'sbo' ? `🅢 SBOBet non è d'accordo (vantaggio ${num(r.sbo_edge, 1)}% contro SBOBet)` : riskWhy(r) === 'sera' ? '🌙 calcio d\'inizio dalle 18 (decisione applicata)' : 'trovata a meno di 2 ore dal via'}: 1 € fisso finché non si sa se rendono (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
+      if (r.best && risky(r)) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${riskWhy(r) === 'early' ? '🕐 presto: più di 6 ore al via. Si può aspettare: sotto le 6 ore torna alla puntata normale, se la quota regge' : riskWhy(r) === 'gr' ? `${r.__gr}ª ⭐ dello stesso girone oggi` : riskWhy(r) === 'sbo' ? `🅢 SBOBet non è d'accordo (vantaggio ${num(r.sbo_edge, 1)}% contro SBOBet)` : riskWhy(r) === 'sera' ? '🌙 calcio d\'inizio dalle 18 (decisione applicata)' : riskWhy(r) === 'iab' ? '🤖 IA Bet non è d\'accordo (decisione applicata)' : 'trovata a meno di 2 ore dal via'}: 1 € fisso finché non si sa se rendono (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
       if (r.best && (!isFav(r) || draw)) return `<div class="stakebox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${draw ? 'pareggio' : 'non favorita'}: puntata minima (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
       return `<div class="stakebox">💶 Punta <b>${num(st, st % 1 ? 2 : 0)} €</b>${bf > 1 ? `<small class="pos" style="display:block">💪 fascia 2,50–3 confermata: +${num((bf - 1) * 100, 0)}%</small>` : ''}<small class="muted tnum">${STAKE_PCT}% della cassa di ${num(KELLY, 0)} €${STAKE_PCT < 2 ? ' (🧯 freno: cassa 20% sotto il massimo)' : ''}${Math.abs(st - s) > 0.004 ? ` (${num(s, 2)} €, arrotondato all'euro)` : ''}${mn && s < mn ? ` · il ${STAKE_PCT}% sarebbe ${num(s, 2)} €, su ${esc(bk)} il minimo è ${num(mn, mn < 1 ? 2 : 0)} €` : ''}</small>${cashWarn(bk, st)}</div>`; }
     return `<small class="muted tnum" style="display:block;margin-top:2px">💶 Punta <b>${num(Math.max(1, Math.round(s)), 0)} €</b> · ${BANK && BANK >= 300 ? '¼ Kelly sulla cassa di ' + num(BANK, 0) + ' €, massimo 2%' : '2 € fissi finché la cassa è sotto i 300 €' + (BANK ? ' (ora ' + num(BANK, 0) + ' €)' : '')}</small>`;
@@ -1626,7 +1645,7 @@
   const sboContro = r => !!(DEC.sbo_contro && r && r.sbo_edge != null && Number(r.sbo_edge) < 2);
   // 🌙 19/12: ⭐ con calcio d'inizio dalle 18 a 1 €, solo se Christian applica la decisione
   const seraOf = r => !!(DEC.sera_1e && r && Number(new Date(r.commence_time).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' })) >= 18);
-  const riskWhy = r => !r ? '' : r.__early && !DEC.presto_star ? 'early' : r.__gr > 3 && !DEC.girone4 ? 'gr' : r.__soon && !DEC.late2h ? 'soon' : sboContro(r) ? 'sbo' : seraOf(r) ? 'sera' : '';
+  const riskWhy = r => !r ? '' : r.__early && !DEC.presto_star ? 'early' : r.__gr > 3 && !DEC.girone4 ? 'gr' : r.__soon && !DEC.late2h ? 'soon' : sboContro(r) ? 'sbo' : seraOf(r) ? 'sera' : iabContro(r) ? 'iab' : '';
   const risky = r => !!riskWhy(r);   // 8/12: ⭐ in coda (4ª dello stesso girone o trovata a meno di 2 ore): 1 € fisso
   function stakeFor(r, bk, odd) {
     const mn = BOOK_MIN[String(bk || '').toLowerCase()] || 1, draw = r.selection === 'draw' || r.pick === 'X';
@@ -1716,6 +1735,17 @@
   const tenOf = book => (TEN && TEN.byName && TEN.byName[book]) || null;
   const fragSite = r => { const t = tenOf(r && r.play ? r.play.book : r && r.book); return t && t.fragile ? 1 : 0; };
   // ⚡ 19/12: sulla scheda (⭐ 🎯 🅱️) dei siti fragili: «giocala per prima» e, se su un sito che regge la quota e' sopra la minima, la riserva
+  // ⚖️ 19/12: i tre giudici sulla scheda (Pinnacle · SBOBet · IA Bet), verde se d'accordo con la giocata, rosso se contro
+  const SIGN3 = { home: '1', draw: 'X', away: '2' };
+  const judgesLine = (r, no) => {
+    const J = r.judges; if (no || r.played || r.skipped || !J || !J.pin) return '';
+    const me = SIGN3[r.selection] || r.pick, pc = x => x == null ? '' : ` <span class="muted">${Math.round(100 * x)}%</span>`;
+    const one = (lab, j, extra = '') => j ? `${lab} <b class="${j.pick === me ? 'pos' : 'neg'}">${esc(j.pick)}</b>${pc(j.prob)}${extra}` : `${lab} <span class="muted">—</span>`;
+    const ia = !J.iab ? '🤖 IA Bet <span class="muted">si prepara</span>' : J.iab.known ? one('🤖 IA Bet', J.iab) : `🤖 IA Bet <span class="muted">non conosce ancora le squadre</span>`;
+    return `<div class="judges">⚖️ ${one('Pinnacle', J.pin)} · ${one('🅢 SBOBet', J.sbo)} · ${ia}</div>`;
+  };
+  const iabContro = r => !!(DEC.iab_contro && r && r.judges && r.judges.iab && r.judges.iab.known && r.judges.iab.pick !== SIGN3[r.selection]);
+  const treAccordo = r => { const J = r && r.judges, me = r && SIGN3[r.selection]; return !!(J && J.pin && J.sbo && J.iab && J.iab.known && J.pin.pick === me && J.sbo.pick === me && J.iab.pick === me); };
   // ⚠️ 19/12: partita gemella alla stessa ora (stesso nome in una squadra): si controlla l'avversario prima di giocare
   const twinUp = (r, no) => {
     if (no || r.played || r.skipped || !Array.isArray(r.twins) || !r.twins.length) return '';
@@ -1757,7 +1787,7 @@
     return `<article class="orow tk${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
       <div class="tkh"><div class="ot"><b>${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
       <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${head}</div>
-      <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></div>${play}${twinUp(r, no)}${tenUp(r, no)}${pinUp(r, no)}${acts ? `<div class="tkact">${acts}</div>` : ''}${why}</article>`;
+      <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></div>${play}${judgesLine(r, no)}${twinUp(r, no)}${tenUp(r, no)}${pinUp(r, no)}${acts ? `<div class="tkact">${acts}</div>` : ''}${why}</article>`;
   }
   // 📉 13/12 (Christian: "prepara 3"): Pinnacle aveva gia' alzato questa scelta di almeno 1 punto nelle 6 ore prima: il sito italiano
   // e' rimasto indietro e di solito si adegua presto. Solo informazione: la regola si decide a 400 partite (Analisi → Prossime decisioni).
@@ -3020,7 +3050,8 @@
             const esito = r.result === 'won' ? '<span class="ares won">✅</span>' : r.result === 'lost' ? '<span class="ares lost">❌</span>' : r.result === 'void' ? '<span class="ares">↩️</span>' : '<span class="ares wait">⏳</span>';
             // chi aveva ragione: il segno si scrive solo se e' diverso da quello giocato (es. sfavorita: "Pinnacle 2 ❌"), poi ✅/❌ a partita finita
             const say = p => (p !== r.pick || !o ? esc(p) + (o ? ' ' : '') : '') + mk(p);
-            const who = r.guess ? ` · Pinnacle ${say(r.guess.pin)}${r.guess.ai ? ` · IA ${say(r.guess.ai)}` : ''}` : '';
+            // ⚖️ 19/12: i tre giudici: Pinnacle · 🅢 SBOBet · 🤖 IA Bet (senza quote; solo se conosce le squadre)
+            const J = (r.guess && r.guess.judges) || {}, who = r.guess ? ` · Pinnacle ${say(r.guess.pin)}${J.sbo ? ` · 🅢 ${say(J.sbo.pick)}` : ''}${J.iab && J.iab.known ? ` · 🤖 ${say(J.iab.pick)}` : ''}` : '';
             return `<div class="arow"><span class="t">${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</span>
             <span class="m"><a class="tlink" href="${liveUrl(r.home, r.away, r.commence_time)}" rel="noopener" onclick="rememberSpot()">${esc(r.home)} – ${esc(r.away)}</a>
               <small class="aq"><span class="apk">${esc(r.pick)}</span> a <b>${num(r.odd, 2)}</b> · ${esc(r.book)}${notMine(r.book) ? ' <span class="muted">(non hai il conto)</span>' : ''}${r.played ? ` · ✍️ <b>${num(r.played.odd, 2)}</b>` : ''}${r.clv_pct !== null ? ` · <span class="${cls(r.clv_pct)}">${pct(r.clv_pct, 1)}</span>` : ''} ${kind}</small>

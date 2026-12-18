@@ -1,0 +1,143 @@
+'use strict';
+/**
+ * 🤖 IA BET — il nucleo (19/12/2026, Christian: «fai IA BET intelligentissimo con tutti i dati che abbiamo a disposizione»).
+ * Un motore che NON guarda mai le quote: impara solo dalle partite giocate e si aggiorna a ogni risultato.
+ * I suoi esperti:
+ *  1. Poisson «veloce»: attacco e difesa di ogni squadra, si sposta molto a ogni partita (segue la forma del momento)
+ *  2. Poisson «lento»: stessa cosa, si sposta poco (la forza di fondo)
+ *     - tutti e due imparano dai gol e, dove ci sono, dai tiri in porta (meno «fortunati» dei gol: dicono prima chi gioca meglio)
+ *     - ogni campionato ha la sua media gol in casa e fuori; Dixon-Coles corregge i risultati bassi (0-0, 1-1)
+ *  3. Elo: punteggio che sale con le vittorie e scende con le sconfitte, pesato per lo scarto
+ *  4. Riposo: giorni dall'ultima partita di ognuna (stanchezza, partite ravvicinate)
+ * Poi IA Bet impara anche QUANTO fidarsi di ognuno (combinatore logistico, addestrato sul passato e provato sugli ultimi 30 giorni).
+ * Parte pura: nessuna lettura dal database (la fa services/iabet.js). Parametri scelti con l'esame del 17/12 (30.000 partite 2019-26).
+ */
+const P0 = { lr: 0.06, lrSlow: 0.025, wGoal: 0.5, rho: -0.06, lrBase: 0.004, newAtt: -0.12, newDef: -0.12, minGames: 6, eloK: 20, eloHome: 65, eloNew: 1450, restCap: 10 };
+const DAY = 86400000;
+
+const GENERIC = new Set('fc cf ac as sc ss ssc ssd asd sd cd ud fk sk afc rc ca club calcio football futbol futebol the de di del la le el il lo los las and if bk ik if sv vfl vfb tsv fsv'.split(' '));
+/** Chiave di una squadra dal nome: minuscole, senza accenti e senza sigle generiche («FC Porto» = «Porto»). */
+function teamKey(name) {
+  const w = String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(x => x && !GENERIC.has(x));
+  return w.join(' ') || String(name || '').toLowerCase().trim();
+}
+
+function poisson(l, k) { let p = Math.exp(-l); for (let i = 1; i <= k; i++) p *= l / i; return p; }
+/** Probabilita' 1 X 2 dai gol attesi (Poisson + Dixon-Coles). */
+function probs(lh, la, rho = P0.rho) {
+  const N = 10, ph = [], pa = [];
+  for (let i = 0; i <= N; i++) { ph.push(poisson(lh, i)); pa.push(poisson(la, i)); }
+  let h = 0, d = 0, a = 0;
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+    let p = ph[i] * pa[j];
+    if (i === 0 && j === 0) p *= 1 - lh * la * rho; else if (i === 0 && j === 1) p *= 1 + lh * rho;
+    else if (i === 1 && j === 0) p *= 1 + la * rho; else if (i === 1 && j === 1) p *= 1 - rho;
+    if (i > j) h += p; else if (i === j) d += p; else a += p;
+  }
+  const s = h + d + a; return [h / s, d / s, a / s];
+}
+
+/** Lo stato che impara: squadre (attacco/difesa veloce e lento, Elo, partite, ultima data) e campionati (medie gol). */
+function newState(P = P0) { return { P, teams: new Map(), leagues: new Map() }; }
+const teamOf = (S, k) => { let t = S.teams.get(k); if (!t) { t = { fa: S.P.newAtt, fd: S.P.newDef, sa: S.P.newAtt, sd: S.P.newDef, elo: S.P.eloNew, n: 0, last: null }; S.teams.set(k, t); } return t; };
+const leagueOf = (S, l) => { let L = S.leagues.get(l); if (!L) { L = { fbh: Math.log(1.45), fba: Math.log(1.15), sbh: Math.log(1.45), sba: Math.log(1.15), conv: 0.32 }; S.leagues.set(l, L); } return L; };
+const peek = (S, k) => S.teams.get(k) || { fa: S.P.newAtt, fd: S.P.newDef, sa: S.P.newAtt, sd: S.P.newDef, elo: S.P.eloNew, n: 0, last: null };
+const peekL = (S, l) => S.leagues.get(l) || { fbh: Math.log(1.45), fba: Math.log(1.15), sbh: Math.log(1.45), sba: Math.log(1.15), conv: 0.32 };
+
+/** Gli esperti prima della partita (non cambia nulla). */
+function features(S, m) {
+  const P = S.P, h = peek(S, m.hk), a = peek(S, m.ak), L = peekL(S, m.league);
+  const f = probs(Math.exp(L.fbh + h.fa - a.fd), Math.exp(L.fba + a.fa - h.fd), P.rho);
+  const s = probs(Math.exp(L.sbh + h.sa - a.sd), Math.exp(L.sba + a.sa - h.sd), P.rho);
+  const rest = t => (t.last === null ? P.restCap : Math.min(P.restCap, Math.max(0, (m.t - t.last) / DAY)));
+  return { f, s, elo: (h.elo - a.elo + P.eloHome) / 400, rest: (rest(h) - rest(a)) / 7, games: Math.min(h.n, a.n) };
+}
+const vec = x => [Math.log(x.f[0] / x.f[1]), Math.log(x.f[2] / x.f[1]), Math.log(x.s[0] / x.s[1]), Math.log(x.s[2] / x.s[1]), x.elo, x.rest, 1];
+/** Il combinatore: dai 4 esperti alle probabilita' finali 1 X 2. */
+function combine(W, x) {
+  if (!W) return x.f;
+  const v = vec(x), z0 = W[0].reduce((s, w, i) => s + w * v[i], 0), z2 = W[1].reduce((s, w, i) => s + w * v[i], 0), m = Math.max(z0, 0, z2);
+  const e0 = Math.exp(z0 - m), e1 = Math.exp(-m), e2 = Math.exp(z2 - m), S = e0 + e1 + e2;
+  return [e0 / S, e1 / S, e2 / S];
+}
+
+/** Dopo la partita: impara dal risultato (gol e, se ci sono, tiri in porta). */
+function update(S, m) {
+  const P = S.P, h = teamOf(S, m.hk), a = teamOf(S, m.ak), L = leagueOf(S, m.league);
+  let th = m.hg, ta = m.ag;
+  if (m.hst != null && m.ast != null && m.hst >= 0 && m.ast >= 0) {
+    if (m.hst + m.ast > 0) L.conv += 0.01 * ((m.hg + m.ag) / Math.max(1, m.hst + m.ast) - L.conv);
+    th = P.wGoal * m.hg + (1 - P.wGoal) * m.hst * L.conv; ta = P.wGoal * m.ag + (1 - P.wGoal) * m.ast * L.conv;
+  }
+  const step = (att, def, base, lr, lrB) => {
+    const lh = Math.exp(L[base + 'h'] + h[att] - a[def]), la = Math.exp(L[base + 'a'] + a[att] - h[def]);
+    const eh = th - lh, ea = ta - la, sh = 1 / Math.max(0.6, lh), sa = 1 / Math.max(0.6, la);
+    h[att] += lr * eh * sh; a[def] -= lr * eh * sh; a[att] += lr * ea * sa; h[def] -= lr * ea * sa;
+    L[base + 'h'] += lrB * eh * sh; L[base + 'a'] += lrB * ea * sa;
+  };
+  step('fa', 'fd', 'fb', P.lr, P.lrBase); step('sa', 'sd', 'sb', P.lrSlow, P.lrBase / 2);
+  // Elo pesato per lo scarto
+  const e = 1 / (1 + 10 ** (-(h.elo - a.elo + P.eloHome) / 400)), sc = m.hg > m.ag ? 1 : m.hg === m.ag ? 0.5 : 0, gd = Math.abs(m.hg - m.ag), mult = gd <= 1 ? 1 : gd === 2 ? 1.5 : (11 + gd) / 8;
+  h.elo += P.eloK * mult * (sc - e); a.elo -= P.eloK * mult * (sc - e);
+  h.n++; a.n++; h.last = m.t; a.last = m.t;
+}
+
+/** Addestra il combinatore (regressione logistica multinomiale) su esempi {x, o} (o = 0 casa, 1 pareggio, 2 fuori). */
+function fitCombiner(samples, iters = 250, lr = 0.5) {
+  const W = [[1, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0]];
+  if (samples.length < 300) return W;
+  const V = samples.map(s => vec(s.x));
+  for (let it = 0; it < iters; it++) {
+    const G = [new Array(7).fill(0), new Array(7).fill(0)];
+    for (let k = 0; k < V.length; k++) {
+      const v = V[k], o = samples[k].o, z0 = W[0].reduce((s, w, i) => s + w * v[i], 0), z2 = W[1].reduce((s, w, i) => s + w * v[i], 0), m = Math.max(z0, 0, z2);
+      const e0 = Math.exp(z0 - m), e1 = Math.exp(-m), e2 = Math.exp(z2 - m), S = e0 + e1 + e2;
+      for (let i = 0; i < 7; i++) { G[0][i] += (e0 / S - (o === 0)) * v[i]; G[1][i] += (e2 / S - (o === 2)) * v[i]; }
+    }
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 7; i++) W[j][i] -= lr * G[j][i] / V.length;
+  }
+  return W;
+}
+
+/**
+ * Tutto il lavoro: rows = partite chiuse {t, league, hk, ak, hg, ag, hst?, ast?, ev?, pin?} in qualunque ordine.
+ * Restituisce lo stato finale (per prevedere le partite future), il combinatore, le previsioni PRIMA di ogni partita con ev
+ * (per l'archivio e per misurare) e l'esame sugli ultimi evalDays giorni (combinatore addestrato solo sul prima).
+ */
+function build(rows, { P = P0, nowMs = Date.now(), evalDays = 30 } = {}) {
+  const S = newState(P), list = rows.filter(m => Number.isFinite(m.t) && m.hk && m.ak && Number.isFinite(m.hg) && Number.isFinite(m.ag)).sort((a, b) => a.t - b.t);
+  const cut = nowMs - evalDays * DAY, feats = [];
+  for (const m of list) { const x = features(S, m); feats.push({ m, x }); update(S, m); }
+  const o = m => (m.hg > m.ag ? 0 : m.hg === m.ag ? 1 : 2);
+  const known = f => f.x.games >= P.minGames;
+  const train = feats.filter(f => f.m.t < cut && known(f)).slice(-40000).map(f => ({ x: f.x, o: o(f.m) }));
+  const W = fitCombiner(train);
+  // esame: ultimi evalDays giorni, partite con quota Pinnacle (solo per il confronto: IA Bet non la usa mai)
+  const ev = { n: 0, hitIa: 0, hitPin: 0, llIa: 0, llPin: 0, agree: 0, iaRightWhenDiff: 0, pinRightWhenDiff: 0, coverage: 0, total: 0 };
+  const preds = [];
+  for (const f of feats) {
+    const p = combine(W, f.x), k = known(f);
+    if (f.m.ev) preds.push([f.m.ev, { h: +p[0].toFixed(4), d: +p[1].toFixed(4), a: +p[2].toFixed(4), known: k }]);
+    if (f.m.t < cut) continue;
+    ev.total++; if (k) ev.coverage++;
+    if (!k || !f.m.pin) continue;
+    const out = o(f.m), ia = p.indexOf(Math.max(...p)), pin = f.m.pin.indexOf(Math.max(...f.m.pin));
+    ev.n++; if (ia === out) ev.hitIa++; if (pin === out) ev.hitPin++; if (ia === pin) ev.agree++;
+    else { if (ia === out) ev.iaRightWhenDiff++; if (pin === out) ev.pinRightWhenDiff++; }
+    ev.llIa -= Math.log(Math.max(1e-6, p[out])); ev.llPin -= Math.log(Math.max(1e-6, f.m.pin[out]));
+  }
+  return { S, W, preds, eval: ev, trained: train.length, matches: list.length };
+}
+
+/** Previsione di una partita futura con lo stato finale. */
+function predict(S, W, { hk, ak, league, t }) {
+  const x = features(S, { hk, ak, league, t }), p = combine(W, x);
+  return { h: +p[0].toFixed(4), d: +p[1].toFixed(4), a: +p[2].toFixed(4), known: x.games >= S.P.minGames, games: x.games };
+}
+
+/** Stato in forma trasportabile (dal worker al server) e ritorno. */
+const pack = S => ({ P: S.P, teams: [...S.teams], leagues: [...S.leagues] });
+const unpack = o => ({ P: o.P, teams: new Map(o.teams), leagues: new Map(o.leagues) });
+const pickOf = p => (!p ? null : p.h >= p.d && p.h >= p.a ? 'home' : p.a >= p.d ? 'away' : 'draw');
+
+module.exports = { P0, teamKey, probs, newState, features, update, combine, fitCombiner, build, predict, pack, unpack, pickOf };

@@ -106,7 +106,7 @@ function spread(clvs, rets, clvByTime) {
 
 /** Puro: profilo delle partite buone (valore alla chiusura > 0) e ottime (buone e vinte), per caratteristica. */
 function summarize(rows) {
-  const all = rows.map(r => ({ ...r, odd: Number(r.odd), edge: Number(r.edge_pct), p: Number(r.win_prob) || null, clv: r.clv_pct == null ? null : Number(r.clv_pct), h: Number(r.hours_before), ba: r.books_above == null ? null : Number(r.books_above), pr: r.pin_rise == null ? null : Number(r.pin_rise), sb: r.sbo_edge == null ? null : Number(r.sbo_edge), sbNew: T(r.seen_at) >= T(SBO.since) }));
+  const all = rows.map(r => ({ ...r, odd: Number(r.odd), edge: Number(r.edge_pct), p: Number(r.win_prob) || null, clv: r.clv_pct == null ? null : Number(r.clv_pct), h: Number(r.hours_before), ba: r.books_above == null ? null : Number(r.books_above), pr: r.pin_rise == null ? null : Number(r.pin_rise), sb: r.sbo_edge == null ? null : Number(r.sbo_edge), sbNew: T(r.seen_at) >= T(SBO.since), iab: r.iab_pick || null, sboPick: r.sbo_pick || null }));
   // 7/12 (Christian, "si"): quante ⭐ dello stesso girone nello stesso giorno. Il 15/11 e il 6/12 (Serie D girone I, 5 e 8 ⭐):
   // dalla 4ª in poi 5 vinte su 13 (6,4 attese), -17%. Se Pinnacle sbaglia un girone, sbagliano tutte: si misura verso le 100.
   const isStar = r => r.is_fav === true && !r.is_draw && r.edge >= 5 && r.odd >= 1.6 && r.odd <= 3;
@@ -180,6 +180,9 @@ function summarize(rows) {
     // 🕐 16/12: finestra dei feriali a 12 ore. ⭐ e Sicure viste a piu' di 6 ore dal via: a 1 € finche' non si misura
     // 🌙 19/12 (backup del 18/12: dalle 18 −3% su 35, valore alla chiusura +4,6% contro +6,8%): in prova in ⚡ Decisioni
     ['🌙 ⭐ calcio d\'inizio dalle 18', r => isStar(r) && koRome(r) >= 18], ['☀️ ⭐ calcio d\'inizio prima delle 18', r => isStar(r) && koRome(r) < 18],
+    // ⚖️ 19/12: i tre giudici (Pinnacle e' gia' d'accordo per definizione: le ⭐ sono sul suo favorito)
+    ['🤖 ⭐ con IA Bet d\'accordo', r => isStar(r) && r.iab === r.selection], ['🤖 ⭐ con IA Bet contro', r => isStar(r) && r.iab != null && r.iab !== r.selection],
+    ['⚖️ ⭐ con tutti e tre d\'accordo', r => isStar(r) && r.iab === r.selection && r.sboPick === r.selection],
     ['🕐 ⭐ presto (6–12 ore)', r => isStar(r) && r.h > 6 && r.h <= 12.5], ['🕐 🎯 Sicure presto (6–12 ore)', r => r.sicura === true && r.h > 6 && r.h <= 12.5],
     ['📉 Pinnacle in calo', r => !r.is_draw && r.pr !== null && r.pr >= 1], ['📉 Pinnacle fermo o contro', r => !r.is_draw && r.pr !== null && r.pr < 1],
     ['📉 ⭐ con Pinnacle in calo', r => isStar(r) && r.pr !== null && r.pr >= 1],
@@ -258,8 +261,17 @@ async function getAidb(pool) {
 }
 /** Le righe della banca dati con il valore alla chiusura (anche per le decisioni, che le guardano dalla data di una regola in poi). */
 async function loadRows(pool) {
-  return (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct
+  const rows = (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct,
+      (SELECT json_build_array(s3.sbo_h, s3.sbo_d, s3.sbo_a) FROM italia_signals s3 WHERE s3.event_id = a.event_id AND s3.sbo_h IS NOT NULL ORDER BY s3.created_at LIMIT 1) AS sbo3
     FROM ai_db a ORDER BY a.commence_time DESC LIMIT 20000`)).rows;
+  // ⚖️ 19/12: il parere di 🤖 IA Bet (calcolato prima della partita) e il favorito di SBOBet, per i gruppi dei tre giudici
+  let B = null; try { B = require('./iabet'); } catch (e) { /* facoltativo */ }
+  const GS = require('./guess'), SEL = { '1': 'home', X: 'draw', '2': 'away' };
+  for (const r of rows) {
+    try { const o = B && B.opinion(r); r.iab_pick = o && o.known ? o.pick : null; } catch (e) { r.iab_pick = null; }
+    const s = Array.isArray(r.sbo3) ? GS.guessOf(r.sbo3[0], r.sbo3[1], r.sbo3[2]) : null; r.sbo_pick = s ? SEL[s.pick] : null;
+  }
+  return rows;
 }
 
 /** 🅢 15/12: SBOBet secondo giudice. Puro: vantaggio % della quota contro SBOBet senza margine, oppure null. */

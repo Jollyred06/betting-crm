@@ -147,6 +147,7 @@ async function settleFromHighlightly(pool, { env = process.env, http = axios, no
     try { matches = await fetchDay(key, day, http, room); }
     catch (e) { await R.logRequestPublic(pool, day, false, 0, `${(e.response && e.response.status) || e.message} pagine=${e.pages || 1}`, 'hl'); continue; }
     lette += matches.length;
+    try { await saveAll(pool, day, matches); } catch (e) { /* 🤖 IA Bet: facoltativo */ }
     const sigs = rows.filter(r => new Date(r.commence_time).toISOString().slice(0, 10) === day);
     const byEvent = new Map(); for (const s of sigs) if (!byEvent.has(s.event_id)) byEvent.set(s.event_id, s);
     let n = 0;
@@ -176,4 +177,60 @@ async function settleFromHighlightly(pool, { env = process.env, http = axios, no
   return fatti.length ? { highlightly: 'fatto', giorni: fatti, partiteLette: lette, partiteChiuse: chiuse } : { highlightly: 'non ancora' };
 }
 
-module.exports = { check, coverage, finalScore, findMatch, settleFromHighlightly, usedToday, DAILY_CAP };
+// ------------------------------------------------------------------------------------------------------------------
+// 🤖 19/12/2026 (IA Bet «con tutti i dati che abbiamo»): le pagine di Highlightly contengono TUTTE le partite del giorno, non solo
+// le nostre. Si tengono tutte (iab_results): IA Bet impara la forza di migliaia di squadre, anche dei campionati minori, senza
+// nessuna richiesta in piu'. Con le richieste che avanzano (tetto giornaliero) si recuperano anche i giorni passati, uno alla volta.
+let allReady = false;
+async function ensureAll(pool) {
+  if (allReady) return;
+  await pool.query(`CREATE TABLE IF NOT EXISTS iab_results (day DATE NOT NULL, league TEXT, home TEXT NOT NULL, away TEXT NOT NULL, hg SMALLINT NOT NULL, ag SMALLINT NOT NULL,
+    kickoff TIMESTAMPTZ, PRIMARY KEY (day, home, away))`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS iab_days (day DATE PRIMARY KEY, n INT, pages INT, at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  allReady = true;
+}
+const leagueName = m => { const l = m && (m.league || m.competition); const c = m && m.country; const n = (l && (l.name || l.displayName)) || ''; const cn = (c && (c.name || c)) || (l && l.country && (l.country.name || l.country)) || '';
+  return [typeof cn === 'string' ? cn : '', n].filter(Boolean).join(' - '); };
+/** Puro: le partite finite di una pagina di Highlightly, nella forma di iab_results. */
+function allFinished(matches) {
+  const out = [];
+  for (const m of matches || []) {
+    const sc = finalScore(m), h = nameOf(m.homeTeam), a = nameOf(m.awayTeam); if (!sc || !h || !a) continue;
+    const [hg, ag] = sc.split('-').map(Number), ko = m.date || m.startDate || null;
+    out.push({ league: leagueName(m) || null, home: h, away: a, hg, ag, kickoff: ko && Number.isFinite(Date.parse(ko)) ? new Date(ko).toISOString() : null });
+  }
+  return out;
+}
+async function saveAll(pool, day, matches) {
+  await ensureAll(pool);
+  let L = allFinished(matches);
+  // si tengono i campionati dove gioca almeno una squadra che il CRM vede da Pinnacle (tutte le partite di quel campionato: servono anche gli avversari)
+  try { const rel = await require('./iabet').relevantFn(pool), keep = new Set(); for (const x of L) if (!keep.has(x.league) && (rel(x.home) || rel(x.away))) keep.add(x.league); L = L.filter(x => keep.has(x.league)); } catch (e) { /* senza filtro */ }
+  if (!L.length) { await pool.query(`INSERT INTO iab_days (day, n, pages) VALUES ($1, 0, $2) ON CONFLICT (day) DO UPDATE SET n = GREATEST(iab_days.n, 0), pages = EXCLUDED.pages, at = NOW()`, [day, matches.pages || 1]); return 0; }
+  await pool.query(`INSERT INTO iab_results (day, league, home, away, hg, ag, kickoff)
+    SELECT $1::date, * FROM unnest($2::text[], $3::text[], $4::text[], $5::smallint[], $6::smallint[], $7::timestamptz[]) ON CONFLICT (day, home, away) DO NOTHING`,
+    [day, L.map(x => x.league), L.map(x => x.home), L.map(x => x.away), L.map(x => x.hg), L.map(x => x.ag), L.map(x => x.kickoff)]);
+  await pool.query(`INSERT INTO iab_days (day, n, pages) VALUES ($1, $2, $3) ON CONFLICT (day) DO UPDATE SET n = GREATEST(iab_days.n, EXCLUDED.n), pages = EXCLUDED.pages, at = NOW()`, [day, L.length, matches.pages || 1]);
+  return L.length;
+}
+/** Un giorno passato alla volta (il piu' recente che manca, fino a 90 giorni fa), solo se avanzano richieste. */
+async function backfillAll(pool, { env = process.env, http = axios, nowMs = Date.now() } = {}) {
+  const key = env.HIGHLIGHTLY_KEY; if (!key) return {};
+  await ensureAll(pool);
+  const room = DAILY_CAP - await usedToday(pool); if (room < 40) return { iaBetStorico: 'tetto' };
+  const have = new Set((await pool.query(`SELECT to_char(day, 'YYYY-MM-DD') d FROM iab_days WHERE n > 0 OR at > NOW() - INTERVAL '7 days'`)).rows.map(r => r.d));
+  let day = null; for (let i = 2; i <= 90; i++) { const d = new Date(nowMs - i * 86400000).toISOString().slice(0, 10); if (!have.has(d)) { day = d; break; } }
+  if (!day) return { iaBetStorico: 'completo' };
+  const R = require('./results');
+  try {
+    const matches = await fetchDay(key, day, http, Math.min(30, room - 20)), n = await saveAll(pool, day, matches);
+    await R.logRequestPublic(pool, 'iab ' + day, true, matches.length, `IA Bet storico: ${n} partite finite pagine=${matches.pages || 1}`, 'hl');
+    return { iaBetStorico: day, partite: n };
+  } catch (e) {
+    await R.logRequestPublic(pool, 'iab ' + day, false, 0, `IA Bet storico: ${(e.response && e.response.status) || e.message} pagine=${e.pages || 1}`, 'hl');
+    await pool.query(`INSERT INTO iab_days (day, n, pages) VALUES ($1, -1, $2) ON CONFLICT (day) DO UPDATE SET at = NOW()`, [day, e.pages || 1]).catch(() => {});
+    return { iaBetStorico: 'errore ' + day };
+  }
+}
+
+module.exports = { check, coverage, finalScore, findMatch, settleFromHighlightly, usedToday, DAILY_CAP, allFinished, saveAll, backfillAll, ensureAll };

@@ -701,6 +701,8 @@ async function tick(pool, { env = process.env, nowMs = Date.now(), http, notify,
   try { out.timbrati = await stampFlags(pool, c, nowMs); } catch (e) { out.erroreTimbro = e.message; }
   try { Object.assign(out, await require('./results').settleSignals(pool, { env, nowMs, http: resultsHttp, sameTeam })); } catch (e) { out.erroreRisultati = e.message; }
   try { Object.assign(out, await require('./highlightly').settleFromHighlightly(pool, { env, nowMs })); } catch (e) { out.erroreHighlightly = e.message; }
+  // 🤖 19/12: con le richieste che avanzano, un giorno passato di tutte le partite per IA Bet
+  try { Object.assign(out, await require('./highlightly').backfillAll(pool, { env, nowMs })); } catch (e) { out.erroreIaBetStorico = e.message; }
   try { await require('./goals').settleGoals(pool); } catch (e) { out.erroreGol = e.message; }
   // 📋 21/11: le partite viste ancora senza risultato si cercano anche nello storico (football-data, gratis)
   try { Object.assign(out, await require('./coverage').settleFromHist(pool, { nowMs })); } catch (e) { out.erroreRisultatiStorico = e.message; }
@@ -1511,7 +1513,7 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
   try { const E = require('./elo').peekElo(pool); eloAi = E ? E.of : null; } catch (e) { /* facoltativo */ }
   const liveAi = (f, r) => { try { return GS.aiGuess(f, lastPin.get(r.event_id) || f, calAi, require('./calib').adjust, wAi, eloAi ? eloAi(r.home, r.away) : null); } catch (e) { return null; } };
   const guessFor = r => { const f = firstPin.get(r.event_id), g = f ? GS.guessOf(f.pin_h, f.pin_d, f.pin_a) : null, a = GS.aiPickOf(r.event_id) || (f ? liveAi(f, r) : null);
-    return g ? { pin: g.pick, ai: a ? a.pick : null, aiProb: a ? a.prob : null } : null; };
+    return g ? { pin: g.pick, ai: a ? a.pick : null, aiProb: a ? a.prob : null, judges: judgesOf(r, f) } : null; };   // ⚖️ 19/12: + SBOBet e IA Bet
   const pastById = new Map(past.map(r => [r.id, r]));
   const out = dayList.map(day => {
     const items = past.filter(r => romeDay(T(r.commence_time)) === day).map(r => {
@@ -1552,7 +1554,16 @@ function archiveGroups(items, R = require('./results')) {
   return g;
 }
 
+/** ⚖️ 19/12: i tre giudici di una partita: Pinnacle (prima quota), 🅢 SBOBet, 🤖 IA Bet (senza quote). Esito '1' 'X' '2' e probabilita'. */
+function judgesOf(r, f) {
+  const GS = require('./guess'), SIGN = { home: '1', draw: 'X', away: '2' };
+  const pin = f ? GS.guessOf(f.pin_h, f.pin_d, f.pin_a) : null, sbo = GS.guessOf(r.sbo_h, r.sbo_d, r.sbo_a);
+  let ia = null; try { ia = require('./iabet').opinion(r); } catch (e) { /* IA Bet non ancora pronta */ }
+  return { pin: pin ? { pick: pin.pick, prob: pin.prob } : null, sbo: sbo ? { pick: sbo.pick, prob: sbo.prob } : null,
+    iab: ia ? { pick: SIGN[ia.pick], prob: ia[{ home: 'h', draw: 'd', away: 'a' }[ia.pick]], sel: ia[{ home: 'h', draw: 'd', away: 'a' }[r.selection]], known: !!ia.known, games: ia.games == null ? null : ia.games } : null };
+}
 async function getItalia(pool, env = process.env, strategy = 'I') {
+  try { require('./iabet').ensure(pool); } catch (e) { /* 🤖 IA Bet si prepara dietro le quinte */ }
   const T0 = Date.now(), TM = {};   // tempi in millisecondi (out.timing): per capire dove si aspetta
   strategy = STRATEGIES[strategy] ? strategy : 'I';
   const c = cfgFor(cfg(env), strategy);
@@ -1712,6 +1723,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
       sbo_edge: (() => { const v = require('./aidb').sboEdge(r.odd, r.selection, r.sbo_h, r.sbo_d, r.sbo_a); return v === null ? null : Math.round(v * 10) / 10; })(),   // 🅢 17/12: per la decisione «SBOBet contro»
       guess: (() => { const GS = require('./guess'), f = firstRowOf.get(sigKey(r)) || r, g = GS.guessOf(f.pin_h, f.pin_d, f.pin_a), a = GS.aiGuess(f, latestPin(r), calAi, require('./calib').adjust, wAi, eloAi ? eloAi(r.home, r.away) : null);
         return g ? { pick: g.pick, prob: g.prob, ai: a ? { pick: a.pick, prob: a.prob, movedPts: a.movedPts } : null } : null; })(),
+      judges: judgesOf(r, firstRowOf.get(sigKey(r)) || r),   // ⚖️ 19/12: Pinnacle · SBOBet · IA Bet
       paper: PAPER.groups.filter(g => isPaperGroup(r, g)).map(g => g.key),
       top: isTop(r),
       draw_prob: (() => { const o = { home: Number(r.pin_h), draw: Number(r.pin_d), away: Number(r.pin_a) }; return o.home > 1 && o.draw > 1 && o.away > 1 ? noVigPower(o).draw : null; })(),

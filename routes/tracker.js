@@ -279,6 +279,14 @@ router.post('/pacchetto/:id/skip', async (req, res) => {
   try { res.json(await require('../services/pacchetto').markSkipped(pool, req.params.id)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
 // ✏️ 18/12 (Christian): risultato scritto a mano su una partita (pacchetto, doppie chance, doppietta); la mattina dopo il controllo con quello ufficiale
+// ⚖️ 19/12: i tre giudici (Pinnacle, SBOBet, IA Bet): esame di IA Bet e gruppi delle ⭐ nella banca dati
+router.get('/giudici', async (req, res) => {
+  try {
+    const B = require('../services/iabet'), A = require('../services/aidb'); B.ensure(pool);
+    const prof = A.summarize(await A.loadRows(pool)).profile || [], want = ['⚖️ ⭐ con tutti e tre d\'accordo', '🤖 ⭐ con IA Bet d\'accordo', '🤖 ⭐ con IA Bet contro', '🅢 ⭐ con SBOBet d\'accordo', '🅢 ⭐ con SBOBet contro'];
+    res.json({ iaBet: B.status(), groups: want.map(l => prof.find(g => g.label === l)).filter(Boolean).map(g => ({ label: g.label, n: g.n, settled: g.settled, roiPct: g.roiPct, avgClvPct: g.avgClvPct, measured: g.measured })) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
 // ⚡ 19/12: tenuta delle quote per sito (giocate vs «quota scesa»), per Analisi
 router.get('/tenuta', async (req, res) => {
   try { res.json(await require('../services/tenuta').get(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
