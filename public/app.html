@@ -347,7 +347,8 @@
 .bcn{flex:1;min-width:0;display:flex;flex-direction:column}.bcn small{font-size:13.5px}.bcv{font:800 22px/1 var(--display);color:var(--ink);white-space:nowrap}.bced{font-size:15px;opacity:.7}.bcrow[open] .bced{opacity:1}
 .bcform{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 0 12px}.bcform label{display:flex;flex-direction:column;gap:3px;font-size:13.5px;color:var(--muted)}.bcform label span{display:flex;align-items:center;gap:4px;color:var(--ink)}.bcform input{width:100%;font-size:17px}.bcform button{grid-column:1 / -1;justify-self:start}
 .agfold>summary{cursor:pointer;list-style:none;margin-top:8px}.agfold>summary::-webkit-details-marker{display:none}
-.golive{display:inline-block;margin-top:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;font-weight:700;text-decoration:none}.golive.sm{margin-top:5px;padding:3px 10px;font-size:12.5px;font-weight:600}.mine2 .pm b.pk{display:inline;margin:0;font-size:13px;color:var(--ink)}.mine2 .cl2{display:block;margin-top:3px}.mine2 .pm>small{display:block}.mine2 .golive.sm{margin-top:6px}.mine2 .mrow{margin-top:6px;font-size:13px}.mine2 .mrow .tlink{font-size:13px}.mine2 .mform{gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.mine2 .mform input{width:46px;text-align:center;padding:6px 4px;font-size:16px}.mine2 .mform i{font-style:normal;color:var(--muted)}.mine2 .mform .mt{font-size:12.5px;color:var(--muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mine2 .mman{display:block;margin-top:4px}.mine2 .mleg{margin-top:4px}.mine2 .mleg .mrow{margin:2px 0 0 24px}.mine2 .mleg .mform{margin-left:0}.mine2 .pr2{text-align:right;white-space:nowrap;line-height:1.35}.mine2 .pr2 small{display:block;font-size:13.5px}.mine2 .pr2 b{display:block;font-size:14.5px}.mnote{font-size:12.5px;margin:8px 0 0}
+.golive{display:inline-block;margin-top:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;font-weight:700;text-decoration:none}#obxPill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:60;background:#1d2a24;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:13.5px;box-shadow:0 4px 14px rgba(0,0,0,.35);max-width:92vw;text-align:center}#obxPill.warn{border-color:#e0b45a;color:#e0b45a}
+.golive.sm{margin-top:5px;padding:3px 10px;font-size:12.5px;font-weight:600}.mine2 .pm b.pk{display:inline;margin:0;font-size:13px;color:var(--ink)}.mine2 .cl2{display:block;margin-top:3px}.mine2 .pm>small{display:block}.mine2 .golive.sm{margin-top:6px}.mine2 .mrow{margin-top:6px;font-size:13px}.mine2 .mrow .tlink{font-size:13px}.mine2 .mform{gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.mine2 .mform input{width:46px;text-align:center;padding:6px 4px;font-size:16px}.mine2 .mform i{font-style:normal;color:var(--muted)}.mine2 .mform .mt{font-size:12.5px;color:var(--muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mine2 .mman{display:block;margin-top:4px}.mine2 .mleg{margin-top:4px}.mine2 .mleg .mrow{margin:2px 0 0 24px}.mine2 .mleg .mform{margin-left:0}.mine2 .pr2{text-align:right;white-space:nowrap;line-height:1.35}.mine2 .pr2 small{display:block;font-size:13.5px}.mine2 .pr2 b{display:block;font-size:14.5px}.mnote{font-size:12.5px;margin:8px 0 0}
 .golive.on{border-color:#e5675b;color:#ff8a7f;background:rgba(229,103,91,.12)}
 .pm .bi{font-weight:700;color:var(--ink)}.dcl{display:block;margin-top:3px}.dcres{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}.dcl .bi{font-weight:700;color:var(--ink)}.dcl .bi.pos{color:var(--ok)}.dcsign.sm{display:inline-block;min-width:auto;height:auto;padding:1px 7px;font:800 13px/1.4 var(--body);border-radius:7px;margin-right:4px}
 .fold summary small .act{color:var(--ok);font-weight:800}
@@ -1746,7 +1747,8 @@
   async function loadOggi() {
     const el = $('oggi'); if (!el) return;
     try {
-      const [d, P, A, C] = await Promise.all([getJson('/api/tracker/italia'), getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/advice').catch(() => null), getJson('/api/tracker/credits').catch(() => null)]);
+      const [d0, P0, A, C] = await Promise.all([getJson('/api/tracker/italia'), getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/advice').catch(() => null), getJson('/api/tracker/credits').catch(() => null)]);
+      const { d, P } = applyLocal(d0, P0);   // ⚡ 18/12: i salvataggi in coda (o appena confermati) si vedono subito
       (d.recent || []).forEach(adopt);
       if (Array.isArray(d.scanHours) && d.scanHours.length) SCAN_HOURS = d.scanHours;
       if (Array.isArray(d.myBooks) && d.myBooks.length) myBookNames = d.myBooks;
@@ -2080,6 +2082,7 @@
   function pacchettoHtml(K, d) {
     if (!K || !K.weekday) return '';
     const S = K.stats || {}, hm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+    (K.today || []).forEach(x => { PKBY[x.id] = x; });
     const open = (K.today || []).filter(x => !x.played_stake && !x.skipped && Date.parse(x.commence_time) > Date.now());
     const done = (K.today || []).filter(x => x.played_stake > 0);
     const dcN = d && d.doppie && !d.doppie.stopped ? (d.doppie.list || []).length : 0, C = d && d.colpaccio && d.colpaccio.today, coOk = C && !C.played_stake && !C.skipped && !C.result;
@@ -2103,17 +2106,14 @@
     const f = b.closest('.mform'), [i1, i2] = f.querySelectorAll('input'), [t1, t2] = [...f.querySelectorAll('.mt')].map(x => x.textContent), ok = v => /^\d{1,2}$/.test(String(v).trim());
     if (!ok(i1.value) || !ok(i2.value)) { alert('Scrivi i gol di tutte e due le squadre, per esempio 2 e 1.'); return; }
     if (!confirm(`${t1} ${i1.value}-${i2.value} ${t2}\nSalvo questo risultato? I conti cambiano subito; domattina lo controllo con quello ufficiale.`)) return;
-    if (!(await ensureKey())) return; b.disabled = true; b.textContent = 'Salvo…';
-    const url = kind === 'sig' ? `/api/tracker/italia/${encodeURIComponent(id)}/result` : `/api/tracker/partita/${encodeURIComponent(id)}/risultato`;
-    try { const r = await postRetry(url, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ homeGoals: Number(i1.value), awayGoals: Number(i2.value) }) });
-      const j = await r.json().catch(() => ({})); if (!r.ok) { b.disabled = false; b.textContent = 'Salva'; alert('Non salvato: ' + (j.error || r.status)); return; }
-      b.textContent = '✅ Salvato'; softRefresh(); } catch (e) { b.disabled = false; b.textContent = 'Salva'; }
+    const sc = `${Number(i1.value)}-${Number(i2.value)}`, body = { homeGoals: Number(i1.value), awayGoals: Number(i2.value) };
+    // ⚡ 18/12: subito sulla pagina (coda di invio)
+    await enqueue(kind === 'sig' ? { kind: 'man-sig', ref: Number(id), url: `/api/tracker/italia/${encodeURIComponent(id)}/result`, body, patch: { sc }, label: `Risultato ${t1} – ${t2}` }
+      : { kind: 'man-ev', ref: String(id), url: `/api/tracker/partita/${encodeURIComponent(id)}/risultato`, body, patch: { sc }, label: `Risultato ${t1} – ${t2}` });
   }
   async function manClear(id, a) {
     if (!confirm('Tolgo il risultato che hai scritto? La partita torna in attesa del risultato ufficiale.')) return;
-    if (!(await ensureKey())) return;
-    try { const r = await postRetry(`/api/tracker/partita/${encodeURIComponent(id)}/risultato`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
-      if (r.ok) { a.textContent = '✅ tolto'; softRefresh(); } } catch (e) { /* riprova */ }
+    await enqueue({ kind: 'man-ev', ref: String(id), url: `/api/tracker/partita/${encodeURIComponent(id)}/risultato`, body: { clear: true }, patch: { clear: true }, label: 'Togli risultato' });
   }
   async function pkResult(id, result, b) {
     if (!confirm(result === 'won' ? 'Segno la Svago del pacchetto come vinta?' : 'Segno la Svago del pacchetto come persa?')) return;
@@ -2123,16 +2123,18 @@
   }
   async function pkPlayed(id, b) {
     const o = ($('pko_' + id) || {}).value; if (!o) { alert('Scrivi la quota che hai trovato sul sito'); return; }
-    if (!(await ensureKey())) return; b.disabled = true; b.textContent = '⏳ Salvo…';
-    try { const r = await postRetry(`/api/tracker/pacchetto/${id}/played`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ odd: o }) });
-      const j = await r.json().catch(() => ({})); if (r.ok) { b.textContent = '✅ Segnata'; softRefresh(); } else { b.disabled = false; b.textContent = j.error || 'Non salvata, riprova'; } } catch (e) { b.disabled = false; b.textContent = 'Non salvata, riprova'; }
+    const ov = Number(String(o).replace(',', '.')), x = PKBY[id];
+    if (!(ov >= 1.01)) { alert('Scrivi la quota trovata sul sito, per esempio 1,85'); return; }
+    if (x && Number(x.min_odd) && ov < Number(x.min_odd)) { alert(`Quota sotto la minima ${num(x.min_odd, 2)}: meglio saltarla`); return; }
+    // ⚡ 18/12: subito sulla pagina, il salvataggio parte dietro le quinte (coda)
+    if (await enqueue({ kind: 'pk-played', ref: id, url: `/api/tracker/pacchetto/${id}/played`, body: { odd: o }, patch: { odd: ov }, label: 'Pacchetto: giocata' })) { b.disabled = true; b.textContent = '✅ Segnata'; }
   }
   async function pkSkip(id, b) {
-    if (!(await ensureKey())) return; b.disabled = true;
-    try { await postRetry(`/api/tracker/pacchetto/${id}/skip`, { method: 'POST', headers: { 'x-run-key': key } }); b.textContent = '🚫 Saltata'; softRefresh(); } catch (e) { b.disabled = false; }
+    if (await enqueue({ kind: 'pk-skip', ref: id, url: `/api/tracker/pacchetto/${id}/skip`, body: {}, label: 'Pacchetto: non giocata' })) { b.disabled = true; b.textContent = '🚫 Saltata'; }
   }
   function doppieHtml(D) {
     if (!D) return '';
+    (D.list || []).forEach(x => { DCBY[x.id] = x; });
     const S = D.stats || {}, nm = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'una delle due, niente pareggio' };
     const card = x => `<article class="dcard"><div class="dtop"><span class="dcsign">${esc(x.dc)}</span><div><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted">${esc(nm[x.dc])} · ${esc(x.league || '')} · ${new Date(x.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })} ${dt(x.commence_time, { weekday: 'short', day: 'numeric' })}</small></div></div>
       <div class="pgrid"><div><small>Su</small><b>${esc(x.bookName)}</b></div><div class="min"><small>Gioca solo da</small><b>${num(dcMin(x), 2)}</b></div></div>
@@ -2164,9 +2166,10 @@
   }
   async function dcPlayed(id, b) {
     const o = ($('dco_' + id) || {}).value; if (!o) { alert('Scrivi la quota che hai trovato sul sito'); return; }
-    if (!(await ensureKey())) return; b.disabled = true; b.textContent = '⏳ Salvo…';
-    try { const r = await postRetry(`/api/tracker/doppia/${id}/played`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ odd: o }) });
-      const j = await r.json().catch(() => ({})); if (r.ok) { b.textContent = '✅ Segnata'; softRefresh(); } else { b.disabled = false; b.textContent = j.error || 'Non salvata, riprova'; } } catch (e) { b.disabled = false; b.textContent = 'Non salvata, riprova'; }
+    const ov = Number(String(o).replace(',', '.')), x = DCBY[id];
+    if (!(ov >= 1.01)) { alert('Scrivi la quota trovata sul sito, per esempio 1,35'); return; }
+    if (x && ov < dcMin(x) && !confirm(`La quota ${num(ov, 2)} è sotto la minima ${num(dcMin(x), 2)}. Salvo lo stesso?`)) return;
+    if (await enqueue({ kind: 'dc-played', ref: id, url: `/api/tracker/doppia/${id}/played`, body: { odd: o }, patch: { odd: ov }, label: 'Doppia chance: giocata' })) { b.disabled = true; b.textContent = '✅ Segnata'; }
   }
   async function dcResult(id, result, b) {
     if (!confirm(result === 'won' ? 'Segno la doppia chance come vinta?' : 'Segno la doppia chance come persa?')) return;
@@ -2186,8 +2189,7 @@
       memo.clear(); b.textContent = '✅ segnata: non conta'; if (kind === 'scal') await loadScalata(); else if (curPage === 'home') loadOggi(); else softRefresh(); } catch (e) { b.disabled = false; }
   }
   async function dcSkip(id, b) {
-    if (!(await ensureKey())) return; b.disabled = true;
-    try { await postRetry(`/api/tracker/doppia/${id}/skip`, { method: 'POST', headers: { 'x-run-key': key } }); softRefresh(); } catch (e) { b.disabled = false; }
+    if (await enqueue({ kind: 'dc-skip', ref: id, url: `/api/tracker/doppia/${id}/skip`, body: {}, label: 'Doppia chance: non giocata' })) { b.disabled = true; b.textContent = '🚫 Saltata'; }
   }
   // 🎰 7/12 (Christian: "vorrei fare anche delle vincite pazze" → "si strutturiamolo"): una multipla di 3 ⭐ di gironi diversi,
   // stesso sito, 1 €, solo nel weekend, tetto 8 € al mese. Sotto le ⭐ (prima le ⭐, poi il colpaccio).
@@ -2247,13 +2249,10 @@
       ${acts}${hist}</details>`;
   }
   async function colpPlayed(id, b) {
-    if (!(await ensureKey())) return; b.disabled = true; b.textContent = '⏳ Salvo…';
-    try { const r = await postRetry(`/api/tracker/colpaccio/${id}/played`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ stake: 1 }) });
-      b.textContent = r.ok ? '✅ Segnato: in bocca al lupo!' : 'Non salvato, riprova'; if (r.ok) softRefresh(); else b.disabled = false; } catch (e) { b.disabled = false; b.textContent = 'Non salvato, riprova'; }
+    if (await enqueue({ kind: 'colp-played', ref: id, url: `/api/tracker/colpaccio/${id}/played`, body: { stake: 1 }, label: 'Doppietta: giocata' })) { b.disabled = true; b.textContent = '✅ Segnato: in bocca al lupo!'; }
   }
   async function colpSkip(id, b) {
-    if (!(await ensureKey())) return; b.disabled = true;
-    try { await postRetry(`/api/tracker/colpaccio/${id}/skip`, { method: 'POST', headers: { 'x-run-key': key } }); softRefresh(); } catch (e) { b.disabled = false; }
+    if (await enqueue({ kind: 'colp-skip', ref: id, url: `/api/tracker/colpaccio/${id}/skip`, body: {}, label: 'Doppietta: non giocata' })) { b.disabled = true; }
   }
   // 🔍 6/12 (Christian: "una soluzione per i giorni feriali"): controlla una quota maggiorata contro il prezzo di Pinnacle
   function checkBoxHtml() {
@@ -2700,6 +2699,88 @@
   const SKIP_TEXT = { quota: 'quota scesa', trovata: 'partita non trovata', tempo: 'non avevo tempo' };
   let softTimer = null;
   // 4/12: il server rifa' le pagine dietro le quinte in circa 6-8 s; si richiede dopo 10 s (prima 6 s: arrivava a meta' e si aspettava)
+  // ⚡ 18/12 (Christian: «salva nella memoria e poi passa tramite la rete»): INTERFACCIA OTTIMISTA CON CODA DI INVIO.
+  // Al tocco la pagina cambia subito (dalla memoria del telefono); il salvataggio va in una coda salvata nel telefono (resta anche
+  // chiudendo l'app) e parte dietro le quinte. Senza rete o con il server che si sveglia riprova da solo (2, 4, 8... fino a 60 s).
+  // Se il server rifiuta (es. quota sotto la minima) la riga torna com'era e arriva l'avviso. Per pacchetto, doppie chance,
+  // doppietta e risultati scritti a mano (le ⭐ «Giocata» erano gia' cosi').
+  const OBX_KEY = 'outbox:v1';
+  let OBX = (() => { try { const v = JSON.parse(localStorage.getItem(OBX_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } })();
+  let LOC = [];   // salvataggi gia' confermati: restano applicati 3 minuti, finche' i dati del server non li contengono
+  let obxBusy = false, obxTimer = null, obxFails = 0;
+  const PKBY = {}, DCBY = {};
+  const obxSave = () => { try { localStorage.setItem(OBX_KEY, JSON.stringify(OBX)); } catch (e) { /* telefono pieno: resta in memoria */ } };
+  const signOf = sc => { const m = /^(\d+)-(\d+)$/.exec(String(sc || '')); return m ? (+m[1] > +m[2] ? '1' : +m[1] === +m[2] ? 'X' : '2') : null; };
+  const SELSIGN = { home: '1', draw: 'X', away: '2' };
+  function applyLocal(d, P) {
+    const now = Date.now(); LOC = LOC.filter(x => x.until > now);
+    const L = [...LOC, ...OBX]; if (!L.length) return { d, P };
+    d = d ? JSON.parse(JSON.stringify(d)) : d; P = P ? JSON.parse(JSON.stringify(P)) : P;
+    const K = d && d.pacchetto, D = d && d.doppie, C = d && d.colpaccio && d.colpaccio.today;
+    for (const o of L) {
+      const pend = !o.done;
+      if (o.kind === 'pk-played' || o.kind === 'pk-skip') {
+        const x = K && (K.today || []).find(y => Number(y.id) === Number(o.ref)); if (!x || x.played_stake > 0) continue;
+        if (o.kind === 'pk-skip') x.skipped = true;
+        else { Object.assign(x, { played_odd: o.patch.odd, played_stake: 1, __pend: pend }); K.mine = [...(K.mine || []).filter(y => Number(y.id) !== Number(x.id)), x]; }
+      } else if (o.kind === 'dc-played' || o.kind === 'dc-skip') {
+        const i = D ? (D.list || []).findIndex(y => Number(y.id) === Number(o.ref)) : -1; if (i < 0) continue;
+        const [x] = D.list.splice(i, 1);
+        if (o.kind === 'dc-played') D.mine = [...(D.mine || []), { ...x, played_odd: o.patch.odd, played_stake: 1, played_at: new Date(o.at).toISOString(), __pend: pend }];
+      } else if (o.kind === 'colp-played' || o.kind === 'colp-skip') {
+        if (C && Number(C.id) === Number(o.ref) && !C.played_stake && !C.skipped) { if (o.kind === 'colp-skip') C.skipped = true; else Object.assign(C, { played_stake: 1, __pend: pend }); }
+      } else if (o.kind === 'man-ev') {
+        const sc = o.patch.clear ? null : o.patch.sc, s = signOf(sc), ev = String(o.ref);
+        if (d) d.manuali = o.patch.clear ? (d.manuali || []).filter(x => String(x) !== ev) : [...new Set([...(d.manuali || []), ev])];
+        const put = (x, res) => { if (!x || String(x.event_id) !== ev) return; if (!o.patch.clear && x.result && x.score) return; x.score = sc; x.result = sc ? res : null; x.__pend = pend; };
+        for (const x of [...((K && K.mine) || []), ...((K && K.today) || [])]) put(x, s && (SELSIGN[x.selection] === s ? 'won' : 'lost'));
+        for (const x of (D && D.mine) || []) put(x, s && (String(x.dc).includes(s) ? 'won' : 'lost'));
+        if (C && Array.isArray(C.legs)) { for (const l of C.legs) if (l.id == null) put(l, s && (SELSIGN[l.selection] === s ? 'won' : 'lost'));
+          const r = C.legs.map(l => l.result); C.result = r.includes('lost') ? 'lost' : r.every(x => x === 'won') ? 'won' : null; }
+      } else if (o.kind === 'man-sig') {
+        const x = P && (P.items || []).find(y => Number(y.signalId) === Number(o.ref)); if (!x || x.result) continue;
+        const s = signOf(o.patch.sc); x.score = o.patch.sc; x.result = SELSIGN[x.selection] === s ? 'won' : 'lost'; x.__pend = pend;
+        x.pnlEur = x.result === 'won' ? (Number(x.odd) - 1) * Number(x.stake) : -Number(x.stake);
+      }
+    }
+    return { d, P };
+  }
+  function obxBadge() {
+    let el = document.getElementById('obxPill');
+    if (!OBX.length) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'obxPill'; el.onclick = () => { obxFails = 0; obxFlush(); }; document.body.appendChild(el); }
+    el.className = obxFails ? 'warn' : '';
+    el.textContent = obxFails ? `⚠️ ${OBX.length} da salvare · niente rete, riprovo da solo` : `🕒 Salvo${OBX.length > 1 ? ' ' + OBX.length + ' cose' : ''}…`;
+  }
+  async function obxFlush() {
+    if (obxBusy || !OBX.length) { obxBadge(); return; }
+    if (!key) { obxBadge(); return; }
+    obxBusy = true; clearTimeout(obxTimer); let changed = false;
+    try {
+      while (OBX.length) {
+        const o = OBX[0]; let r = null;
+        try { r = await fetch(o.url, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify(o.body || {}) }); } catch (e) { r = null; }
+        if (r && r.ok) { OBX.shift(); obxSave(); obxFails = 0; LOC.push({ ...o, done: true, until: Date.now() + 180000 }); changed = true; continue; }
+        if (r && r.status === 401) { lock(); alert('La chiave non è più valida: inseriscila di nuovo e il salvataggio riparte.'); break; }
+        if (r && r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) {   // rifiutato: si toglie e la riga torna com'era
+          const j = await r.json().catch(() => ({})); OBX.shift(); obxSave(); changed = true;
+          alert(`Non salvato: ${o.label || 'salvataggio'}\n${j.error || 'errore ' + r.status}`); continue;
+        }
+        obxFails++; obxTimer = setTimeout(obxFlush, Math.min(60000, 1000 * 2 ** Math.min(obxFails, 6))); break;   // rete o server: si riprova
+      }
+    } finally { obxBusy = false; obxBadge(); }
+    if (changed) { if (!OBX.length) softRefresh(); else refreshViews(); }
+  }
+  async function enqueue(o) {
+    if (!(await ensureKey())) return false;
+    OBX.push({ ...o, at: Date.now() }); obxSave(); obxBadge(); refreshViews(); obxFlush();
+    return true;
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => { obxFails = 0; obxFlush(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) obxFlush(); });
+    setTimeout(() => { obxBadge(); obxFlush(); }, 1500);
+  }
   // ⚡ 18/12: dopo un salvataggio la pagina si aggiorna in 1-2 secondi con i dati nuovi (prima aspettava 10 secondi e poi il ricalcolo)
   function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(() => { forceUntil = Date.now() + 6000; staleTry.clear(); memo.clear(); if (curPage === 'home') loadOggi(); else loadSignals(); }, 250); }
   async function undoSkip(sid) {
