@@ -161,7 +161,7 @@ async function settleFromHighlightly(pool, { env = process.env, http = axios, no
     let ng = 0;
     for (const w of watchRows.filter(r => new Date(r.commence_time).toISOString().slice(0, 10) === day)) {
       const m = findMatch(w, matches, I.sameTeam), sc = m && finalScore(m);
-      if (sc) { try { await G.setWatchScore(pool, w.event_id, sc); ng++; } catch (e) { /* facoltativo */ } }
+      if (sc) { try { await G.officialScore(pool, w.event_id, sc, 'hl', nowMs); ng++; } catch (e) { /* facoltativo */ } }   // ✏️ 18/12: controlla anche quelle scritte a mano
     }
     let nc = 0;
     for (const w of checkRows.filter(r => dayOf(r) === day)) {

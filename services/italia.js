@@ -1751,6 +1751,8 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     const sfc = sicCfg(env), sfb = sicBudget((playedSum && playedSum.items) || [], sfc);
     out.sicBudget = sfb;
     // 📦 17/12: pacchetto dei feriali (2 Svago + 2 doppie chance + 1 doppietta): le doppie e la doppietta non ripetono le sue partite
+    // ✏️ 18/12: le partite con il risultato scritto a mano (in attesa del controllo) e quelle corrette dal risultato ufficiale
+    try { const G = require('./goals'); [out.manuali, out.correzioni] = await Promise.all([G.manualIds(pool), G.recentCorrections(pool)]); } catch (e) { out.manuali = []; out.correzioni = []; }
     try { out.pacchetto = budget.stopped ? null : await require('./pacchetto').forItalia(pool, { nowMs: Date.now() }); } catch (e) { out.pacchetto = null; out.errorePacchetto = e.message; }
     const pkOn = !!(out.pacchetto && out.pacchetto.weekday && !out.pacchetto.stopped), pkEv = new Set(((out.pacchetto && out.pacchetto.today) || []).map(x => x.event_id));
     try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth, perDay: pkOn ? 2 : undefined, exclude: pkEv }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12

@@ -168,6 +168,9 @@ async function ensureGoals(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS goal_edges (event_id TEXT NOT NULL, line NUMERIC(4,1) NOT NULL, side TEXT NOT NULL, league TEXT, home TEXT, away TEXT, commence_time TIMESTAMPTZ,
     book TEXT, odd NUMERIC(8,3), fair_prob NUMERIC(6,4), edge_pct NUMERIC(7,2), pin_over NUMERIC(8,3), pin_under NUMERIC(8,3), n_reads INT NOT NULL DEFAULT 1,
     first_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (event_id, line, side))`);
+  // ✏️ 18/12 (Christian: «scrivo io il risultato e domani mattina fa il confronto»): risultato scritto a mano, poi controllato con quello ufficiale
+  await pool.query(`ALTER TABLE goal_watch ADD COLUMN IF NOT EXISTS result_src TEXT`);
+  await pool.query(`ALTER TABLE goal_watch ADD COLUMN IF NOT EXISTS verify JSONB`);
   ready = true;
 }
 
@@ -208,8 +211,55 @@ async function settleGoals(pool) {
 async function pendingWatch(pool, nowMs) {
   try {
     await ensureGoals(pool);
-    return (await pool.query(`SELECT event_id, league, home, away, commence_time FROM goal_watch WHERE result_score IS NULL
+    // ✏️ 18/12: anche quelle scritte a mano, finche' non sono controllate con il risultato ufficiale
+    return (await pool.query(`SELECT event_id, league, home, away, commence_time, result_src FROM goal_watch WHERE (result_score IS NULL OR (result_src = 'mano' AND verify IS NULL))
       AND commence_time < to_timestamp($1::double precision / 1000) - INTERVAL '150 minutes' AND commence_time > to_timestamp($1::double precision / 1000) - INTERVAL '3 days'`, [nowMs])).rows;
+  } catch (e) { return []; }
+}
+/** ✏️ Risultato scritto a mano: vale subito per pacchetto, doppie chance e doppietta (leggono goal_watch); il controllo arriva con quello ufficiale. */
+async function setManualScore(pool, eventId, homeGoals, awayGoals) {
+  const ok = v => Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 30 && String(v).trim() !== '';
+  if (!ok(homeGoals) || !ok(awayGoals)) { const e = new Error('Scrivi i gol di tutte e due le squadre, per esempio 2 e 1'); e.status = 400; throw e; }
+  await ensureGoals(pool);
+  const sc = `${Number(homeGoals)}-${Number(awayGoals)}`;
+  const r = await pool.query(`UPDATE goal_watch SET result_score = $2, goals = $3, settled_at = NOW(), result_src = 'mano', verify = NULL
+    WHERE event_id = $1 AND (result_score IS NULL OR result_src = 'mano') RETURNING event_id`, [String(eventId), sc, goalsOf(sc)]);
+  if (!r.rowCount) {
+    const x = (await pool.query(`SELECT result_score FROM goal_watch WHERE event_id = $1`, [String(eventId)])).rows[0];
+    const e = new Error(x ? `C'è già il risultato ufficiale: ${x.result_score}` : 'Partita non trovata'); e.status = x ? 409 : 404; throw e;
+  }
+  return { score: sc };
+}
+/** Toglie il risultato scritto a mano (solo se ancora a mano). */
+async function clearManualScore(pool, eventId) {
+  await ensureGoals(pool);
+  await pool.query(`UPDATE goal_watch SET result_score = NULL, goals = NULL, settled_at = NULL, result_src = NULL, verify = NULL WHERE event_id = $1 AND result_src = 'mano'`, [String(eventId)]);
+  return { ok: true };
+}
+/** Risultato ufficiale arrivato: se c'era quello a mano lo controlla (uguale: ok; diverso: vale l'ufficiale e resta l'avviso), altrimenti lo scrive. */
+async function officialScore(pool, eventId, sc, src = 'hl', nowMs = Date.now()) {
+  const g = goalsOf(sc); if (g === null) return null;
+  const w = (await pool.query(`SELECT result_score, result_src, verify FROM goal_watch WHERE event_id = $1`, [String(eventId)])).rows[0];
+  if (w && w.result_src === 'mano' && !w.verify) {
+    const same = String(w.result_score) === String(sc), at = new Date(nowMs).toISOString();
+    if (same) await pool.query(`UPDATE goal_watch SET verify = $2 WHERE event_id = $1`, [String(eventId), JSON.stringify({ status: 'ok', official: sc, src, at })]);
+    else await pool.query(`UPDATE goal_watch SET result_score = $2, goals = $3, result_src = $4, verify = $5 WHERE event_id = $1`,
+      [String(eventId), sc, g, src, JSON.stringify({ status: 'corretto', mine: w.result_score, official: sc, src, at })]);
+    return same ? 'ok' : 'corretto';
+  }
+  await pool.query(`UPDATE goal_watch SET result_score = $2, goals = $3, settled_at = NOW(), result_src = $4 WHERE event_id = $1 AND result_score IS NULL`, [String(eventId), sc, g, src]);
+  return 'nuovo';
+}
+/** Le partite con il risultato scritto a mano, non ancora controllato (ultimi 3 giorni). */
+async function manualIds(pool) {
+  try { await ensureGoals(pool); return (await pool.query(`SELECT event_id FROM goal_watch WHERE result_src = 'mano' AND verify IS NULL AND commence_time > NOW() - INTERVAL '3 days'`)).rows.map(r => r.event_id); }
+  catch (e) { return []; }
+}
+/** Le partite scritte a mano e corrette dal risultato ufficiale nelle ultime 36 ore (per l'avviso in Oggi). */
+async function recentCorrections(pool, nowMs = Date.now()) {
+  try { await ensureGoals(pool);
+    return (await pool.query(`SELECT event_id, home, away, verify FROM goal_watch WHERE verify->>'status' = 'corretto' AND (verify->>'at')::timestamptz > to_timestamp($1::double precision / 1000) - INTERVAL '36 hours'`, [nowMs])).rows
+      .map(r => ({ event_id: r.event_id, home: r.home, away: r.away, mine: r.verify.mine, official: r.verify.official }));
   } catch (e) { return []; }
 }
 async function setWatchScore(pool, eventId, sc) {
@@ -331,4 +381,4 @@ async function getGoals(pool, env = process.env) {
 }
 
 module.exports = { ouEdges, saveEdges, valangaOdds, OU_MARKETS, FORMULA, RULES, VALANGA, GSTAR, REFERENCE, fair1x2, expGoals, isValanga, noVig2, goalsOf, sideWon, parseTotals, findGoalSignals, overStats,
-  ensureGoals, watch, settleGoals, pendingWatch, setWatchScore, scanTotals, ouCheck, getGoals };
+  ensureGoals, watch, settleGoals, pendingWatch, setWatchScore, setManualScore, clearManualScore, officialScore, recentCorrections, manualIds, scanTotals, ouCheck, getGoals };

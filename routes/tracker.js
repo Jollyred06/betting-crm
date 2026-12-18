@@ -278,6 +278,13 @@ router.post('/pacchetto/:id/skip', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
   try { res.json(await require('../services/pacchetto').markSkipped(pool, req.params.id)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+// ✏️ 18/12 (Christian): risultato scritto a mano su una partita (pacchetto, doppie chance, doppietta); la mattina dopo il controllo con quello ufficiale
+router.post('/partita/:eventId/risultato', async (req, res) => {
+  if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
+  try { const b = req.body || {};
+    res.json({ success: true, ...(b.clear ? await require('../services/goals').clearManualScore(pool, req.params.eventId) : await require('../services/goals').setManualScore(pool, req.params.eventId, b.homeGoals, b.awayGoals)) }); }
+  catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+});
 router.post('/pacchetto/:id/result', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
   try { const r = await require('../services/pacchetto').markResult(pool, req.params.id, (req.body || {}).result); res.status(r.error ? 400 : 200).json(r); } catch (err) { res.status(500).json({ error: err.message }); }

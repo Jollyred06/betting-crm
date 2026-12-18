@@ -27,13 +27,13 @@ async function settleFromHist(pool, { nowMs = Date.now(), force = false } = {}) 
   if (!force && nowMs - lastRun < 6 * 3600000) return {};
   lastRun = nowMs;
   const I = require('./italia'), G = require('./goals');
-  const watch = (await pool.query(`SELECT event_id, home, away, commence_time FROM goal_watch WHERE result_score IS NULL
+  const watch = (await pool.query(`SELECT event_id, home, away, commence_time FROM goal_watch WHERE (result_score IS NULL OR (result_src = 'mano' AND verify IS NULL))
     AND commence_time < to_timestamp($1::double precision / 1000) - INTERVAL '3 hours' AND commence_time > to_timestamp($1::double precision / 1000) - INTERVAL '45 days'`, [nowMs])).rows;
   if (!watch.length) return { storicoChiuse: 0, daChiudere: 0 };
   const from = new Date(Math.min(...watch.map(w => T(w.commence_time))) - 86400000).toISOString().slice(0, 10);
   const hist = (await pool.query(`SELECT match_date, home, away, hg, ag FROM hist_pin WHERE match_date >= $1::date`, [from]).catch(() => ({ rows: [] }))).rows;
   let n = 0;
-  for (const m of matchHist(watch, hist, I.sameTeam)) { await G.setWatchScore(pool, m.event_id, m.score); n++; }
+  for (const m of matchHist(watch, hist, I.sameTeam)) { await G.officialScore(pool, m.event_id, m.score, 'storico', nowMs); n++; }   // ✏️ 18/12: controlla anche quelle a mano
   return { storicoChiuse: n, daChiudere: watch.length };
 }
 
