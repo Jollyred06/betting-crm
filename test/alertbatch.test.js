@@ -40,3 +40,22 @@ assert.ok(/…e altre 2 nella pagina/.test(A.batchMessageOf(many).message));
   assert.ok(sql3.some(q => /DELETE FROM alerts_sent WHERE key = ANY/.test(q)));
   console.log('notifica unica per scansione: ok');
 })().catch(e => { console.error(e); process.exit(1); });
+// ⚡ 19/12: con la tenuta dei siti, prima le ⭐ dei siti fragili (Snai), poi 888sport anche se piu' robuste
+{
+  const T = require('../services/tenuta');
+  const ten = T.summarize([{ book: 'snai', played: 20, dropped: 24 }, { book: '888sport_it', played: 92, dropped: 14 }, { book: 'Snai', played: 0, dropped: 0 }, { book: 'eurobet', played: 3, dropped: 1 }]);
+  assert.ok(ten.byName.Snai.fragile && ten.byName.Snai.pct === 55 && ten.byName.Snai.tries === 44, JSON.stringify(ten.byName.Snai));
+  assert.ok(!ten.byName['888sport'].fragile && ten.byName['888sport'].solid);
+  assert.ok(!ten.byName.Eurobet.fragile && !ten.byName.Eurobet.solid);   // troppo pochi tentativi: non si giudica
+  const a = { ...mk(31, 'A', 'B', '1', 3.0, 2.5), play: { book: '888sport', odd: 3.0 } }, b2 = { ...mk(32, 'C', 'D', '1', 2.0, 1.95) };
+  const mm = A.batchMessageOf([a, b2], { ten });
+  const LL = mm.message.split('\n');
+  assert.ok(LL[0].startsWith('① 1 C · Snai') && /⚡$/.test(LL[0]), LL[0]);
+  assert.ok(LL[1].startsWith('② 1 A · 888sport') && !/⚡/.test(LL[1]), LL[1]);
+  assert.ok(/Prima le ⚡/.test(mm.message));
+  assert.ok(/inizia da C/.test(mm.title), mm.title);
+  const one = A.messageOf(b2, { ten });
+  assert.ok(/⚡ Giocala subito: su Snai la quota è scesa 24 volte su 44/.test(one.message), one.message);
+  assert.ok(!/⚡/.test(A.messageOf(a, { ten }).message));
+  console.log('tenuta dei siti nella notifica: ok');
+}

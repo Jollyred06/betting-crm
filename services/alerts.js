@@ -56,9 +56,11 @@ function messageOf(r, opts = {}) {
   const F = require('./decisioni').flag, early1 = early && !(r.sicPick ? F('presto_sic') : F('presto_star')), soon1 = soon && !r.sicPick && !F('late2h');
   const sbo1 = !r.sicPick && !r.svagoPick && !r.planB && F('sbo_contro') && r.sbo_edge != null && Number(r.sbo_edge) < 2;
   const stake = r.planB || r.svagoPick || soon1 || early1 || sbo1 ? (early1 ? '1 € (🕐 presto: sotto le 6 ore torna normale)' : '1 €') : 'la puntata è sulla scheda';   // 13/12: il «trovata tardi = 1 €» vale solo per le ⭐
+  // ⚡ 19/12: sui siti dove la quota sparisce spesso (Snai, Goldbet) l'avviso dice di giocarla subito
+  const ts = opts.ten && opts.ten.byName && opts.ten.byName[require('./tenuta').nameOf(book)], fragLine = ts && ts.fragile ? `\n⚡ Giocala subito: su ${ts.name} la quota è scesa ${ts.dropped} volte su ${ts.tries}` : '';
   return {
     title: `${r.svagoPick ? '🎈 Svago' : r.sicPick ? '🎯 Sicura' : r.planB ? '🅱️ Piano B' : '⭐ Da giocare'}: ${r.home} – ${r.away}`,
-    message: `${pick} su ${book} a ${n2(odd)} (minimo ${n2(r.min_odd || odd)})${alt2 ? `\noppure ${alt2[0]} a ${n2(alt2[1])}` : ''}\n💶 ${stake} · entro le ${hm(T(r.commence_time) - 30 * 60000)}`,
+    message: `${pick} su ${book} a ${n2(odd)} (minimo ${n2(r.min_odd || odd)})${fragLine}${alt2 ? `\noppure ${alt2[0]} a ${n2(alt2[1])}` : ''}\n💶 ${stake} · entro le ${hm(T(r.commence_time) - 30 * 60000)}`,
   };
 }
 
@@ -94,17 +96,20 @@ function cushion(r) {
 const FRAGILE = 0.04;   // 6/12: sotto il +4% sopra la minima, il 6/12 alle 9 sono scese tutte (0 su 7 giocabili)
 const CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
 /** Puro: UNA notifica per piu' segnali della stessa scansione, in ordine di gioco (dalla piu' robusta). */
-function batchMessageOf(rows, { svago = false, sic = false } = {}) {
-  const L = rows.slice().sort((a, b) => cushion(b) - cushion(a));
+function batchMessageOf(rows, { svago = false, sic = false, ten = null } = {}) {
+  // ⚡ 19/12 (backup del 18/12): prima le ⭐ dei siti dove la quota sparisce spesso (Snai 55%, Goldbet 47%), poi le altre;
+  // dentro ogni gruppo dalla piu' robusta. Su 888sport la quota regge (scesa 13 volte su 106) anche dopo 50 minuti.
+  const frag = r => { const s = ten && ten.byName && ten.byName[require('./tenuta').nameOf(r.play ? r.play.book : r.book)]; return s && s.fragile ? 1 : 0; };
+  const L = rows.slice().sort((a, b) => frag(b) - frag(a) || cushion(b) - cushion(a));
   const first = L[0], who = r => r.pick === '1' ? r.home : r.pick === '2' ? r.away : 'pareggio';
   const n = L.length, label = svago ? '🎈 Svago' : sic ? '🎯 Sicure' : '⭐ Da giocare';
   const sites = [...new Set(L.map(r => r.play ? r.play.book : r.book))];
-  const line = (r, i) => `${CIRCLED[i] || (i + 1) + '.'} ${r.pick} ${who(r)} · ${r.play ? r.play.book : r.book} ${n2(r.play ? r.play.odd : r.odd)} (min ${n2(r.min_odd || (r.play ? r.play.odd : r.odd))})${cushion(r) < FRAGILE ? ' 🐢' : ''}`;
+  const line = (r, i) => `${CIRCLED[i] || (i + 1) + '.'} ${r.pick} ${who(r)} · ${r.play ? r.play.book : r.book} ${n2(r.play ? r.play.odd : r.odd)} (min ${n2(r.min_odd || (r.play ? r.play.odd : r.odd))})${frag(r) ? ' ⚡' : cushion(r) < FRAGILE ? ' 🐢' : ''}`;
   const shown = L.slice(0, 6).map(line);
   if (n > 6) shown.push(`…e altre ${n - 6} nella pagina`);
   return {
     title: `${label}: ${n} ${svago || sic ? 'partite' : 'segnali'}${sites.length === 1 ? ` su ${sites[0]}` : ''} · inizia da ${who(first)}`,
-    message: `${shown.join('\n')}\n${sic ? 'Favorite a quota bassa con valore: la puntata è sulla scheda' : svago ? '1 € l\'una, per divertimento' : 'Tocca per la lista in ordine: dalla più sicura alla più fragile (🐢)'}`,
+    message: `${shown.join('\n')}\n${sic ? 'Favorite a quota bassa con valore: la puntata è sulla scheda' : svago ? '1 € l\'una, per divertimento' : (L.some(frag) ? 'Prima le ⚡: su quel sito la quota sparisce spesso. Tocca per la lista in ordine' : 'Tocca per la lista in ordine: dalla più sicura alla più fragile (🐢)')}`,
   };
 }
 
@@ -130,9 +135,9 @@ async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = 
     if (!list.length) continue;
     const svago = kind === 'svago', sic = kind === 'sic', mute = svago, keys = list.map(x => x.key);
     let msg, tag;
-    if (list.length === 1) { msg = messageOf(svago ? { ...list[0].r, svagoPick: true } : sic ? { ...list[0].r, sicPick: true } : list[0].r); tag = keys[0]; }
+    if (list.length === 1) { msg = messageOf(svago ? { ...list[0].r, svagoPick: true } : sic ? { ...list[0].r, sicPick: true } : list[0].r, { ten: out.tenuta || null }); tag = keys[0]; }
     else {
-      msg = batchMessageOf(list.map(x => x.r), { svago, sic });
+      msg = batchMessageOf(list.map(x => x.r), { svago, sic, ten: out.tenuta || null });
       tag = `batch:${Math.floor(nowMs / 1000).toString(36)}${svago ? 's' : sic ? 'c' : 'p'}`;
       await pool.query('UPDATE alerts_sent SET batch = $1 WHERE key = ANY($2)', [tag, keys]);
     }

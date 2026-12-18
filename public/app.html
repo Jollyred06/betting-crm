@@ -402,6 +402,7 @@
   .gtab { font-size:13.5px; } .gtab td, .gtab th { padding:5px 3px 5px 0; vertical-align:top; } .gtab td.tnum { font-size:13.5px; white-space:nowrap; }
   .orow.sigrow, .orow.wide { flex-wrap:wrap; row-gap:4px; align-items:center; } .orow.sigrow > .oq, .orow.wide > .oq { margin-left:auto; } .orow.sigrow > .om, .orow.wide > .om { order:3; flex:1 1 100%; } .orow.sigrow .vbadge { margin-top:2px; }
   .rinv { display:block; background:none; border:0; padding:8px 0 2px; font:inherit; font-size:13.5px; cursor:pointer; text-align:left; }
+  .tenup { margin:8px 0 0; padding:7px 10px; border-radius:10px; background:rgba(224,180,90,.12); border:1px solid rgba(224,180,90,.35); font-size:13.5px; line-height:1.35; }
   .pinup { margin:8px 0 0; padding:7px 10px; border-radius:10px; background:color-mix(in srgb, var(--ok) 12%, transparent); font-size:13.5px; line-height:1.35; }
   .ossfix { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:4px; } .ossfix .resform { flex-basis:100%; }
 </style>
@@ -685,8 +686,9 @@
   let preferStale = false; const lastOk = new Map();
   // 7/12: dai dati di Italia si legge se la fascia 2,50–3 e' confermata (puntata +25%)
   let BOOST2530 = null;
+  let TEN = null;   // ⚡ 19/12: tenuta delle quote per sito (d.tenuta)
   let DEC = {};   // ⚡ 17/12: le regole applicate da Christian in Analisi → Decisioni (dal server, d.decisioni)
-  const seeData = (url, d) => { try { if (url === '/api/tracker/italia' && d) { BOOST2530 = d.boost2530 || null; DEC = d.decisioni || {}; } } catch (e) { /* facoltativo */ } return d; };
+  const seeData = (url, d) => { try { if (url === '/api/tracker/italia' && d) { BOOST2530 = d.boost2530 || null; DEC = d.decisioni || {}; TEN = d.tenuta || TEN; } } catch (e) { /* facoltativo */ } return d; };
   function getJson(url) {
     if (preferStale && lastOk.has(url)) return Promise.resolve(lastOk.get(url));
     const hit = memo.get(url);
@@ -1134,8 +1136,8 @@
       </div>
       ${clv == null ? '' : `<div class="anverdict ${clv > 1 ? 'ok' : clv > 0 ? 'warn' : 'bad'}">${clv > 1 ? '✅ <b>Il metodo funziona</b>: giochi quote migliori di quelle di chiusura. Le perse sono sfortuna, il guadagno arriva con le partite.' : clv > 0 ? '🟡 <b>Appena positivo</b>: il valore c\'è ma è poco, si guarda la prossima settimana.' : '❌ <b>Da guardare</b>: le quote giocate sono sotto quelle di chiusura.'}</div>`}
       ${can ? `<p class="muted tnum" style="font-size:14px;margin:8px 2px 0">⭐ Canone su tutto l'archivio: <b>${can.settled}</b> partite chiuse · vinte ${can.won} su ${num(can.expected, 0)} attese · resa <b class="${cls(can.roiPct)}">${can.roiPct > 0 ? '+' : ''}${num(can.roiPct, 0)}%</b> · valore ${can.avgClvPct > 0 ? '+' : ''}${num(can.avgClvPct, 1)}%</p>` : ''}
-</section>${nextDecisions(it, A, I, AN)}`;
-      loadDecisioni();
+</section>${nextDecisions(it, A, I, AN)}<div id="tenBox"></div>`;
+      loadDecisioni(); loadTenuta();
     } catch (e) { box.innerHTML = ''; }
   }
   // 🎯 8/12: le prossime decisioni gia' prese con Christian, con quanto manca (barra) e cosa succede quando si arriva
@@ -1165,6 +1167,19 @@
         <details class="ndmore" style="margin-top:8px"><summary>📜 Regole nate dai dati (${st.length})</summary>
           ${st.map(r => `<div class="drule"><span class="ddate tnum">${esc(r.at.slice(8, 10) + '/' + r.at.slice(5, 7))}</span><div>${r.ic} <b>${esc(r.title)}</b><br><small class="muted">${esc(r.nums || '')}</small></div></div>`).join('')}
         </details></div>`;
+    } catch (e) { box.innerHTML = ''; }
+  }
+  // ⚡ 19/12: tenuta delle quote per sito, dalle giocate vere (giocata = quota ancora buona; «🚫 Non c'era» = quota gia' scesa)
+  async function loadTenuta() {
+    const box = $('tenBox'); if (!box) return;
+    try {
+      const T = await getJson('/api/tracker/tenuta'), S = (T.sites || []).filter(x => x.tries > 0); if (!S.length) { box.innerHTML = ''; return; }
+      const verd = x => x.fragile ? '<b style="color:#e0b45a">⚡ sparisce spesso</b>' : x.solid ? '<span class="pos">✅ regge</span>' : '<span class="muted">⏳ pochi dati</span>';
+      box.innerHTML = `<section class="block"><h3>⚡ Tenuta delle quote per sito</h3><div class="card3">
+        <p class="muted" style="margin:0 0 6px;font-size:13.5px">Quando apri il sito, quante volte la quota della ⭐ è già scesa. Le ⭐ dei siti ⚡ sono le prime della lista.</p>
+        ${S.map(x => `<div class="ndrow"><div class="ndtop"><span><b>${esc(x.name)}</b></span><span class="tnum">${verd(x)}</span></div><div class="ndbar"><i style="width:${Math.max(2, 100 - (x.pct || 0))}%"></i></div>
+          <small class="muted tnum">${x.played} giocate · ${x.dropped} già scese (${x.pct}%)</small></div>`).join('')}
+        <p class="muted" style="margin:8px 0 0;font-size:12.5px">Si giudica da ${T.rule.minTries} tentativi; «sparisce spesso» da ${T.rule.fragilePct}% in su. Ultimi ${T.rule.days} giorni.</p></div></section>`;
     } catch (e) { box.innerHTML = ''; }
   }
   async function decidi(id, action, b) {
@@ -1695,6 +1710,15 @@
     const iso = !no && isoChip(r); if (iso) L.push('⚠️ Quota molto più alta degli altri siti: controlla che ci sia ancora');
     return `${no ? '' : edgeRings(r)}<div class="whymini">${L.map(x => `<div>${x}</div>`).join('')}</div>`;
   }
+  const tenOf = book => (TEN && TEN.byName && TEN.byName[book]) || null;
+  const fragSite = r => { const t = tenOf(r && r.play ? r.play.book : r && r.book); return t && t.fragile ? 1 : 0; };
+  // ⚡ 19/12: sulla scheda (⭐ 🎯 🅱️) dei siti fragili: «giocala per prima» e, se su un sito che regge la quota e' sopra la minima, la riserva
+  const tenUp = (r, no) => {
+    if (no || r.played || r.skipped || (r.svago && !r.best && !r.sicPick)) return '';
+    const book = r.play ? r.play.book : r.book, t = tenOf(book); if (!t || !t.fragile) return '';
+    const minO = Number(r.min_odd) || 0, alt = Object.entries(r.alt || {}).map(([b, v]) => ({ b, v: Number(v), t: tenOf(b) })).filter(x => x.b !== book && x.t && x.t.solid && (!minO || x.v >= minO)).sort((a, c) => c.v - a.v)[0];
+    return `<div class="tenup">⚡ <b>Giocala per prima</b>: su ${esc(book)} la quota è già scesa ${t.dropped} volte su ${t.tries}.${alt ? ` Se la trovi scesa: <b>${esc(alt.b)} ${num(alt.v, 2)}</b> (lì regge: scesa ${alt.t.dropped} su ${alt.t.tries}).` : ''}</div>`;
+  };
   const cushionOf = r => { const o = Number(r.play ? r.play.odd : r.odd), m = Number(r.min_odd); return o > 1 && m > 1 ? o / m - 1 : 0; };
   const CIRC = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫'];
   const stakeShown = {};   // id → { book, stake } della scheda ⭐/🅱️/🎈 mostrata
@@ -1724,7 +1748,7 @@
     return `<article class="orow tk${isNow(r) && !no ? ' now' : ''}${no ? ' off' : ''}">
       <div class="tkh"><div class="ot"><b>${dt(r.commence_time, { hour: '2-digit', minute: '2-digit' })}</b><span>${dt(r.commence_time, { weekday: 'short', day: 'numeric' })}</span></div>
       <div class="om"><div class="oteams">${esc(r.home)} – ${esc(r.away)}</div>${head}</div>
-      <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></div>${play}${pinUp(r, no)}${acts ? `<div class="tkact">${acts}</div>` : ''}${why}</article>`;
+      <div class="oq">${num(r.play ? r.play.odd : r.odd, 2)}</div></div>${play}${tenUp(r, no)}${pinUp(r, no)}${acts ? `<div class="tkact">${acts}</div>` : ''}${why}</article>`;
   }
   // 📉 13/12 (Christian: "prepara 3"): Pinnacle aveva gia' alzato questa scelta di almeno 1 punto nelle 6 ore prima: il sito italiano
   // e' rimasto indietro e di solito si adegua presto. Solo informazione: la regola si decide a 400 partite (Analisi → Prossime decisioni).
@@ -1734,7 +1758,9 @@
     favFirst(L);   // 25/11: le ⭐ sull'esito favorito (Pinnacle) in cima
     // 6/12 (Christian: "ne escono tante, non riesco a giocarle tutte prima che scendano"): in ordine di gioco, dalla piu' robusta
     // (quota piu' sopra la minima) alla piu' fragile. Il 6/12 alle 9: sopra il +7% giocate tutte, sotto il +4% scese tutte.
-    L.sort((a, b2) => cushionOf(b2) - cushionOf(a));
+    // ⚡ 19/12 (backup del 18/12): prima le ⭐ dei siti dove la quota sparisce spesso (Snai 55%, Goldbet 47%: vanno giocate subito),
+    // poi quelle dei siti che reggono (888sport 13%, anche dopo 50 minuti); dentro ogni gruppo dalla piu' robusta
+    L.sort((a, b2) => fragSite(b2) - fragSite(a) || cushionOf(b2) - cushionOf(a));
     // 7/12 (Christian, "si"): dalla 4ª ⭐ dello stesso girone in poi, in coda (restano giocabili): gli 8 minuti prima ai gironi diversi
     { const cnt = {}; for (const r of L) { const k = String(r.league || '') + '|' + new Date(r.commence_time).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); cnt[k] = (cnt[k] || 0) + 1; r.__gr = cnt[k]; }
       // 7/12: anche le ⭐ trovate a meno di 2 ore dal via vanno in coda (in osservazione: 13 vinte su 37, -21%)

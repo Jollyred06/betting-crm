@@ -279,6 +279,10 @@ router.post('/pacchetto/:id/skip', async (req, res) => {
   try { res.json(await require('../services/pacchetto').markSkipped(pool, req.params.id)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
 // ✏️ 18/12 (Christian): risultato scritto a mano su una partita (pacchetto, doppie chance, doppietta); la mattina dopo il controllo con quello ufficiale
+// ⚡ 19/12: tenuta delle quote per sito (giocate vs «quota scesa»), per Analisi
+router.get('/tenuta', async (req, res) => {
+  try { res.json(await require('../services/tenuta').get(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 router.post('/partita/:eventId/risultato', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
   try { const b = req.body || {};

@@ -1586,7 +1586,8 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     svShown: soft(require('./calib').loadState(pool, 'svago_shown')), sicShown: soft(require('./calib').loadState(pool, 'sic_shown')),
     // 18/12 (Christian: "più veloce nei salvataggi"): anche pacchetto e risultati scritti a mano partono subito (prima ~0,7 s in fila dopo le schede)
     pk: require('./pacchetto').forItalia(pool, { nowMs: Date.now() }).then(v => ({ v }), e => ({ e })),
-    man: soft(Promise.all([require('./goals').manualIds(pool), require('./goals').recentCorrections(pool)]))
+    man: soft(Promise.all([require('./goals').manualIds(pool), require('./goals').recentCorrections(pool)])),
+    ten: soft(require('./tenuta').get(pool))   // ⚡ 19/12: tenuta delle quote per sito (ordine delle ⭐ e riserva su 888sport)
   } : {};
   if (isI) pre.plan = soft(pre.rem.then(remS => (remS !== null && remS !== undefined ? planOf(pool, c, remS) : null)));
   for (const k of Object.keys(pre)) pre[k] = tm(k, pre[k]);   // 17/12: tempi di ogni lettura in out.timing.parti
@@ -1756,6 +1757,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 📦 17/12: pacchetto dei feriali (2 Svago + 2 doppie chance + 1 doppietta): le doppie e la doppietta non ripetono le sue partite
     // ✏️ 18/12: le partite con il risultato scritto a mano (in attesa del controllo) e quelle corrette dal risultato ufficiale
     { const mc = (await pre.man) || [[], []]; out.manuali = mc[0] || []; out.correzioni = mc[1] || []; }
+    out.tenuta = (await pre.ten) || null;
     { const pk = await pre.pk; out.pacchetto = budget.stopped ? null : pk.e ? null : pk.v; if (pk.e) out.errorePacchetto = pk.e.message; }
     const pkOn = !!(out.pacchetto && out.pacchetto.weekday && !out.pacchetto.stopped), pkEv = new Set(((out.pacchetto && out.pacchetto.today) || []).map(x => x.event_id));
     try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth, perDay: pkOn ? 2 : undefined, exclude: pkEv }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12  TM.b_doppie = Date.now() - T0;
