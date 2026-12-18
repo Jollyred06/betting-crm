@@ -82,7 +82,7 @@ async function record(pool, merged, books, nowMs = Date.now()) {
 const resultOf = (sel, score) => { const m = /^(\d+)-(\d+)$/.exec(String(score || '')); if (!m) return null; const o = +m[1] > +m[2] ? 'home' : +m[1] === +m[2] ? 'draw' : 'away'; return o === sel ? 'won' : 'lost'; };
 async function settle(pool) {
   await ensure(pool);
-  const rows = (await pool.query(`SELECT m.id, m.selection, g.result_score FROM migliori_paper m JOIN goal_watch g ON g.event_id = m.event_id WHERE m.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$'`)).rows;
+  const rows = (await pool.query(`SELECT m.id, m.selection, g.result_score FROM migliori_paper m JOIN goal_watch g ON g.event_id = m.event_id WHERE m.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$' AND (g.result_src IS DISTINCT FROM 'mano' OR g.verify IS NOT NULL)`)).rows;
   for (const r of rows) await pool.query(`UPDATE migliori_paper SET result = $2, result_score = $3, settled_at = NOW() WHERE id = $1`, [r.id, resultOf(r.selection, r.result_score), r.result_score]);
   return rows.length;
 }

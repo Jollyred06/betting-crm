@@ -204,7 +204,7 @@ async function getGuess(pool) {
   let eloOf = null; try { const E = await within(require('./elo').getEloCached(pool), 20000); eloOf = E ? E.of : null; } catch (e) { /* senza storico */ }
   // 22/11: dalla copia in memoria di goal_watch e delle prime quote (prima: 6.000 righe + la prima quota di ognuna a ogni calcolo)
   let ownRows = []; try {
-    const SS = require('./sigstore'), w = (await SS.watch.all(pool)).filter(g => g.pin_h !== null && g.pin_h !== undefined && /^[0-9]+-[0-9]+$/.test(g.result_score || ''));
+    const SS = require('./sigstore'), w = (await SS.watch.all(pool)).filter(g => g.pin_h !== null && g.pin_h !== undefined && /^[0-9]+-[0-9]+$/.test(g.result_score || '') && !(g.result_src === 'mano' && !g.verify));   // ✏️ 18/12: l'IA impara solo da risultati controllati (non da quelli scritti a mano finché non arriva l'ufficiale)
     const fp = await SS.firstPinOf(pool, w.map(g => g.event_id));
     ownRows = w.map(g => { const f = fp.get(g.event_id) || {}; return { event_id: g.event_id, league: g.league, home: g.home, away: g.away, commence_time: g.commence_time, pin_h: g.pin_h, pin_d: g.pin_d, pin_a: g.pin_a, result_score: g.result_score, f_h: f.pin_h ?? null, f_d: f.pin_d ?? null, f_a: f.pin_a ?? null }; });
   } catch (e) { /* facoltativo */ }

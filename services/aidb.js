@@ -229,7 +229,7 @@ async function getAidb(pool) {
   await Promise.all([
     (async () => {
       // risultati: dalle partite viste (goal_watch), come Bivio e Tutti d'accordo; poi quelli già scritti nei segnali
-      const open = (await pool.query(`SELECT a.id, a.selection, g.result_score FROM ai_db a JOIN goal_watch g ON g.event_id = a.event_id WHERE a.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$'`)).rows;
+      const open = (await pool.query(`SELECT a.id, a.selection, g.result_score FROM ai_db a JOIN goal_watch g ON g.event_id = a.event_id WHERE a.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$' AND (g.result_src IS DISTINCT FROM 'mano' OR g.verify IS NOT NULL)`)).rows;
       if (open.length) await setMany(pool, [['result', 'text'], ['result_score', 'text']], open.map(r => [r.id, resultOf(r.selection, r.result_score), r.result_score]), ', settled_at = NOW()');
       await pool.query(`UPDATE ai_db a SET result = s.result, result_score = s.result_score, settled_at = NOW() FROM italia_signals s
         WHERE a.result IS NULL AND s.id = a.signal_id AND s.result IN ('won','lost','void')`).catch(() => null);

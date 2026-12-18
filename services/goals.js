@@ -204,7 +204,7 @@ async function settleGoals(pool) {
     FROM italia_signals s WHERE s.event_id = g.event_id AND g.result_score IS NULL AND s.result_score ~ '^[0-9]+-[0-9]+$'`);
   await pool.query(`UPDATE goal_signals x SET goals = g.goals, settled_at = NOW(),
       result = CASE WHEN (x.side = 'over' AND g.goals > x.line) OR (x.side = 'under' AND g.goals < x.line) THEN 'won' ELSE 'lost' END
-    FROM goal_watch g WHERE g.event_id = x.event_id AND x.result IS NULL AND g.goals IS NOT NULL`);
+    FROM goal_watch g WHERE g.event_id = x.event_id AND x.result IS NULL AND g.goals IS NOT NULL AND (g.result_src IS DISTINCT FROM 'mano' OR g.verify IS NOT NULL)`);
 }
 
 /** Partite viste e ancora senza risultato (per Highlightly, che legge comunque tutto il giorno). */

@@ -66,7 +66,7 @@ const outOf = (sel, score) => { const m = /^(\d+)-(\d+)$/.exec(String(score || '
 /** Risultati: dalla tabella delle partite viste (riempita da Highlightly e dai segnali). */
 async function settleDc(pool) {
   await ensureDc(pool);
-  const rows = (await pool.query(`SELECT d.id, d.selection, g.result_score FROM dc_signals d JOIN goal_watch g ON g.event_id = d.event_id WHERE d.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$'`)).rows;
+  const rows = (await pool.query(`SELECT d.id, d.selection, g.result_score FROM dc_signals d JOIN goal_watch g ON g.event_id = d.event_id WHERE d.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$' AND (g.result_src IS DISTINCT FROM 'mano' OR g.verify IS NOT NULL)`)).rows;
   for (const r of rows) await pool.query(`UPDATE dc_signals SET result = $2, result_score = $3, settled_at = NOW() WHERE id = $1`, [r.id, outOf(r.selection, r.result_score), r.result_score]);
   return rows.length;
 }
