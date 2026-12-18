@@ -61,6 +61,7 @@ async function ensure(pool) {
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS scalata_picks_ev_sel ON scalata_picks (event_id, selection)`);
   // 22/11: la quota a cui Christian ha giocato davvero (puo' essere diversa da quella proposta): il saldo si calcola con questa
   await pool.query(`ALTER TABLE scalata_picks ADD COLUMN IF NOT EXISTS played_odd NUMERIC(8,3)`);
+  await pool.query(`ALTER TABLE scalata_picks ADD COLUMN IF NOT EXISTS signal_book TEXT`);   // 18/12: il sito proposto, se Christian gioca altrove
   await pool.query(`ALTER TABLE scalata_picks ADD COLUMN IF NOT EXISTS played_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE scalata_picks ADD COLUMN IF NOT EXISTS auto_skip BOOLEAN NOT NULL DEFAULT FALSE`);
   ready = true;
@@ -140,15 +141,18 @@ async function autoSkip(pool, nowMs = Date.now()) {
   return r.rowCount;
 }
 /** 22/11: "l'ho giocata a 1,96": quota vera della giocata (serve al saldo della scalata). */
-async function setPlayed(pool, id, odd) {
+async function setPlayed(pool, id, odd, book = null) {
   const o = Number(String(odd).replace(',', '.'));
+  // 18/12 (Christian: «questa l'ho giocata alla Snai»): il sito dove ha giocato davvero (conta per la cassa di quel sito); il proposto resta in signal_book
+  const bk = typeof book === 'string' && book.trim() && book.trim().length <= 40 ? book.trim() : null;
   if (!(o > 1 && o < 50)) { const e = new Error('Scrivi la quota a cui hai giocato, per esempio 1,96'); e.status = 400; throw e; }
   await ensure(pool);
   // se era stata segnata da sola come non giocata, torna in gioco (il risultato lo prende dai risultati automatici o lo segni tu)
   const r = await pool.query(`UPDATE scalata_picks SET played_odd = $2, played_at = NOW(), result = CASE WHEN auto_skip THEN NULL ELSE result END,
-    result_score = CASE WHEN auto_skip THEN NULL ELSE result_score END, settled_at = CASE WHEN auto_skip THEN NULL ELSE settled_at END, auto_skip = FALSE WHERE id = $1 RETURNING id`, [Number(id), o]);
+    result_score = CASE WHEN auto_skip THEN NULL ELSE result_score END, settled_at = CASE WHEN auto_skip THEN NULL ELSE settled_at END, auto_skip = FALSE,
+    signal_book = CASE WHEN $3::text IS NOT NULL AND $3::text <> book THEN COALESCE(signal_book, book) ELSE signal_book END, book = COALESCE($3::text, book) WHERE id = $1 RETURNING id`, [Number(id), o, bk]);
   if (!r.rowCount) { const e = new Error('Giocata della scalata non trovata'); e.status = 404; throw e; }
-  return { played_odd: o };
+  return { played_odd: o, book: bk };
 }
 /** Esito segnato a mano da Christian (per non aspettare i risultati automatici): vale subito per il calcolo della scalata. */
 async function setResult(pool, id, result, score = null) {

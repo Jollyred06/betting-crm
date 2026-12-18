@@ -182,7 +182,7 @@ router.get('/scalata', async (req, res) => {
 });
 router.post('/scalata/:id/played', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
-  try { const v = await require('../services/scalata').setPlayed(pool, req.params.id, (req.body || {}).odd); res.json({ success: true, ...v }); }
+  try { const v = await require('../services/scalata').setPlayed(pool, req.params.id, (req.body || {}).odd, (req.body || {}).book || null); res.json({ success: true, ...v }); }
   catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
 router.post('/scalata/:id/result', async (req, res) => {
