@@ -1873,6 +1873,8 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   // 🧠 25/11: il giudizio dell'IA che impara (sceglie le ⭐ che rendono di piu': prova a ritroso +6,8% contro +3,6% delle altre ⭐)
   if (strategy === 'I' && out.recent) { const LR = require('./learner'); for (const r of out.recent) { try { const q = LR.quickPick(r); if (q) r.learn = q; } catch (e) { /* facoltativo */ } } }
   if (strategy === 'I' && out.recent) require('./concordi').record(pool, out.recent).catch(e => console.warn('concordi:', e.message));
+  // ⚠️ 19/12: partite gemelle (stessa ora, squadra dal nome simile): la scheda e l'avviso dicono di controllare l'avversario
+  if (strategy === 'I' && out.recent) { const tg = Date.now(); await require('./gemelle').mark(pool, out); TM.gemelle = Date.now() - tg; }
   // 28/11: 🔔 avviso ntfy sul telefono per ogni ⭐/🅱️ nuova (solo se NTFY_TOPIC è impostato su Render)
   if (strategy === 'I' && out.best) require('./alerts').fromItalia(pool, out).catch(e => console.warn('avvisi:', e.message));
   // 28/11: 🧬 banca dati IA (una scheda per partita ed esito, prima del calcio d'inizio)

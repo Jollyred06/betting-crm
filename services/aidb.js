@@ -110,6 +110,7 @@ function summarize(rows) {
   // 7/12 (Christian, "si"): quante ⭐ dello stesso girone nello stesso giorno. Il 15/11 e il 6/12 (Serie D girone I, 5 e 8 ⭐):
   // dalla 4ª in poi 5 vinte su 13 (6,4 attese), -17%. Se Pinnacle sbaglia un girone, sbagliano tutte: si misura verso le 100.
   const isStar = r => r.is_fav === true && !r.is_draw && r.edge >= 5 && r.odd >= 1.6 && r.odd <= 3;
+  const koFmt = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }), koRome = r => Number(koFmt.format(new Date(r.commence_time)));
   for (const r of all) r.bk = bookKey(r.book);   // 7/12: "Snai" e "snai" erano due siti diversi nei conti
   const byGroup = {};
   for (const r of all) if (isStar(r)) { const k = `${new Date(r.commence_time).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' })}|${r.league}`; (byGroup[k] = byGroup[k] || []).push(r); }
@@ -177,6 +178,8 @@ function summarize(rows) {
     ['🅢 ⭐ con SBOBet d\'accordo', r => isStar(r) && r.sb !== null && r.sb >= SBO.agree], ['🅢 ⭐ con SBOBet contro', r => isStar(r) && r.sb !== null && r.sb < SBO.agree],
     ['🅢 ⭐ senza SBOBet', r => isStar(r) && r.sbNew && r.sb === null],
     // 🕐 16/12: finestra dei feriali a 12 ore. ⭐ e Sicure viste a piu' di 6 ore dal via: a 1 € finche' non si misura
+    // 🌙 19/12 (backup del 18/12: dalle 18 −3% su 35, valore alla chiusura +4,6% contro +6,8%): in prova in ⚡ Decisioni
+    ['🌙 ⭐ calcio d\'inizio dalle 18', r => isStar(r) && koRome(r) >= 18], ['☀️ ⭐ calcio d\'inizio prima delle 18', r => isStar(r) && koRome(r) < 18],
     ['🕐 ⭐ presto (6–12 ore)', r => isStar(r) && r.h > 6 && r.h <= 12.5], ['🕐 🎯 Sicure presto (6–12 ore)', r => r.sicura === true && r.h > 6 && r.h <= 12.5],
     ['📉 Pinnacle in calo', r => !r.is_draw && r.pr !== null && r.pr >= 1], ['📉 Pinnacle fermo o contro', r => !r.is_draw && r.pr !== null && r.pr < 1],
     ['📉 ⭐ con Pinnacle in calo', r => isStar(r) && r.pr !== null && r.pr >= 1],
