@@ -20,6 +20,15 @@ assert.strictEqual(s[0].sbo, null, 'SBOBet incoerente (altro mercato): ignorato'
 // vantaggio contro SBOBet senza margine
 const e = A.sboEdge(3.8, 'draw', 2.08, 3.45, 3.85);
 assert.ok(e > 2 && e < 15, String(e)); assert.strictEqual(A.sboEdge(3.8, 'draw', null, 3.45, 3.85), null);
+// 19/12: perche' manca SBOBet (contatore nella scansione)
+{
+  const old = { ...bk('sbobet', 2.08, 3.45, 3.85), last_update: new Date(NOW - 60 * 60000).toISOString() }, ancient = { ...old, last_update: new Date(NOW - 300 * 60000).toISOString() };
+  const r2 = (id, books) => ({ ...rec(books), event_id: id });
+  it.findSignals([r2('a', [pin, bk('sbobet', 2.08, 3.45, 3.85), bk('netwin', 2.00, 3.80, 3.60)]), r2('b', [pin, bk('netwin', 2.00, 3.80, 3.60)]), r2('c', [pin, old, bk('netwin', 2.00, 3.80, 3.60)]),
+    r2('d', [pin, ancient, bk('netwin', 2.00, 3.80, 3.60)]), r2('e', [pin, bk('sbobet', 1.2, 9, 20), bk('netwin', 2.00, 3.80, 3.60)])], c, NOW);
+  const D = it.lastDiagOf().sbo;
+  assert.deepStrictEqual([D.ok, D.assente, D.vecchia, D.vecchia2h, D.margine + D.diversa, D.conSegnale, D.senzaSegnale], [1, 1, 2, 1, 1, 1, 4], JSON.stringify(D));
+}
 console.log('SBOBet secondo giudice: ok');
 // 🕐 16/12: finestra dei feriali a 12 ore, notifica "presto" a 1 €
 {

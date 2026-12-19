@@ -214,7 +214,8 @@ let lastDiag = null;
 function findSignals(records, c, nowMs = Date.now()) {
   const out = [];
   const seen = new Set();
-  const dg = { partite: 0, fuoriOrario: 0, rumore: 0, senzaPinnacle: 0, pinnacleVecchia: 0, margine: 0, senzaSitiFreschi: 0, sitiVecchi: 0, valutate: 0, etaPinMin: [] };
+  const dg = { partite: 0, fuoriOrario: 0, rumore: 0, senzaPinnacle: 0, pinnacleVecchia: 0, margine: 0, senzaSitiFreschi: 0, sitiVecchi: 0, valutate: 0, etaPinMin: [],
+    sbo: { ok: 0, assente: 0, vecchia: 0, vecchia2h: 0, margine: 0, diversa: 0, conSegnale: 0, senzaSegnale: 0 }, etaSboMin: [] };   // 🅢 19/12: perche' manca SBOBet
   lastDiag = dg;
   for (const r of mergeWithPinnacle(records)) {
     dg.partite++;
@@ -235,6 +236,12 @@ function findSignals(records, c, nowMs = Date.now()) {
     // 🅢 15/12 (Christian: "si"): SBOBet, l'altro bookmaker di riferimento del feed, come secondo giudice (solo misura)
     const sboB = books.find(b => b.key === 'sbobet'), sboQ = sboB && fresh(sboB, nowMs, c.maxStaleMin) ? trio(sboB.outcomes) : null;
     const sbo = sboQ && (1 / sboQ.home + 1 / sboQ.draw + 1 / sboQ.away) >= 1 && (1 / sboQ.home + 1 / sboQ.draw + 1 / sboQ.away) <= 1.12 && coherent(sboQ, pin) ? [sboQ.home, sboQ.draw, sboQ.away] : null;
+    // 🅢 19/12 (Christian: «qui esce solo Pinnacle»): si conta perche' SBOBet manca: non c'e', vecchia (e se lo sarebbe entro 2 ore), margine strano, troppo diversa da Pinnacle
+    { const sq = sboB && trio(sboB.outcomes), age = sboB && sboB.last_update ? (nowMs - T(sboB.last_update)) / 60000 : null;
+      if (sbo) dg.sbo.ok++; else if (!sq) dg.sbo.assente++;
+      else if (!fresh(sboB, nowMs, c.maxStaleMin)) { dg.sbo.vecchia++; if (age !== null && age <= 120) dg.sbo.vecchia2h++; }
+      else if ((1 / sq.home + 1 / sq.draw + 1 / sq.away) < 1 || (1 / sq.home + 1 / sq.draw + 1 / sq.away) > 1.12) dg.sbo.margine++; else dg.sbo.diversa++;
+      if (age !== null && dg.etaSboMin.length < 400) dg.etaSboMin.push(Math.round(age)); }
     const it = {};
     for (const b of books) {
       if (!c.books.includes(b.key)) continue;
@@ -264,6 +271,7 @@ function findSignals(records, c, nowMs = Date.now()) {
         netwin_odd: nw, netwin_edge_pct: nw ? (nw * fair[sel] - 1) * 100 : null,
         quotes: Object.fromEntries(Object.entries(it).map(([bk, v]) => [bk, [v.q.home, v.q.draw, v.q.away]]))
       });
+      dg.sbo[sbo ? 'conSegnale' : 'senzaSegnale']++;
     }
   }
   return out;
@@ -576,7 +584,7 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   const partite = new Set(mainRecords(records).map(r => r.event_id)).size;
   // 22/11: gli errori dei passi facoltativi (gol, sicure, migliori, bivio, scalata...) si salvano con la scansione: prima si vedevano solo nei log di Render
   const errori = Object.fromEntries(Object.entries(golOut).filter(([k]) => /^errore/.test(k)).map(([k, v]) => [k, String(v).slice(0, 200)]));
-  let diag = null; try { if (diagI) { const a = [...diagI.etaPinMin].sort((x, y) => x - y); diag = { ...diagI, etaPinMin: undefined, etaPinMediana: a.length ? a[Math.floor(a.length / 2)] : null, etaPinMax: a.length ? a[a.length - 1] : null }; } } catch (e) { diag = null; }
+  let diag = null; try { if (diagI) { const a = [...diagI.etaPinMin].sort((x, y) => x - y); const sa = [...(diagI.etaSboMin || [])].sort((x, y) => x - y); diag = { ...diagI, etaPinMin: undefined, etaSboMin: undefined, etaSboMediana: sa.length ? sa[Math.floor(sa.length / 2)] : null, etaPinMediana: a.length ? a[Math.floor(a.length / 2)] : null, etaPinMax: a.length ? a[a.length - 1] : null }; } } catch (e) { diag = null; }
   // 14/12: Pinnacle vecchio su piu' di meta' delle partite -> si riprova tra 20 minuti (non dopo un riprova)
   if (!retry && needsRetry(diag)) { try { await require('./calib').saveState(pool, 'scan_retry', { at: nowMs + RETRY_MIN * 60000 }); } catch (e) { /* facoltativo */ } }
   await noteRequest(pool, 'scan', { ...(retry ? { riprova: true } : {}), righe: records.length, partite, candidatiI: found.length, nuoviI: fresh.length, candidatiB: foundB.length, nuoviB, candidatiT: foundT.length, ...(Object.keys(errori).length ? { errori } : {}), ...(diag ? { diag } : {}) });
@@ -1555,6 +1563,15 @@ function archiveGroups(items, R = require('./results')) {
 }
 
 /** ⚖️ 19/12: i tre giudici di una partita: Pinnacle (prima quota), 🅢 SBOBet, 🤖 IA Bet (senza quote). Esito '1' 'X' '2' e probabilita'. */
+/** 🅢 19/12: perche' manca SBOBet, sommato sulle scansioni delle ultime ore (dal registro delle letture). */
+async function sboStats(pool, hours = 24) {
+  const r = await pool.query(`SELECT info FROM italia_requests WHERE kind = 'scan' AND at >= NOW() - ($1 || ' hours')::interval AND info IS NOT NULL ORDER BY id DESC LIMIT 60`, [String(hours)]).catch(() => ({ rows: [] }));
+  const t = { scans: 0, ok: 0, assente: 0, vecchia: 0, vecchia2h: 0, margine: 0, diversa: 0, conSegnale: 0, senzaSegnale: 0, etaMediana: null }, et = [];
+  for (const { info } of r.rows) { const d = (typeof info === 'string' ? JSON.parse(info) : info || {}).diag; if (!d || !d.sbo) continue; t.scans++;
+    for (const k of Object.keys(d.sbo)) t[k] += Number(d.sbo[k]) || 0; if (d.etaSboMediana != null) et.push(d.etaSboMediana); }
+  et.sort((a, b) => a - b); t.etaMediana = et.length ? et[Math.floor(et.length / 2)] : null;
+  return t;
+}
 function judgesOf(r, f) {
   const GS = require('./guess'), SIGN = { home: '1', draw: 'X', away: '2' };
   const pin = f ? GS.guessOf(f.pin_h, f.pin_d, f.pin_a) : null, sbo = GS.guessOf(r.sbo_h, r.sbo_d, r.sbo_a);
@@ -1895,4 +1912,4 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   return out;
 }
 
-module.exports = { timeGate, hm, startMinOf, isWeekendRome, needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
+module.exports = { sboStats, lastDiagOf: () => lastDiag, timeGate, hm, startMinOf, isWeekendRome, needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
