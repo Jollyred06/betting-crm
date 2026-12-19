@@ -50,6 +50,11 @@ const IDEAS = [
   { id: 'svago220', ic: '🎈', title: '🎈 Svago a quota sotto 2,20', group: '🎈 Svago a quota sotto 2,20', thr: 0, minN: 40, now: 'si giocano a 1 €',
     question: 'sotto quota 2,20 le 🎈 hanno valore vero?',
     yes: { text: 'Nessun cambio: le 🎈 sotto 2,20 hanno valore' }, no: { text: 'Le 🎈 partono da quota 2,20', flag: 'svago_220' } },
+  // 📉 19/12 sera (Christian: «nessuna miglioria da proporre?» -> «prepara»): Pinnacle in calo sulla nostra scelta +3,9% alla chiusura su 107,
+  // fermo o contro +1,4% su 23. Se i professionisti non confermano, forse ha ragione il sito: si misura sulle ⭐
+  { id: 'pinContro', ic: '📉', title: '⭐ con Pinnacle fermo o contro', group: '📉 ⭐ con Pinnacle fermo o contro', thr: 0, minN: 30, now: 'puntata normale',
+    question: 'se Pinnacle non sta abbassando la quota della nostra scelta, la ⭐ ha ancora valore?',
+    yes: { text: 'Nessun cambio: le ⭐ valgono anche senza Pinnacle in calo' }, no: { text: 'Quando Pinnacle è fermo o contro, la ⭐ va a 1 €', flag: 'pin_contro' } },
 ];
 
 /** 📜 Le regole nate dai dati prima di questa pagina (dai commenti nel codice e dalle decisioni prese con Christian). */

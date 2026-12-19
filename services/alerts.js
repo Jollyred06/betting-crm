@@ -58,8 +58,10 @@ function messageOf(r, opts = {}) {
   // 🌙 19/12: se Christian applica «⭐ serali a 1 €» (Analisi → Decisioni)
   // 🤖 19/12: se Christian applica «⭐ con IA Bet contro a 1 €»
   const iab1 = !r.sicPick && !r.svagoPick && !r.planB && F('iab_contro') && r.judges && r.judges.iab && r.judges.iab.known && r.judges.iab.pick !== ({ home: '1', draw: 'X', away: '2' })[r.selection];
+  // 📉 19/12: se Christian applica «⭐ con Pinnacle fermo o contro a 1 €»
+  const pin1 = !r.sicPick && !r.svagoPick && !r.planB && F('pin_contro') && r.pinRise != null && Number(r.pinRise) < 1;
   const sera1 = !r.sicPick && !r.svagoPick && !r.planB && F('sera_1e') && Number(new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }).format(new Date(r.commence_time))) >= 18;
-  const stake = r.planB || r.svagoPick || soon1 || early1 || sbo1 || sera1 || iab1 ? (early1 ? '1 € (🕐 presto: sotto le 6 ore torna normale)' : '1 €') : 'la puntata è sulla scheda';   // 13/12: il «trovata tardi = 1 €» vale solo per le ⭐
+  const stake = r.planB || r.svagoPick || soon1 || early1 || sbo1 || sera1 || iab1 || pin1 ? (early1 ? '1 € (🕐 presto: sotto le 6 ore torna normale)' : '1 €') : 'la puntata è sulla scheda';   // 13/12: il «trovata tardi = 1 €» vale solo per le ⭐
   // ⚡ 19/12: sui siti dove la quota sparisce spesso (Snai, Goldbet) l'avviso dice di giocarla subito
   // ⚠️ 19/12: partita gemella alla stessa ora (caso Hapoel Rishon / Hapoel Afula): controlla l'avversario
   const vs = r.pick === '1' ? r.away : r.pick === '2' ? r.home : null, twinLine = Array.isArray(r.twins) && r.twins.length && vs ? `\n⚠️ Controlla l'avversario: ${vs} (alla stessa ora c'è ${r.twins[0].home} – ${r.twins[0].away})` : '';
