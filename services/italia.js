@@ -716,6 +716,8 @@ async function tick(pool, { env = process.env, nowMs = Date.now(), http, notify,
   try { Object.assign(out, await require('./highlightly').settleFromHighlightly(pool, { env, nowMs })); } catch (e) { out.erroreHighlightly = e.message; }
   // 🤖 19/12: con le richieste che avanzano, un giorno passato di tutte le partite per IA Bet
   try { Object.assign(out, await require('./highlightly').backfillAll(pool, { env, nowMs })); } catch (e) { out.erroreIaBetStorico = e.message; }
+  // 🔍 19/12: i risultati scritti a mano piu' vecchi di 3 giorni, confrontati con l'archivio Highlightly gia' scaricato (zero richieste)
+  try { const v = await require('./highlightly').verifyFromArchive(pool, { limit: 200 }); if (v.controllate) out.controlliArchivio = v; } catch (e) { /* facoltativo */ }
   try { await require('./goals').settleGoals(pool); } catch (e) { out.erroreGol = e.message; }
   // 📋 21/11: le partite viste ancora senza risultato si cercano anche nello storico (football-data, gratis)
   try { Object.assign(out, await require('./coverage').settleFromHist(pool, { nowMs })); } catch (e) { out.erroreRisultatiStorico = e.message; }

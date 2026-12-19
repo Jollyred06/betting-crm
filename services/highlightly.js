@@ -196,6 +196,36 @@ async function settleFromHighlightly(pool, { env = process.env, http = axios, no
   return fatti.length ? { highlightly: 'fatto', giorni: fatti, partiteLette: lette, partiteChiuse: chiuse } : { highlightly: 'non ancora' };
 }
 
+/**
+ * 🔍 19/12 (Christian: «fai anche un controllo generale»): i risultati scritti a mano piu' vecchi di 3 giorni non erano mai stati
+ * confrontati con quello ufficiale (il controllo guardava solo gli ultimi 3 giorni): 46 giocate con soldi veri. Si confrontano con
+ * l'archivio di Highlightly gia' scaricato (iab_results, tutti i risultati del giorno): nessuna richiesta in piu'. Se diverso, va in
+ * «🔍 Risultati da ricontrollare» come gli altri (Usa quello ufficiale / Il mio è giusto).
+ */
+async function verifyFromArchive(pool, { limit = 400 } = {}) {
+  await ensureAll(pool);
+  const I = require('./italia'), R = require('./results');
+  const rows = (await pool.query(`SELECT DISTINCT ON (s.event_id) s.id, s.event_id, s.home, s.away, s.commence_time, s.result_score FROM italia_signals s
+    WHERE s.result_src = 'mano' AND s.result_score ~ '^[0-9]+-[0-9]+$' AND s.verify IS NULL
+      AND EXISTS (SELECT 1 FROM iab_days d WHERE d.day = (s.commence_time AT TIME ZONE 'UTC')::date)
+    ORDER BY s.event_id, s.id LIMIT $1`, [limit])).rows;
+  if (!rows.length) return { controllate: 0 };
+  const days = [...new Set(rows.map(r => new Date(r.commence_time).toISOString().slice(0, 10)))];
+  const arch = (await pool.query(`SELECT day, home, away, hg, ag, kickoff FROM iab_results WHERE day = ANY($1::date[]) OR day = ANY($2::date[])`,
+    [days, days.map(d => new Date(Date.parse(d) + 86400000).toISOString().slice(0, 10))])).rows;
+  let ok = 0, diff = 0;
+  for (const r of rows) {
+    const t = Date.parse(r.commence_time);
+    const c = arch.filter(m => I.sameTeam(r.home, m.home) && I.sameTeam(r.away, m.away) && Math.abs((m.kickoff ? Date.parse(m.kickoff) : Date.parse(m.day)) - t) < 36 * 3600000);
+    if (c.length !== 1) continue;
+    const sc = `${c[0].hg}-${c[0].ag}`, st = R.verifyStatus(r.result_score, sc);
+    if (!st) continue;
+    await pool.query(`UPDATE italia_signals SET verify = $2 WHERE event_id = $1 AND verify IS NULL`, [r.event_id, JSON.stringify({ status: st, mine: r.result_score, official: sc, src: 'Highlightly (archivio)', at: new Date().toISOString() })]);
+    if (st === 'ok') ok++; else diff++;
+  }
+  return { controllate: ok + diff, giuste: ok, diverse: diff };
+}
+
 // ------------------------------------------------------------------------------------------------------------------
 // 🤖 19/12/2026 (IA Bet «con tutti i dati che abbiamo»): le pagine di Highlightly contengono TUTTE le partite del giorno, non solo
 // le nostre. Si tengono tutte (iab_results): IA Bet impara la forza di migliaia di squadre, anche dei campionati minori, senza
@@ -252,4 +282,4 @@ async function backfillAll(pool, { env = process.env, http = axios, nowMs = Date
   }
 }
 
-module.exports = { check, coverage, finalScore, findMatch, settleFromHighlightly, usedToday, DAILY_CAP, allFinished, saveAll, backfillAll, ensureAll };
+module.exports = { verifyFromArchive, check, coverage, finalScore, findMatch, settleFromHighlightly, usedToday, DAILY_CAP, allFinished, saveAll, backfillAll, ensureAll };

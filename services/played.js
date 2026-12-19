@@ -164,13 +164,15 @@ async function getPlayedCalc(pool) {
     // le liste vecchie (Justice League, Prova, Coppe) e il primo weekend: sembrava -1% quando le ⭐ vere erano in attivo.
     let flags = new Map();
     try { await require('./aidb').ensure(pool); } catch (e) { /* la colonna sicura (13/12) prima della lettura */ }
-    try { const keys = [...new Set(rows.map(r => key(r)))]; if (keys.length) flags = new Map((await pool.query(`SELECT event_id, selection, canon, plan_b, svago, sicura FROM ai_db WHERE (event_id || '|' || selection) = ANY($1)`, [keys])).rows.map(f => [key(f), f])); } catch (e) { /* facoltativo */ }
+    try { const keys = [...new Set(rows.map(r => key(r)))]; if (keys.length) flags = new Map((await pool.query(`SELECT event_id, selection, canon, plan_b, best, svago, sicura FROM ai_db WHERE (event_id || '|' || selection) = ANY($1)`, [keys])).rows.map(f => [key(f), f])); } catch (e) { /* facoltativo */ }
     const groupOf = x => { const r = byId.get(Number(x.id)); if (!r) return 'fuori';
       // il database da' created_at come oggetto Date: come testo ("Sat Nov 21...") il confronto con '2026-11-23' era sbagliato
       const atIso = x.at instanceof Date ? x.at.toISOString() : String(x.at || '');
       if (atIso < FIRST_RULES) return 'primo';
       const f = flags.get(key(r)) || {};
-      if (f.canon) return 'stelle'; if (f.plan_b) return 'pianoB'; if (f.sicura) return 'sicure'; if (f.svago) return 'svago';   // 🎯 13/12: le Sicure prima dello Svago
+      // 19/12 (Christian: «le 🅱️ di oggi?»): dal 6/12 il piano B e' solo sulla carta (plan_b senza best): le 🎈 che ne hanno i criteri restano 🎈.
+      // Prima finivano in «Piano B» (8 giocate su 13 dopo lo stop), come gia' corretto per l'archivio (kindOfArchive)
+      if (f.canon) return 'stelle'; if (f.plan_b && f.best) return 'pianoB'; if (f.sicura) return 'sicure'; if (f.svago) return 'svago';   // 🎯 13/12: le Sicure prima dello Svago
       const sg = { strategy: 'I', league: r.league, selection: r.selection, odd: Number(r.signal_odd), edge_pct: r.edge_pct, pin_h: r.pin_h, pin_d: r.pin_d, pin_a: r.pin_a, commence_time: r.commence_time, play: { odd: Number(x.odd) } };
       return I.isSvago(sg) ? 'svago' : 'fuori'; };
     void jlKeys;
