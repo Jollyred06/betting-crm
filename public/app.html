@@ -1181,12 +1181,12 @@
       const head = !S.ready ? `<p class="muted" style="margin:0">🤖 IA Bet si sta preparando (impara dallo storico e dalle partite chiuse): torna fra qualche minuto.</p>`
         : `<div class="jgrid"><div><small>Pinnacle</small><b>${E ? num(E.pinPct, 1) + '%' : '–'}</b></div><div><small>🤖 IA Bet</small><b>${E ? num(E.iaPct, 1) + '%' : '–'}</b></div><div><small>d'accordo</small><b>${E ? E.agreePct + '%' : '–'}</b></div></div>
           <p class="muted" style="margin:6px 0 0;font-size:13.5px">${E ? `Esiti indovinati negli ultimi ${E.days} giorni, su ${E.n} partite che IA Bet conosce. Quando non sono d'accordo: ha ragione Pinnacle ${E.pinRightWhenDiff} volte, IA Bet ${E.iaRightWhenDiff}.` : 'L\'esame parte appena IA Bet conosce abbastanza partite.'}
-          IA Bet conosce ${E && E.coveragePct != null ? E.coveragePct + '% delle partite' : 'ancora poche squadre'} (impara da ${num(S.matches || 0, 0)} partite e cresce ogni giorno con tutte quelle lette).</p>`;
+          IA Bet conosce ${E && E.coveragePct != null ? E.coveragePct + '% delle partite' : 'ancora poche squadre'} (impara da ${num(S.matches || 0, 0)} partite${S.withXg ? `, ${num(S.withXg, 0)} con gli xG` : ''}, e cresce ogni giorno con tutte quelle lette).</p>`;
       const rows = (G.groups || []).map(x => `<div class="ndrow"><div class="ndtop"><span>${esc(x.label)}</span><b class="tnum ${x.settled >= 10 ? cls(x.roiPct) : 'muted'}">${x.settled >= 10 ? sg(x.roiPct, 0) : 'pochi dati'}</b></div>
         <small class="muted tnum">${x.settled || 0} chiuse · valore alla chiusura ${sg(x.avgClvPct)} su ${x.measured || 0}</small></div>`).join('');
       box.innerHTML = `<section class="block"><h3>⚖️ I tre giudici</h3><div class="card3">${head}
         ${rows ? `<h4 style="margin:12px 0 2px">Le ⭐ secondo i giudici</h4>${rows}` : ''}
-        <p class="muted" style="margin:8px 0 0;font-size:12.5px">Pinnacle è il mercato dei professionisti, SBOBet il secondo sito «furbo», IA Bet guarda solo partite giocate (gol, tiri in porta, forza, riposo), mai le quote. Le puntate non cambiano finché una ⚡ Decisione non lo dimostra e la applichi tu.</p></div></section>`;
+        <p class="muted" style="margin:8px 0 0;font-size:12.5px">Pinnacle è il mercato dei professionisti, SBOBet il secondo sito «furbo», IA Bet guarda solo il campo (gol, tiri in porta, xG, forza, classifica e motivazione, forma, testa a testa, coppa o campionato, riposo), mai le quote. Le puntate non cambiano finché una ⚡ Decisione non lo dimostra e la applichi tu.</p></div></section>`;
     } catch (e) { box.innerHTML = ''; }
   }
   async function loadTenuta() {

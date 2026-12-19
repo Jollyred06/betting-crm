@@ -9,6 +9,10 @@
  *     - ogni campionato ha la sua media gol in casa e fuori; Dixon-Coles corregge i risultati bassi (0-0, 1-1)
  *  3. Elo: punteggio che sale con le vittorie e scende con le sconfitte, pesato per lo scarto
  *  4. Riposo: giorni dall'ultima partita di ognuna (stanchezza, partite ravvicinate)
+ *  5. (19/12 sera, Christian: «metterei anche la posizione in classifica») Classifica ricostruita dai risultati di ogni campionato:
+ *     distanza in classifica e MOTIVAZIONE (chi lotta per titolo/promozione o salvezza, pesata sulle giornate che mancano)
+ *  6. Forma (punti nelle ultime 5), testa a testa tra le due squadre, coppa o campionato
+ *  7. xG (gol attesi) dove ci sono: come i tiri in porta, ma piu' precisi
  * Poi IA Bet impara anche QUANTO fidarsi di ognuno (combinatore logistico, addestrato sul passato e provato sugli ultimi 30 giorni).
  * Parte pura: nessuna lettura dal database (la fa services/iabet.js). Parametri scelti con l'esame del 17/12 (30.000 partite 2019-26).
  */
@@ -38,10 +42,40 @@ function probs(lh, la, rho = P0.rho) {
 }
 
 /** Lo stato che impara: squadre (attacco/difesa veloce e lento, Elo, partite, ultima data) e campionati (medie gol). */
-function newState(P = P0) { return { P, teams: new Map(), leagues: new Map() }; }
-const teamOf = (S, k) => { let t = S.teams.get(k); if (!t) { t = { fa: S.P.newAtt, fd: S.P.newDef, sa: S.P.newAtt, sd: S.P.newDef, elo: S.P.eloNew, n: 0, last: null }; S.teams.set(k, t); } return t; };
+function newState(P = P0) { return { P, teams: new Map(), leagues: new Map(), tables: new Map(), h2h: new Map() }; }
+const teamOf = (S, k) => { let t = S.teams.get(k); if (!t) { t = { fa: S.P.newAtt, fd: S.P.newDef, sa: S.P.newAtt, sd: S.P.newDef, elo: S.P.eloNew, n: 0, last: null, form: [] }; S.teams.set(k, t); } return t; };
 const leagueOf = (S, l) => { let L = S.leagues.get(l); if (!L) { L = { fbh: Math.log(1.45), fba: Math.log(1.15), sbh: Math.log(1.45), sba: Math.log(1.15), conv: 0.32 }; S.leagues.set(l, L); } return L; };
-const peek = (S, k) => S.teams.get(k) || { fa: S.P.newAtt, fd: S.P.newDef, sa: S.P.newAtt, sd: S.P.newDef, elo: S.P.eloNew, n: 0, last: null };
+const peek = (S, k) => S.teams.get(k) || { fa: S.P.newAtt, fd: S.P.newDef, sa: S.P.newAtt, sd: S.P.newDef, elo: S.P.eloNew, n: 0, last: null, form: [] };
+const CUP = /\b(?:super)?(cup|coppa|copa|pokal|puchar|coupe|kupa|kupasi|beker|ta[cç]a|cupa|trophy|shield|champions|europa|conference|libertadores|sudamericana)\b/i;
+const isCup = L => CUP.test(String(L || '')) || /friendl|amichevol|club friendlies/i.test(String(L || ''));
+const SEASON_GAP = 40 * DAY;
+/** Quale classifica: i nomi dei campionati cambiano da una fonte all'altra (storico, Pinnacle, Highlightly) e "Premier League"
+ *  di Pinnacle non dice il paese. Lo storico ha il nome giusto; per le altre fonti vale il campionato in cui le due squadre
+ *  stanno gia' giocando insieme. Coppe e amichevoli: nessuna classifica. */
+function compOf(m, h, a) {
+  const L = String(m.league || '');
+  if (isCup(L)) return null;
+  if (L.startsWith('h:')) return L;
+  if (h.lg && h.lg === a.lg) return h.lg;
+  return L.startsWith('w:') ? null : L;
+}
+/** Classifica del campionato in corso (si azzera dopo una pausa lunga: nuova stagione). */
+function tableOf(S, league, t, create = false) {
+  let T0 = S.tables.get(league);
+  if (T0 && t - T0.last > SEASON_GAP) { if (!create) return null; T0 = null; }
+  if (!T0 && create) { T0 = { last: t, teams: new Map() }; S.tables.set(league, T0); }
+  return T0 || null;
+}
+/** Puro: posizione e motivazione di una squadra nella classifica (0..1 di stagione giocata). */
+function standing(T0, k) {
+  if (!T0 || T0.teams.size < 6) return null;
+  const L = [...T0.teams].map(([key, v]) => ({ key, ...v })).sort((a, b) => b.pts - a.pts || b.gd - a.gd), N = L.length, i = L.findIndex(x => x.key === k);
+  if (i < 0) return null;
+  const me = L[i], total = 2 * (N - 1), late = Math.max(0, Math.min(1, me.gp / total)), rem = Math.max(0, total - me.gp), d = Math.max(3, 1.5 * rem);
+  const top = L[0].pts, promo = L[Math.max(0, Math.round(N * 0.2) - 1)].pts, rel = L[Math.max(0, N - 3)].pts;
+  const chase = top - me.pts <= d || promo - me.pts <= d, danger = i >= N / 2 && me.pts - rel <= d;
+  return { pos: i / (N - 1), mot: chase || danger ? 1 : 0, late };
+}
 const peekL = (S, l) => S.leagues.get(l) || { fbh: Math.log(1.45), fba: Math.log(1.15), sbh: Math.log(1.45), sba: Math.log(1.15), conv: 0.32 };
 
 /** Gli esperti prima della partita (non cambia nulla). */
@@ -50,9 +84,16 @@ function features(S, m) {
   const f = probs(Math.exp(L.fbh + h.fa - a.fd), Math.exp(L.fba + a.fa - h.fd), P.rho);
   const s = probs(Math.exp(L.sbh + h.sa - a.sd), Math.exp(L.sba + a.sa - h.sd), P.rho);
   const rest = t => (t.last === null ? P.restCap : Math.min(P.restCap, Math.max(0, (m.t - t.last) / DAY)));
-  return { f, s, elo: (h.elo - a.elo + P.eloHome) / 400, rest: (rest(h) - rest(a)) / 7, games: Math.min(h.n, a.n) };
+  // classifica e motivazione (dalla meta' stagione in poi pesa di piu'), forma, testa a testa, coppa
+  const T0 = tableOf(S, compOf(m, h, a), m.t), sh = standing(T0, m.hk), sa = standing(T0, m.ak);
+  const pos = sh && sa ? sa.pos - sh.pos : 0, mot = sh && sa ? (sh.mot - sa.mot) * Math.max(sh.late, sa.late) : 0;
+  const fm = x => (x.form.length ? x.form.reduce((q, v) => q + v, 0) / x.form.length : 1.35);
+  const hk2 = m.hk < m.ak ? m.hk + '|' + m.ak : m.ak + '|' + m.hk, H2 = S.h2h.get(hk2), sign = m.hk < m.ak ? 1 : -1;
+  const h2h = H2 && H2.length ? Math.max(-2, Math.min(2, sign * H2.reduce((q, v) => q + v, 0) / H2.length)) * Math.min(1, H2.length / 4) / 2 : 0;
+  return { f, s, elo: (h.elo - a.elo + P.eloHome) / 400, rest: (rest(h) - rest(a)) / 7, games: Math.min(h.n, a.n), pos, mot, form: (fm(h) - fm(a)) / 3, h2h, cup: isCup(m.league) ? 1 : 0 };
 }
-const vec = x => [Math.log(x.f[0] / x.f[1]), Math.log(x.f[2] / x.f[1]), Math.log(x.s[0] / x.s[1]), Math.log(x.s[2] / x.s[1]), x.elo, x.rest, 1];
+const vec = x => [Math.log(x.f[0] / x.f[1]), Math.log(x.f[2] / x.f[1]), Math.log(x.s[0] / x.s[1]), Math.log(x.s[2] / x.s[1]), x.elo, x.rest, x.pos || 0, x.mot || 0, x.form || 0, x.h2h || 0, x.cup || 0, 1];
+const NV = 12;
 /** Il combinatore: dai 4 esperti alle probabilita' finali 1 X 2. */
 function combine(W, x) {
   if (!W) return x.f;
@@ -65,7 +106,8 @@ function combine(W, x) {
 function update(S, m) {
   const P = S.P, h = teamOf(S, m.hk), a = teamOf(S, m.ak), L = leagueOf(S, m.league);
   let th = m.hg, ta = m.ag;
-  if (m.hst != null && m.ast != null && m.hst >= 0 && m.ast >= 0) {
+  if (m.xgh != null && m.xga != null && m.xgh >= 0 && m.xga >= 0) { th = P.wGoal * m.hg + (1 - P.wGoal) * m.xgh; ta = P.wGoal * m.ag + (1 - P.wGoal) * m.xga; }   // xG: il dato migliore
+  else if (m.hst != null && m.ast != null && m.hst >= 0 && m.ast >= 0) {
     if (m.hst + m.ast > 0) L.conv += 0.01 * ((m.hg + m.ag) / Math.max(1, m.hst + m.ast) - L.conv);
     th = P.wGoal * m.hg + (1 - P.wGoal) * m.hst * L.conv; ta = P.wGoal * m.ag + (1 - P.wGoal) * m.ast * L.conv;
   }
@@ -80,21 +122,32 @@ function update(S, m) {
   const e = 1 / (1 + 10 ** (-(h.elo - a.elo + P.eloHome) / 400)), sc = m.hg > m.ag ? 1 : m.hg === m.ag ? 0.5 : 0, gd = Math.abs(m.hg - m.ag), mult = gd <= 1 ? 1 : gd === 2 ? 1.5 : (11 + gd) / 8;
   h.elo += P.eloK * mult * (sc - e); a.elo -= P.eloK * mult * (sc - e);
   h.n++; a.n++; h.last = m.t; a.last = m.t;
+  // forma (punti delle ultime 5), classifica del campionato, testa a testa
+  const ph = m.hg > m.ag ? 3 : m.hg === m.ag ? 1 : 0, pa = m.hg < m.ag ? 3 : m.hg === m.ag ? 1 : 0;
+  h.form.push(ph); a.form.push(pa); if (h.form.length > 5) h.form.shift(); if (a.form.length > 5) a.form.shift();
+  const comp = compOf(m, h, a);
+  if (comp) {
+    h.lg = a.lg = comp;
+    const T0 = tableOf(S, comp, m.t, true), row = k => { let r = T0.teams.get(k); if (!r) { r = { pts: 0, gp: 0, gd: 0 }; T0.teams.set(k, r); } return r; };
+    const rh = row(m.hk), ra = row(m.ak); rh.pts += ph; ra.pts += pa; rh.gp++; ra.gp++; rh.gd += m.hg - m.ag; ra.gd += m.ag - m.hg; T0.last = m.t;
+  }
+  const hk2 = m.hk < m.ak ? m.hk + '|' + m.ak : m.ak + '|' + m.hk, gdh = (m.hk < m.ak ? 1 : -1) * (m.hg - m.ag);
+  const H2 = S.h2h.get(hk2) || []; H2.push(gdh); if (H2.length > 6) H2.shift(); S.h2h.set(hk2, H2);
 }
 
 /** Addestra il combinatore (regressione logistica multinomiale) su esempi {x, o} (o = 0 casa, 1 pareggio, 2 fuori). */
 function fitCombiner(samples, iters = 250, lr = 0.5) {
-  const W = [[1, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0]];
+  const W = [[1, ...new Array(NV - 1).fill(0)], [0, 1, ...new Array(NV - 2).fill(0)]];
   if (samples.length < 300) return W;
   const V = samples.map(s => vec(s.x));
   for (let it = 0; it < iters; it++) {
-    const G = [new Array(7).fill(0), new Array(7).fill(0)];
+    const G = [new Array(NV).fill(0), new Array(NV).fill(0)];
     for (let k = 0; k < V.length; k++) {
       const v = V[k], o = samples[k].o, z0 = W[0].reduce((s, w, i) => s + w * v[i], 0), z2 = W[1].reduce((s, w, i) => s + w * v[i], 0), m = Math.max(z0, 0, z2);
       const e0 = Math.exp(z0 - m), e1 = Math.exp(-m), e2 = Math.exp(z2 - m), S = e0 + e1 + e2;
-      for (let i = 0; i < 7; i++) { G[0][i] += (e0 / S - (o === 0)) * v[i]; G[1][i] += (e2 / S - (o === 2)) * v[i]; }
+      for (let i = 0; i < NV; i++) { G[0][i] += (e0 / S - (o === 0)) * v[i]; G[1][i] += (e2 / S - (o === 2)) * v[i]; }
     }
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 7; i++) W[j][i] -= lr * G[j][i] / V.length;
+    for (let j = 0; j < 2; j++) for (let i = 0; i < NV; i++) W[j][i] -= lr * G[j][i] / V.length;
   }
   return W;
 }
@@ -136,8 +189,8 @@ function predict(S, W, { hk, ak, league, t }) {
 }
 
 /** Stato in forma trasportabile (dal worker al server) e ritorno. */
-const pack = S => ({ P: S.P, teams: [...S.teams], leagues: [...S.leagues] });
-const unpack = o => ({ P: o.P, teams: new Map(o.teams), leagues: new Map(o.leagues) });
+const pack = S => ({ P: S.P, teams: [...S.teams], leagues: [...S.leagues], tables: [...S.tables].map(([k, v]) => [k, { last: v.last, teams: [...v.teams] }]), h2h: [...S.h2h] });
+const unpack = o => ({ P: o.P, teams: new Map(o.teams), leagues: new Map(o.leagues), tables: new Map((o.tables || []).map(([k, v]) => [k, { last: v.last, teams: new Map(v.teams) }])), h2h: new Map(o.h2h || []) });
 const pickOf = p => (!p ? null : p.h >= p.d && p.h >= p.a ? 'home' : p.a >= p.d ? 'away' : 'draw');
 
-module.exports = { P0, teamKey, probs, newState, features, update, combine, fitCombiner, build, predict, pack, unpack, pickOf };
+module.exports = { P0, teamKey, probs, newState, features, update, combine, fitCombiner, build, predict, pack, unpack, pickOf, standing, compOf, isCup };

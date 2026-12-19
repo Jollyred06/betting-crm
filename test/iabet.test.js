@@ -30,4 +30,23 @@ assert.ok(tr.rows.some(x => x.ev === 'e1' && x.pin) && !tr.rows.some(x => x.ev =
 const hl = H.allFinished([{ homeTeam: { name: 'Alfa' }, awayTeam: { name: 'Beta' }, date: '2026-12-10T15:00:00Z', league: { name: 'Liga' }, country: { name: 'Spain' }, state: { description: 'Finished', score: { current: '2 - 1' } } },
   { homeTeam: { name: 'X' }, awayTeam: { name: 'Y' }, state: { description: 'Not started' } }]);
 assert.deepStrictEqual(hl, [{ league: 'Spain - Liga', home: 'Alfa', away: 'Beta', hg: 2, ag: 1, kickoff: '2026-12-10T15:00:00.000Z' }]);
+// 19/12 sera: classifica e motivazione, coppa, testa a testa, xG
+{
+  const C2 = require('../services/iabet-core'), S2 = C2.newState(), T10 = ['a1','a2','a3','a4','a5','a6','a7','a8','a9','b0'];
+  let t = Date.parse('2026-01-10T15:00Z');
+  // 'a1' vince sempre, 'b0' perde sempre: 30 giornate su 18 (fine stagione)
+  for (let g = 0; g < 15; g++) { for (let i = 0; i < 10; i += 2) { const hk = T10[(i + g) % 10], ak = T10[(i + g + 1 + 2 * (g % 4)) % 10]; if (hk === ak) continue;
+    const hs = hk === 'a1' ? 3 : ak === 'a1' ? 0 : hk === 'b0' ? 0 : 1, as = ak === 'a1' ? 3 : hk === 'a1' ? 0 : ak === 'b0' ? 0 : 1; C2.update(S2, { t, league: 'h:X1', hk, ak, hg: hs, ag: as }); } t += 7 * 864e5; }
+  const x = C2.features(S2, { t, league: 'w:Premier League', hk: 'a1', ak: 'b0' });
+  assert.ok(x.pos > 0.5, 'la prima in classifica contro l\'ultima: posizione a favore'); assert.strictEqual(x.cup, 0);
+  assert.strictEqual(C2.compOf({ league: 'w:Premier League' }, { lg: 'h:X1' }, { lg: 'h:X1' }), 'h:X1', 'Pinnacle senza paese: vale il campionato in cui giocano insieme');
+  assert.strictEqual(C2.compOf({ league: 'w:Premier League' }, { lg: 'h:X1' }, { lg: 'h:E0' }), null);
+  assert.strictEqual(C2.compOf({ league: 'r:Italy - Coppa Italia' }, {}, {}), null, 'coppa: nessuna classifica');
+  assert.strictEqual(C2.features(S2, { t, league: 'w:FA Cup', hk: 'a1', ak: 'b0' }).cup, 1);
+  assert.ok(C2.isCup('r:World - Club Friendlies') && C2.isCup('w:Supercopa') && !C2.isCup('h:I1'));
+  const U = C2.unpack(JSON.parse(JSON.stringify(C2.pack(S2)))); assert.deepStrictEqual(C2.features(U, { t, league: 'h:X1', hk: 'a1', ak: 'b0' }), C2.features(S2, { t, league: 'h:X1', hk: 'a1', ak: 'b0' }), 'lo stato salvato ricorda classifica e testa a testa');
+  const rows = [{ t: Date.parse('2025-10-05T15:00Z'), names: ['Inter', 'AC Milan'] }, { t: Date.parse('2025-10-05T15:00Z'), names: ['Roma', 'Lazio'] }];
+  assert.strictEqual(B.attachXg(rows, [{ utc_date: '2025-10-05T18:45:00Z', home_team: 'Internazionale', away_team: 'Milan', xg_home: '1.8', xg_away: '0.7' }], require('../services/italia').sameTeam), 1);
+  assert.deepStrictEqual([rows[0].xgh, rows[0].xga, rows[1].xgh, 'names' in rows[0]], [1.8, 0.7, undefined, false]);
+}
 console.log('IA Bet: ok');
