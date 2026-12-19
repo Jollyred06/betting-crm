@@ -48,11 +48,12 @@ app.use('/api', (req, res, next) => {
   // 1° novembre 2026: una giocata, una non giocata o un risultato cambiano solo segnali e giocate. Si butta solo quello e si
   // riprepara solo quello, piu' tardi: prima si ricalcolava TUTTO subito e il server restava occupato per secondi (tocchi lenti).
   // 4/12: anche scalata (giocata, risultato, cassa), casse dei siti e cassa Kelly: prima buttavano TUTTO e ripreparavano tutto
-  if (/^\/tracker\/(played|skipped|italia\/\d+\/(result|keep)|scalata|scalata-cassa|casse-siti|kelly-cassa|push-open|check-odd|colpaccio|doppia|pacchetto|partita|decisioni)/.test(req.path)) {   // 18/12: anche pacchetto, risultati a mano e decisioni (prima buttavano e rifacevano TUTTE le pagine: salvataggi lenti)   // 6/12: anche l'apertura di una notifica
+  if (/^\/tracker\/(played|skipped|italia\/\d+\/(result|keep|rimborso)|scalata|scalata-cassa|casse-siti|kelly-cassa|push-open|check-odd|colpaccio|doppia|pacchetto|partita|decisioni)/.test(req.path)) {   // 18/12: anche pacchetto, risultati a mano e decisioni (prima buttavano e rifacevano TUTTE le pagine: salvataggi lenti)   // 6/12: anche l'apertura di una notifica
     // 24/11: anche il saldo per sito, la cassa Kelly e la scalata dipendono dalle giocate (prima restavano vecchi fino a 5 minuti)
     // 4/12: la pagina pesante (/italia, 5 s da rifare) si serve subito com'era e si rifa' dietro le quinte (la scheda giocata l'app la
     // mostra gia' da sola). Giocate, scalata e casse invece si buttano (1 s da rifare): devono mostrare subito il dato nuovo.
-    const fresh = /^\/api\/tracker\/(played|scalata|casse-siti|archive|decisioni)/, heavy = /^\/api\/tracker\/(italia|books|kelly)/;   // archivio: mostra il risultato appena scritto
+    const fresh = /^\/api\/tracker\/(played|scalata|casse-siti|archive|decisioni|osservatorio|giudici)/,   // 19/12: anche il diario (Christian: «perché non salva?»: dopo ✏️ correggi tornava il risultato vecchio)
+      heavy = /^\/api\/tracker\/(italia|books|kelly)/;   // archivio: mostra il risultato appena scritto
     const mark = () => { cache.clearMatching(fresh); cache.staleMatching(heavy); };
     mark();
     res.on('finish', () => { mark(); cache.warm({ port: PORT, delayMs: 300, paths: ['/api/tracker/italia', '/api/tracker/played', '/api/tracker/scalata', '/api/tracker/casse-siti'] }); });

@@ -3053,6 +3053,7 @@
       const d = await r.json().catch(() => ({}));
       if (r.status === 401) { lock(); alert('La chiave non è più valida: riprova e inseriscila di nuovo.'); btn.disabled = false; return; }
       if (!r.ok) { alert('Errore: ' + (d.error || r.status)); btn.disabled = false; return; }
+      memo.clear(); forceUntil = Date.now() + 6000;   // 19/12: le pagine che seguono si rileggono fresche (prima il diario mostrava il risultato vecchio)
       if (box.closest('#playedBox')) { loadPlayed(); try { loadScalata(); } catch (e) { /* facoltativo */ } return; }
       if (box.closest('#anOss')) { memo.clear(); loadOss(); try { loadScalata(); } catch (e) { /* facoltativo */ } return; }   // 13/12: dal diario
       try { loadScalata(); } catch (e) { /* 25/11: saldo per sito e cassa si aggiornano subito dopo un risultato */ }
