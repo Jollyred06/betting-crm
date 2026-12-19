@@ -215,7 +215,7 @@ function findSignals(records, c, nowMs = Date.now()) {
   const out = [];
   const seen = new Set();
   const dg = { partite: 0, fuoriOrario: 0, rumore: 0, senzaPinnacle: 0, pinnacleVecchia: 0, margine: 0, senzaSitiFreschi: 0, sitiVecchi: 0, valutate: 0, etaPinMin: [],
-    sbo: { ok: 0, assente: 0, vecchia: 0, vecchia2h: 0, margine: 0, diversa: 0, conSegnale: 0, senzaSegnale: 0 }, etaSboMin: [] };   // 🅢 19/12: perche' manca SBOBet
+    sbo: { ok: 0, assente: 0, vecchia: 0, vecchia2h: 0, margine: 0, margineAlto: 0, margineBasso: 0, sottoUno: 0, diversa: 0, conSegnale: 0, senzaSegnale: 0 }, etaSboMin: [], sboEsempi: [] };   // 🅢 19/12: perche' manca SBOBet
   lastDiag = dg;
   for (const r of mergeWithPinnacle(records)) {
     dg.partite++;
@@ -240,7 +240,12 @@ function findSignals(records, c, nowMs = Date.now()) {
     { const sq = sboB && trio(sboB.outcomes), age = sboB && sboB.last_update ? (nowMs - T(sboB.last_update)) / 60000 : null;
       if (sbo) dg.sbo.ok++; else if (!sq) dg.sbo.assente++;
       else if (!fresh(sboB, nowMs, c.maxStaleMin)) { dg.sbo.vecchia++; if (age !== null && age <= 120) dg.sbo.vecchia2h++; }
-      else if ((1 / sq.home + 1 / sq.draw + 1 / sq.away) < 1 || (1 / sq.home + 1 / sq.draw + 1 / sq.away) > 1.12) dg.sbo.margine++; else dg.sbo.diversa++;
+      else if ((1 / sq.home + 1 / sq.draw + 1 / sq.away) < 1 || (1 / sq.home + 1 / sq.draw + 1 / sq.away) > 1.12) {
+        // 🅢 19/12 sera: margine troppo alto o formato strano? (quote sotto 1 = quote «nette», senza la puntata)
+        const ov = 1 / sq.home + 1 / sq.draw + 1 / sq.away, low = Math.min(sq.home, sq.draw, sq.away);
+        dg.sbo.margine++; if (ov > 1.12) dg.sbo.margineAlto++; else dg.sbo.margineBasso++; if (low < 1.01) dg.sbo.sottoUno++;
+        if (dg.sboEsempi.length < 4) dg.sboEsempi.push({ l: String(r.league || '').slice(0, 40), q: [sq.home, sq.draw, sq.away], p: [pin.home, pin.draw, pin.away], m: Math.round((ov - 1) * 1000) / 10 });
+      } else dg.sbo.diversa++;
       if (age !== null && dg.etaSboMin.length < 400) dg.etaSboMin.push(Math.round(age)); }
     const it = {};
     for (const b of books) {
@@ -1585,9 +1590,10 @@ async function sboExam(pool, days = 30) {
 /** 🅢 19/12: perche' manca SBOBet, sommato sulle scansioni delle ultime ore (dal registro delle letture). */
 async function sboStats(pool, hours = 24) {
   const r = await pool.query(`SELECT info FROM italia_requests WHERE kind = 'scan' AND at >= NOW() - ($1 || ' hours')::interval AND info IS NOT NULL ORDER BY id DESC LIMIT 60`, [String(hours)]).catch(() => ({ rows: [] }));
-  const t = { scans: 0, ok: 0, assente: 0, vecchia: 0, vecchia2h: 0, margine: 0, diversa: 0, conSegnale: 0, senzaSegnale: 0, etaMediana: null }, et = [];
+  const t = { scans: 0, ok: 0, assente: 0, vecchia: 0, vecchia2h: 0, margine: 0, margineAlto: 0, margineBasso: 0, sottoUno: 0, diversa: 0, conSegnale: 0, senzaSegnale: 0, etaMediana: null, esempi: [] }, et = [];
   for (const { info } of r.rows) { const d = (typeof info === 'string' ? JSON.parse(info) : info || {}).diag; if (!d || !d.sbo) continue; t.scans++;
-    for (const k of Object.keys(d.sbo)) t[k] += Number(d.sbo[k]) || 0; if (d.etaSboMediana != null) et.push(d.etaSboMediana); }
+    for (const k of Object.keys(d.sbo)) t[k] = (t[k] || 0) + (Number(d.sbo[k]) || 0); if (d.etaSboMediana != null) et.push(d.etaSboMediana);
+    for (const e of d.sboEsempi || []) if (t.esempi.length < 6) t.esempi.push(e); }
   et.sort((a, b) => a - b); t.etaMediana = et.length ? et[Math.floor(et.length / 2)] : null;
   return t;
 }

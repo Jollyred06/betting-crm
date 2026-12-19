@@ -27,6 +27,7 @@ assert.ok(e > 2 && e < 15, String(e)); assert.strictEqual(A.sboEdge(3.8, 'draw',
   it.findSignals([r2('a', [pin, bk('sbobet', 2.08, 3.45, 3.85), bk('netwin', 2.00, 3.80, 3.60)]), r2('b', [pin, bk('netwin', 2.00, 3.80, 3.60)]), r2('c', [pin, old, bk('netwin', 2.00, 3.80, 3.60)]),
     r2('d', [pin, ancient, bk('netwin', 2.00, 3.80, 3.60)]), r2('e', [pin, bk('sbobet', 1.2, 9, 20), bk('netwin', 2.00, 3.80, 3.60)])], c, NOW);
   const D = it.lastDiagOf().sbo;
+  assert.deepStrictEqual([D.margineAlto, D.margineBasso, D.sottoUno, it.lastDiagOf().sboEsempi.length], [0, 1, 0, 1], 'margine: alto o basso, con esempio');
   assert.deepStrictEqual([D.ok, D.assente, D.vecchia, D.vecchia2h, D.margine + D.diversa, D.conSegnale, D.senzaSegnale], [1, 1, 2, 1, 1, 1, 4], JSON.stringify(D));
 }
 console.log('SBOBet secondo giudice: ok');
