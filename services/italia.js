@@ -1563,6 +1563,21 @@ function archiveGroups(items, R = require('./results')) {
 }
 
 /** ⚖️ 19/12: i tre giudici di una partita: Pinnacle (prima quota), 🅢 SBOBet, 🤖 IA Bet (senza quote). Esito '1' 'X' '2' e probabilita'. */
+/** 🅢 19/12 sera (Christian: «i tre giudici dove li vedi?»): l'esame di SBOBet, sulle partite finite in cui c'era la sua quota
+ *  (prima lettura del segnale), con Pinnacle sulle stesse partite. Risultati scritti a mano solo se gia' verificati. */
+async function sboExam(pool, days = 30) {
+  const r = await pool.query(`SELECT DISTINCT ON (s.event_id) s.sbo_h, s.sbo_d, s.sbo_a, s.pin_h, s.pin_d, s.pin_a, g.result_score
+    FROM italia_signals s JOIN goal_watch g ON g.event_id = s.event_id
+    WHERE s.sbo_h IS NOT NULL AND g.result_score IS NOT NULL AND (g.result_src IS DISTINCT FROM 'mano' OR g.verify IS NOT NULL) AND s.commence_time >= NOW() - ($1 || ' days')::interval
+    ORDER BY s.event_id, s.created_at`, [String(days)]).catch(() => ({ rows: [] }));
+  const GS = require('./guess'); let n = 0, sbo = 0, pin = 0, agree = 0;
+  for (const x of r.rows) {
+    const m = /^(\d+)\D+(\d+)/.exec(String(x.result_score)); if (!m) continue;
+    const o = +m[1] > +m[2] ? '1' : +m[1] === +m[2] ? 'X' : '2', a = GS.guessOf(x.sbo_h, x.sbo_d, x.sbo_a), b = GS.guessOf(x.pin_h, x.pin_d, x.pin_a);
+    if (!a || !b) continue; n++; sbo += a.pick === o; pin += b.pick === o; agree += a.pick === b.pick;
+  }
+  return { days, n, sboPct: n ? Math.round(1000 * sbo / n) / 10 : null, pinPct: n ? Math.round(1000 * pin / n) / 10 : null, agreePct: n ? Math.round(100 * agree / n) : null };
+}
 /** 🅢 19/12: perche' manca SBOBet, sommato sulle scansioni delle ultime ore (dal registro delle letture). */
 async function sboStats(pool, hours = 24) {
   const r = await pool.query(`SELECT info FROM italia_requests WHERE kind = 'scan' AND at >= NOW() - ($1 || ' hours')::interval AND info IS NOT NULL ORDER BY id DESC LIMIT 60`, [String(hours)]).catch(() => ({ rows: [] }));
@@ -1912,4 +1927,4 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   return out;
 }
 
-module.exports = { sboStats, lastDiagOf: () => lastDiag, timeGate, hm, startMinOf, isWeekendRome, needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
+module.exports = { sboStats, sboExam, lastDiagOf: () => lastDiag, timeGate, hm, startMinOf, isWeekendRome, needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
