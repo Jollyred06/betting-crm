@@ -183,6 +183,8 @@ function summarize(rows) {
     // ⚖️ 19/12: i tre giudici (Pinnacle e' gia' d'accordo per definizione: le ⭐ sono sul suo favorito)
     ['🤖 ⭐ con IA Bet d\'accordo', r => isStar(r) && r.iab === r.selection], ['🤖 ⭐ con IA Bet contro', r => isStar(r) && r.iab != null && r.iab !== r.selection],
     ['⚖️ ⭐ con tutti e tre d\'accordo', r => isStar(r) && r.iab === r.selection && r.sboPick === r.selection],
+    // 🎈 19/12 sera: le due prove sulle Svago (⚡ Decisioni)
+    ['🎈 Svago con vantaggio sotto il 3%', r => r.svago && r.edge < 3], ['🎈 Svago a quota sotto 2,20', r => r.svago && r.odd < 2.2],
     ['🕐 ⭐ presto (6–12 ore)', r => isStar(r) && r.h > 6 && r.h <= 12.5], ['🕐 🎯 Sicure presto (6–12 ore)', r => r.sicura === true && r.h > 6 && r.h <= 12.5],
     ['📉 Pinnacle in calo', r => !r.is_draw && r.pr !== null && r.pr >= 1], ['📉 Pinnacle fermo o contro', r => !r.is_draw && r.pr !== null && r.pr < 1],
     ['📉 ⭐ con Pinnacle in calo', r => isStar(r) && r.pr !== null && r.pr >= 1],

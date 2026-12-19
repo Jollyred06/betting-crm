@@ -47,7 +47,27 @@ const s = A.spread([1, 3, 5, 7], [100, -100], [1, 3, 5, 7]);
 assert.ok(Math.abs(s.clvSd - Math.sqrt(20 / 3)) < 1e-9); assert.strictEqual(s.clvHalf1, 2); assert.strictEqual(s.clvHalf2, 6);
 // ogni idea punta a un gruppo che esiste nella banca dati
 const labels = new Set(A.summarize([{ odd: 2, edge_pct: 6, is_fav: true, is_draw: false, selection: 'home', commence_time: '2026-12-01T15:00:00Z', seen_at: '2026-12-01T10:00:00Z', hours_before: 5, result: 'won', clv_pct: 3, book: 'snai', sicura: true, sbo_edge: 1, sbo_new: true }]).profile.map(x => x.label));
-const all = ['Tutte', '🤖 ⭐ con IA Bet contro', '⚖️ ⭐ con tutti e tre d\'accordo', '🌙 ⭐ calcio d\'inizio dalle 18', '⭐ Favorita 8–12%', '⭐ trovata a meno di 2 ore dal via', '⭐ 4ª e oltre dello stesso girone', '🕐 ⭐ presto (6–12 ore)', '🕐 🎯 Sicure presto (6–12 ore)', '🎯 Sicure a quota 1,40–1,50', '🅢 ⭐ con SBOBet contro'];
+const all = ['Tutte', '🎈 Svago con vantaggio sotto il 3%', '🎈 Svago a quota sotto 2,20', '🤖 ⭐ con IA Bet contro', '⚖️ ⭐ con tutti e tre d\'accordo', '🌙 ⭐ calcio d\'inizio dalle 18', '⭐ Favorita 8–12%', '⭐ trovata a meno di 2 ore dal via', '⭐ 4ª e oltre dello stesso girone', '🕐 ⭐ presto (6–12 ore)', '🕐 🎯 Sicure presto (6–12 ore)', '🎯 Sicure a quota 1,40–1,50', '🅢 ⭐ con SBOBet contro'];
 for (const i of D.IDEAS) assert.ok(all.includes(i.group), i.group);
 assert.ok(labels.has('Tutte'));
-console.log('decisioni: ok');
+// 🎈 19/12: le prove sulle Svago valgono solo dalla decisione in poi
+{
+  const b2 = D.build([], { svago3: { stato: 'applicata', flag: 'svago_3', at: '2026-12-20T10:00:00Z', verdict: 'no' } });
+  assert.deepStrictEqual([b2.flags, b2.flagsAt], [{ svago_3: true }, { svago_3: '2026-12-20T10:00:00Z' }]);
+  const rows = A.summarize([{ odd: 2, edge_pct: 2, is_fav: true, is_draw: false, selection: 'home', commence_time: '2026-12-01T15:00:00Z', seen_at: '2026-12-01T10:00:00Z', hours_before: 5, result: 'won', clv_pct: 3, book: 'snai', svago: true }]).profile;
+  assert.ok(rows.find(x => x.label === '🎈 Svago con vantaggio sotto il 3%') && rows.find(x => x.label === '🎈 Svago a quota sotto 2,20'), 'i due gruppi si riempiono');
+}
+// isSvago con «🎈 dal 3%» applicata il 20/12: le nuove sotto il 3% escono, quelle di prima restano
+(async () => {
+  const dec = { svago3: { stato: 'applicata', flag: 'svago_3', at: '2026-12-20T10:00:00Z', verdict: 'no' }, svago220: { stato: 'lasciata', at: '2026-12-20T10:00:00Z', verdict: 'si' } };
+  const fake = { query: async sql => (/SELECT val FROM calib_state/.test(sql) ? { rows: [{ val: JSON.stringify(dec) }] } : { rows: [] }) };
+  await D.refresh(fake, { force: true });
+  const I = require('../services/italia');
+  const r = { strategy: 'I', pin_h: 1.9, pin_d: 3.6, pin_a: 4.2, selection: 'home', odd: 1.95, fair_prob: 0.52, commence_time: '2026-12-21T15:00:00Z', created_at: '2026-12-21T08:00:00Z', league: 'Serie D', home: 'A', away: 'B' };
+  assert.strictEqual(I.isSvago(r), false, 'dopo la decisione: vantaggio 1,4% fuori');
+  assert.strictEqual(I.isSvago({ ...r, created_at: '2026-12-19T08:00:00Z', commence_time: '2026-12-19T15:00:00Z' }), true, 'il passato non cambia');
+  assert.strictEqual(I.isSvago({ ...r, odd: 2.05 }), true, 'vantaggio 6,6%: resta');
+  assert.strictEqual(D.flagSince('svago_220'), null);
+  await D.refresh({ query: async () => ({ rows: [] }) }, { force: true });
+  console.log('decisioni: ok');
+})();

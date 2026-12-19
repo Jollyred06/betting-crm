@@ -1366,6 +1366,10 @@ function isSvago(r) {
   const odd = r.play ? r.play.odd : Number(r.odd);
   if (fav === 'draw' && Date.parse(r.commence_time) >= Date.parse(SVAGO.noDrawSince)) return false;
   if (odd < SVAGO.minOdd && Date.parse(r.commence_time) >= Date.parse(SVAGO.minOddSince)) return false;
+  // 🎈 19/12 sera: le due prove in ⚡ Decisioni (vantaggio dal 3%, quota dal 2,20). Valgono solo dalla decisione in poi: il passato resta com'era
+  const D = require('./decisioni'), at = T(r.created_at || r.commence_time), s3 = D.flagSince('svago_3'), s22 = D.flagSince('svago_220');
+  if (s3 && at >= s3 && (odd * Number(r.fair_prob) - 1) * 100 < 3) return false;
+  if (s22 && at >= s22 && odd < 2.2) return false;
   return r.selection === fav && odd <= SVAGO.maxOdd;
 }
 /**

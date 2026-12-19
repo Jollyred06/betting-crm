@@ -42,6 +42,14 @@ const IDEAS = [
   { id: 'sboContro', ic: '🅢', title: '⭐ con SBOBet contro', group: '🅢 ⭐ con SBOBet contro', thr: 0, minN: 30, now: 'puntata normale',
     question: 'quando SBOBet non è d\'accordo, la ⭐ ha ancora valore?',
     yes: { text: 'Nessun cambio: SBOBet non serve come filtro' }, no: { text: 'Quando SBOBet è contro, la ⭐ va a 1 €', flag: 'sbo_contro' } },
+  // 🎈 19/12 sera (Christian: «dalle partite di oggi... calibrare meglio la scelta»; backup del 19/12): svago con vantaggio sotto il 3%
+  // −7% su 79 (vinte 39, attese 44), a quota sotto 2,20 −6% su 154; ma il valore alla chiusura resta positivo (+1,4% / +1,9%): si misura, non si toglie a mano
+  { id: 'svago3', ic: '🎈', title: '🎈 Svago con vantaggio sotto il 3%', group: '🎈 Svago con vantaggio sotto il 3%', thr: 0, minN: 40, now: 'si giocano a 1 €',
+    question: 'sotto il 3% di vantaggio le 🎈 hanno valore vero?',
+    yes: { text: 'Nessun cambio: le 🎈 sotto il 3% hanno valore' }, no: { text: 'Le 🎈 partono dal 3% di vantaggio', flag: 'svago_3' } },
+  { id: 'svago220', ic: '🎈', title: '🎈 Svago a quota sotto 2,20', group: '🎈 Svago a quota sotto 2,20', thr: 0, minN: 40, now: 'si giocano a 1 €',
+    question: 'sotto quota 2,20 le 🎈 hanno valore vero?',
+    yes: { text: 'Nessun cambio: le 🎈 sotto 2,20 hanno valore' }, no: { text: 'Le 🎈 partono da quota 2,20', flag: 'svago_220' } },
 ];
 
 /** 📜 Le regole nate dai dati prima di questa pagina (dai commenti nel codice e dalle decisioni prese con Christian). */
@@ -95,22 +103,24 @@ function build(profile, decided = {}, sinceProfile = {}) {
     return { id: idea.id, ic: idea.ic, title: idea.title, question: idea.question, now: idea.now, ...j, state, proposal: proposal ? proposal.text : null,
       flag: proposal && proposal.flag ? proposal.flag : null, decided: d, alarm };
   });
-  const flags = {};
-  for (const [id, d] of Object.entries(decided)) if (d && d.stato === 'applicata' && d.flag) flags[d.flag] = true;
+  const flags = {}, flagsAt = {};
+  for (const [id, d] of Object.entries(decided)) if (d && d.stato === 'applicata' && d.flag) { flags[d.flag] = true; flagsAt[d.flag] = d.at; }
   const storia = [...STORIA, ...Object.entries(decided).filter(([, d]) => d && d.stato).map(([id, d]) => {
     const idea = IDEAS.find(x => x.id === id) || { ic: '⚡', title: id };
     return { at: d.at.slice(0, 10), ic: idea.ic, title: d.stato === 'applicata' ? d.text : `${idea.title}: lasciata com'era`, nums: d.nums, nuova: true, id };
   })].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
-  return { ideas, flags, storia };
+  return { ideas, flags, flagsAt, storia };
 }
 
 // --- stato salvato e interruttori (letti in modo sincrono da italia.js e alerts.js) ---
-let FL = {}, flAt = 0;
+let FL = {}, FA = {}, flAt = 0;
 function flag(name) { return !!FL[name]; }
+/** Da quando vale un interruttore (ms), per le regole che non devono riscrivere il passato. */
+function flagSince(name) { return FL[name] && FA[name] ? Date.parse(FA[name]) : null; }
 async function loadDecided(pool) { await require('./calib').ensureCalib(pool); return (await require('./calib').loadState(pool, KEY)) || {}; }
 async function refresh(pool, { nowMs = Date.now(), force = false } = {}) {
   if (!force && nowMs - flAt < 5 * 60000) return FL;
-  try { const d = await loadDecided(pool); FL = build([], d).flags; flAt = nowMs; } catch (e) { /* restano gli ultimi */ }
+  try { const d = await loadDecided(pool); const b = build([], d); FL = b.flags; FA = b.flagsAt; flAt = nowMs; } catch (e) { /* restano gli ultimi */ }
   return FL;
 }
 
@@ -123,7 +133,7 @@ async function profiles(pool, decided) {
 
 async function getDecisioni(pool) {
   const decided = await loadDecided(pool), { profile, since } = await profiles(pool, decided), out = build(profile, decided, since);
-  FL = out.flags; flAt = Date.now();
+  FL = out.flags; FA = out.flagsAt || {}; flAt = Date.now();
   return out;
 }
 
@@ -164,4 +174,4 @@ async function notify(pool, { nowMs = Date.now(), push = (m, o) => require('./al
   return n;
 }
 
-module.exports = { IDEAS, STORIA, judge, build, flag, refresh, getDecisioni, decide, notify, Z };
+module.exports = { IDEAS, STORIA, judge, build, flag, flagSince, refresh, getDecisioni, decide, notify, Z };
