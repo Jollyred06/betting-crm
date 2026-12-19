@@ -354,7 +354,7 @@
 .bcform{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 0 12px}.bcform label{display:flex;flex-direction:column;gap:3px;font-size:13.5px;color:var(--muted)}.bcform label span{display:flex;align-items:center;gap:4px;color:var(--ink)}.bcform input{width:100%;font-size:17px}.bcform button{grid-column:1 / -1;justify-self:start}
 .agfold>summary{cursor:pointer;list-style:none;margin-top:8px}.agfold>summary::-webkit-details-marker{display:none}
 .golive{display:inline-block;margin-top:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;font-weight:700;text-decoration:none}#obxPill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:60;background:#1d2a24;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:13.5px;box-shadow:0 4px 14px rgba(0,0,0,.35);max-width:92vw;text-align:center}#obxPill.warn{border-color:#e0b45a;color:#e0b45a}
-.golive.sm{margin-top:5px;padding:3px 10px;font-size:12.5px;font-weight:600}.mine2 .pm b.pk{display:inline;margin:0;font-size:13px;color:var(--ink)}.mine2 .cl2{display:block;margin-top:3px}.mine2 .pm>small{display:block}.mine2 .golive.sm{margin-top:6px}.mine2 .mrow{margin-top:6px;font-size:13px}.mine2 .mrow .tlink{font-size:13px}.mine2 .mform{gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.mine2 .mform input{width:46px;text-align:center;padding:6px 4px;font-size:16px}.mine2 .mform i{font-style:normal;color:var(--muted)}.mine2 .mform .mt{font-size:12.5px;color:var(--muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mine2 .mman{display:block;margin-top:4px}.mine2 .mleg{margin-top:4px}.mine2 .mleg .mrow{margin:2px 0 0 24px}.mine2 .mleg .mform{margin-left:0}.mine2 .pr2{text-align:right;white-space:nowrap;line-height:1.35}.mine2 .pr2 small{display:block;font-size:13.5px}.mine2 .pr2 b{display:block;font-size:14.5px}.mnote{font-size:12.5px;margin:8px 0 0}
+.golive.sm{margin-top:5px;padding:3px 10px;font-size:12.5px;font-weight:600}.mine2 .pm b.pk{display:inline;margin:0;font-size:13px;color:var(--ink)}.mine2 .mrinv{display:block;margin-top:3px;line-height:1.35}.mine2 .cl2{display:block;margin-top:3px}.mine2 .pm>small{display:block}.mine2 .golive.sm{margin-top:6px}.mine2 .mrow{margin-top:6px;font-size:13px}.mine2 .mrow .tlink{font-size:13px}.mine2 .mform{gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.mine2 .mform input{width:46px;text-align:center;padding:6px 4px;font-size:16px}.mine2 .mform i{font-style:normal;color:var(--muted)}.mine2 .mform .mt{font-size:12.5px;color:var(--muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mine2 .mman{display:block;margin-top:4px}.mine2 .mleg{margin-top:4px}.mine2 .mleg .mrow{margin:2px 0 0 24px}.mine2 .mleg .mform{margin-left:0}.mine2 .pr2{text-align:right;white-space:nowrap;line-height:1.35}.mine2 .pr2 small{display:block;font-size:13.5px}.mine2 .pr2 b{display:block;font-size:14.5px}.mnote{font-size:12.5px;margin:8px 0 0}
 .golive.on{border-color:#e5675b;color:#ff8a7f;background:rgba(229,103,91,.12)}
 .pm .bi{font-weight:700;color:var(--ink)}.dcl{display:block;margin-top:3px}.dcres{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}.dcl .bi{font-weight:700;color:var(--ink)}.dcl .bi.pos{color:var(--ok)}.dcsign.sm{display:inline-block;min-width:auto;height:auto;padding:1px 7px;font:800 13px/1.4 var(--body);border-radius:7px;margin-right:4px}
 .fold summary small .act{color:var(--ok);font-weight:800}
@@ -1836,7 +1836,7 @@
       if (d.budget && Number.isFinite(Number(d.budget.balance))) BANK = Number(d.budget.balance);
       const best = (d.best || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
       orderBest(best);
-      const todo = P && P.items ? P.items.filter(x => !['won', 'lost', 'void'].includes(x.result) && Date.parse(x.commence_time) < Date.now() - 150 * 60000) : [];
+      const todo = P && P.items ? P.items.filter(x => !x.rinvio && !['won', 'lost', 'void'].includes(x.result) && Date.parse(x.commence_time) < Date.now() - 150 * 60000) : [];
       // le giocate di oggi (anche finite) e quelle delle prossime partite, dalla prima che si gioca
       const romeDay = ms => new Date(ms).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }), today = romeDay(Date.now());
       const mine = (P && P.items || []).filter(x => romeDay(Date.parse(x.commence_time)) === today || Date.parse(x.commence_time) > Date.now()).sort((a, b) => Date.parse(a.commence_time) - Date.parse(b.commence_time)).slice(0, 30);
@@ -1891,10 +1891,16 @@
           const manBox = (kind, id, home, away, sc) => !kind || id == null ? '' : kind === 'ev' && MAN.has(String(id))
             ? `<small class="muted mman">✍️ scritto da te · domattina il controllo con quello ufficiale · <a class="tlink" href="#" onclick="manClear('${esc(String(id))}', this);return false">annulla</a></small>`
             : `<a class="tlink mopen" href="#" onclick="const f=this.nextElementSibling;f.style.display=f.style.display==='flex'?'none':'flex';return false">✏️ scrivi risultato</a><div class="mform" style="display:none"><span class="mt">${esc(home)}</span><input type="number" inputmode="numeric" min="0" max="30" aria-label="gol ${esc(home)}"><i>–</i><input type="number" inputmode="numeric" min="0" max="30" aria-label="gol ${esc(away)}"><span class="mt">${esc(away)}</span><button class="chipbtn" onclick="manSave(this, '${kind}', '${esc(String(id))}')">Salva</button></div>`;
-          const icOf = (x, ph) => x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : ph === 'wait' ? '🏁' : ph === 'live' ? '⏳' : '🕒';
+          const icOf = (x, ph) => x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : x.rinvio ? '⏸️' : ph === 'wait' ? '🏁' : ph === 'live' ? '⏳' : '🕒';
+          const dayIt = t => new Date(t).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'numeric' });
           const row = x => { const st = Date.parse(x.commence_time), fin = isDone(x), ph = phaseOf(st, fin), odd = Number(x.odd) || 0, stake = Number(x.stake) || 0;
             const go = `<a class="golive sm${ph === 'live' ? ' on' : ''}" href="${liveUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener" onclick="rememberSpot()">${fin || ph === 'wait' ? '🔎 com\'è finita' : ph === 'live' ? '🔴 in diretta' : '🔎 la partita'}</a>`;
             const ask = ph !== 'pre' && (!fin || (x.mk === 'ev' && MAN.has(String(x.mid)))) ? `<div class="mrow">${manBox(x.mk, x.mid, x.home, x.away, x.score)}</div>` : '';
+            if (x.rinvio) return `<div class="prow2"><span class="pi">⏸️</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b>
+              <small class="muted tnum">${x.tag} <b class="pk">${esc(x.pick)}</b> · ${esc(x.book)} ${num(odd, 2)} · ${money(stake)} · rinviata</small>
+              <small class="muted mrinv">Se la recuperano entro ${dayIt(x.rinvio)} vale il risultato vero, se no il sito ti restituisce ${money(stake)}. Intanto restano fuori dalla cassa.</small>
+              <button class="tlink rinv" onclick="refundBet(${Number(x.signalId)}, this)">💶 rimborso arrivato</button></div>
+              <div class="pr2"><small class="muted">rimborso entro</small><b>${dayIt(x.rinvio)}</b></div></div>`;
             const right = fin ? `<b class="pr ${cls(x.pnlEur)}">${signedMoney(x.pnlEur || 0)}</b>` : `<div class="pr2"><small class="muted">${ph === 'wait' ? 'finita' : ph === 'live' ? '🔴 in corso' : 'alle ' + hm2(st)}</small><b class="pos">→ ${money(odd * stake)}</b></div>`;
             return `<div class="prow2"><span class="pi">${icOf(x, ph)}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b>
               <small class="muted tnum">${x.tag} <b class="pk">${esc(x.pick)}</b> · ${esc(x.book)} ${num(odd, 2)} · ${money(stake)}${x.score ? ' · ' + esc(x.score) : ''}</small>
@@ -2260,13 +2266,22 @@
   // 12/12 (Christian: Al-Saqer – Al-Zulfi rinviata a lunedì): rinviata o rimborsata dal sito -> non conta, la puntata torna sul sito.
   // Se il sito la tiene valida, non toccare niente: si chiude col risultato del giorno nuovo.
   async function voidBet(kind, id, b) {
-    if (!confirm('Partita rinviata o giocata rimborsata dal sito?\nLa segno come «non conta»: né vinta né persa, la puntata torna nella cassa del sito' + (kind === 'scal' ? ' e la Scalata resta allo stesso gradino.' : '.') + '\n\nSe sul sito la schedina è ancora aperta, tocca Annulla e aspetta la nuova data.')) return;
+    // ⏸️ 19/12: per ⭐ 🎯 🎈 la rinviata resta «in attesa» 3 giorni (regola dei siti): soldi fuori cassa finché il sito non li restituisce
+    if (!confirm(kind === 'star' ? 'Partita rinviata?\nLa segno «⏸️ in attesa»: se la recuperano entro 3 giorni vale il risultato vero, se no il sito restituisce la puntata.\nFino ad allora la puntata resta fuori dalla cassa, come sul sito. Se il sito l\'ha già restituita, dopo tocca «💶 rimborso arrivato».'
+      : 'Partita rinviata o giocata rimborsata dal sito?\nLa segno come «non conta»: né vinta né persa, la puntata torna nella cassa del sito' + (kind === 'scal' ? ' e la Scalata resta allo stesso gradino.' : '.') + '\n\nSe sul sito la schedina è ancora aperta, tocca Annulla e aspetta la nuova data.')) return;
     if (!(await ensureKey())) return; b.disabled = true;
     const url = kind === 'scal' ? '/api/tracker/scalata/' + id + '/result' : kind === 'dc' ? '/api/tracker/doppia/' + id + '/result' : '/api/tracker/italia/' + id + '/result';
     const body = kind === 'star' ? { void: true } : { result: 'void' };
     try { const r = await postRetry(url, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({})); if (!r.ok) { b.disabled = false; alert('Non salvata: ' + (j.error || r.status)); return; }
-      memo.clear(); b.textContent = '✅ segnata: non conta'; if (kind === 'scal') await loadScalata(); else if (curPage === 'home') loadOggi(); else softRefresh(); } catch (e) { b.disabled = false; }
+      memo.clear(); b.textContent = kind === 'star' ? '⏸️ in attesa' : '✅ segnata: non conta'; if (kind === 'scal') await loadScalata(); else if (curPage === 'home') loadOggi(); else softRefresh(); } catch (e) { b.disabled = false; }
+  }
+  // ⏸️ 19/12: il sito ha già restituito la puntata della rinviata: si chiude subito come rimborsata
+  async function refundBet(id, b) {
+    if (!(await ensureKey())) return; b.disabled = true;
+    try { const r = await postRetry('/api/tracker/italia/' + id + '/rimborso', { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: '{}' });
+      const j = await r.json().catch(() => ({})); if (!r.ok) { b.disabled = false; alert('Non salvato: ' + (j.error || r.status)); return; }
+      memo.clear(); forceUntil = Date.now() + 6000; b.textContent = '✅ rimborsata'; if (curPage === 'home') loadOggi(); else softRefresh(); } catch (e) { b.disabled = false; }
   }
   async function dcSkip(id, b) {
     if (await enqueue({ kind: 'dc-skip', ref: id, url: `/api/tracker/doppia/${id}/skip`, body: {}, label: 'Doppia chance: non giocata' })) { b.disabled = true; b.textContent = '🚫 Saltata'; }
@@ -2921,13 +2936,13 @@
     // 29/11: lista compatta per giorno, con il totale del giorno; ultimi 7 giorni aperti, gli altri in "mostra tutte"
     const byDay = []; for (const x of d.items) { const k = dayLabel(x.commence_time); let g = byDay.find(z => z.k === k); if (!g) byDay.push(g = { k, t: Date.parse(x.commence_time), xs: [] }); g.xs.push(x); }
     const DCN = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'non pareggio' };
-    const rowX = x => { const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : '⏳';
+    const rowX = x => { const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : x.rinvio ? '⏸️' : '⏳';
       const what = x.kind === 'pacchetto' ? `📦 <span class="bi">${esc(x.pick || '')}</span> pacchetto dei feriali` : x.kind === 'doppia' ? `🛡️ <span class="bi">${esc(x.dc)}</span> ${esc(DCN[x.dc] || '')}` : `🎰 multipla di ${(x.legs || []).length}: ${(x.legs || []).map(l => `${l.result === 'won' ? '✅' : l.result === 'lost' ? '❌' : ''}${esc(shortTeam(l.home))}–${esc(shortTeam(l.away))} ${esc(l.pick || '')}`).join(' · ')}`;
       return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${x.kind === 'doppia' || x.kind === 'pacchetto' ? `${esc(x.home)} – ${esc(x.away)}` : 'Doppietta'}</b><small class="muted tnum">${what} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}</small></div>
         <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b></div>`; };
     const rowOf = x => { if (x.kind === 'doppia' || x.kind === 'colpaccio' || x.kind === 'pacchetto') return rowX(x);
       const past = Date.parse(x.commence_time) < Date.now(), fin = x.result === 'won' || x.result === 'lost' || x.result === 'void';
-      const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : '⏳';
+      const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : x.rinvio ? '⏸️' : '⏳';
       return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel[x.selection] || ''} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.clvPct != null ? ` · <span class="${cls(x.clvPct)}">${pct(x.clvPct, 1)}</span>` : ''}${x.score ? ' · ' + esc(x.score) : ''} <button class="pedbtn" aria-label="modifica" onclick="const e=this.closest('.pm').querySelector('.pedit');e.hidden=!e.hidden">✏️</button></small><div class="pedit" hidden>${past ? resEdit(x.signalId, x.home, x.away, fin) : ''}<button class="linkbtn" onclick="deletePlay(${x.id})">🗑️ Cancella giocata</button></div></div>
         <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b></div>`; };
     const dayHtml = g => { const dn2 = g.xs.filter(x => x.result === 'won' || x.result === 'lost'), w2 = dn2.filter(x => x.result === 'won').length, pl2 = dn2.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0);

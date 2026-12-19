@@ -49,8 +49,11 @@ async function deletePlayed(pool, id) {
 }
 
 /** Riepilogo puro (testabile) di righe giocata + segnale. */
-function summarize(rows, minEdgePct = 2) {
-  const items = rows.map(r => {
+function summarize(rows, minEdgePct = 2, nowMs = Date.now()) {
+  const R = require('./results');
+  const items = rows.map(r0 => {
+    // ⏸️ 19/12: rinviata e ancora nei 3 giorni del recupero -> aperta (i soldi restano fuori dalla cassa, come sul sito)
+    const wait = R.pendingVoid(r0, nowMs), r = wait ? { ...r0, result: null } : r0;
     const odd = num(r.odd), stake = num(r.stake), fairClose = num(r.closing_fair_prob), fairAtSignal = num(r.fair_prob), sigOdd = num(r.signal_odd);
     const minOdd = fairAtSignal ? Math.ceil((1 + minEdgePct / 100) / fairAtSignal * 100) / 100 : null;
     const clv = fairClose ? (odd * fairClose - 1) * 100 : null;
@@ -59,7 +62,8 @@ function summarize(rows, minEdgePct = 2) {
       id: r.id, signalId: r.signal_id, at: r.created_at, home: r.home, away: r.away, selection: r.selection, commence_time: r.commence_time,
       book: r.book, odd, stake, signalOdd: sigOdd, signalBook: PLAYABLE[r.signal_book] || r.signal_book, minOdd,
       okMin: minOdd ? odd >= minOdd - 1e-9 : null, slipPct: sigOdd ? (odd / sigOdd - 1) * 100 : null,
-      clvPct: clv, expectedEur: clv === null ? null : stake * clv / 100, result: r.result || null, score: r.result_score || null, pnlEur: pnl
+      clvPct: clv, expectedEur: clv === null ? null : stake * clv / 100, result: r.result || null, score: r.result_score || null, pnlEur: pnl,
+      rinvio: wait ? new Date(R.rinvioUntil(r.commence_time)).toISOString() : null
     };
   });
   const sum = (a, f) => a.reduce((t, x) => t + (f(x) || 0), 0);
@@ -129,7 +133,7 @@ async function getPlayedCalc(pool) {
   skP.catch(() => {});
   const { rows } = await pool.query(
     `SELECT p.*, s.home, s.away, s.selection, s.commence_time, s.odd AS signal_odd, s.book AS signal_book, s.fair_prob, s.result, s.result_score,
-       s.event_id, s.league, s.edge_pct, s.pin_h, s.pin_d, s.pin_a,
+       s.event_id, s.league, s.edge_pct, s.pin_h, s.pin_d, s.pin_a, s.verify,
        -- 8 novembre 2026: se la riga giocata non ha la chiusura, si prende quella di un'altra lettura della stessa partita e scelta
        COALESCE(s.closing_fair_prob, (SELECT x.closing_fair_prob FROM italia_signals x WHERE x.event_id = s.event_id AND x.selection = s.selection AND x.closing_fair_prob IS NOT NULL ORDER BY x.created_at DESC LIMIT 1)) AS closing_fair_prob
      FROM played_bets p JOIN italia_signals s ON s.id = p.signal_id ORDER BY p.created_at DESC LIMIT 500`);

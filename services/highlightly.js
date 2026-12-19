@@ -127,10 +127,17 @@ async function settleFromHighlightly(pool, { env = process.env, http = axios, no
   const checkRows = (await pool.query(`SELECT DISTINCT ON (event_id) id, event_id, home, away, league, commence_time, result_score FROM italia_signals
     WHERE result_score ~ '^[0-9]+-[0-9]+$' AND verify IS NULL AND COALESCE(result_src, 'mano') <> 'hl'
       AND commence_time > to_timestamp($1::double precision / 1000) - INTERVAL '3 days' ORDER BY event_id, id`, [nowMs])).rows;
-  if (!rows.length && !watchRows.length && !checkRows.length) return { highlightly: 'niente da chiudere' };
+  // ⏸️ 19/12: partite rinviate ancora nei 3 giorni del recupero: si cercano (stesse squadre) nei giorni dopo quello previsto
+  const rinvRows = (await pool.query(`SELECT DISTINCT ON (event_id) id, event_id, home, away, league, commence_time, result, result_score, verify FROM italia_signals
+    WHERE result = 'void' AND result_score IN ('rinviata', 'PST') AND commence_time > to_timestamp($1::double precision / 1000) - INTERVAL '5 days'
+    ORDER BY event_id, id`, [nowMs]).catch(() => ({ rows: [] }))).rows.filter(r => R.pendingVoid(r, nowMs) || (R.rinvioUntil(r.commence_time) || 0) > nowMs - 86400000);
   const dayOf = r => new Date(r.commence_time).toISOString().slice(0, 10);
+  const rinvDays = r => { const out = [], t0 = Date.parse(r.commence_time), until = R.rinvioUntil(r.commence_time);
+    for (let k = 1; k <= R.RINVIO_DAYS + 1; k++) { const d = new Date(t0 + k * 86400000).toISOString().slice(0, 10); if (Date.parse(d) <= until && Date.parse(d) + 86400000 + 5 * 3600000 <= nowMs) out.push(d); } return out; };
+  const rinvByDay = new Map(); for (const r of rinvRows) for (const d of rinvDays(r)) { if (!rinvByDay.has(d)) rinvByDay.set(d, []); rinvByDay.get(d).push(r); }
+  if (!rows.length && !watchRows.length && !checkRows.length && !rinvByDay.size) return { highlightly: 'niente da chiudere' };
   const mainDays = new Set([...rows, ...watchRows].map(dayOf));
-  const days = [...new Set([...mainDays, ...checkRows.map(dayOf)])].sort();
+  const days = [...new Set([...mainDays, ...checkRows.map(dayOf), ...rinvByDay.keys()])].sort();
   let lette = 0, chiuse = 0; const fatti = [];
   for (const day of days) {
     const tries = (await pool.query(`SELECT at FROM results_requests WHERE src = 'hl' AND day = $1 ORDER BY id DESC`, [day])).rows;
@@ -171,6 +178,18 @@ async function settleFromHighlightly(pool, { env = process.env, http = axios, no
       await pool.query(`UPDATE italia_signals SET verify = $2 WHERE event_id = $1`, [w.event_id, JSON.stringify({ status: st, mine: w.result_score, official: sc, src: 'Highlightly', at: new Date(nowMs).toISOString() })]);
       nc++;
     }
+    // ⏸️ recuperata entro i 3 giorni: vale il risultato vero (vinta o persa), non piu' «rimborsata»
+    let nr = 0;
+    for (const w of rinvByDay.get(day) || []) {
+      const both = matches.filter(x => I.sameTeam(w.home, nameOf(x.homeTeam)) && I.sameTeam(w.away, nameOf(x.awayTeam))), sc = both.length === 1 && finalScore(both[0]);
+      if (!sc) continue;
+      const [h, a] = sc.split('-').map(Number);
+      for (const r of (await pool.query(`SELECT id, selection FROM italia_signals WHERE event_id = $1 AND result = 'void'`, [w.event_id])).rows)
+        await pool.query(`UPDATE italia_signals SET result = $2, result_score = $3, settled_at = NOW(), result_src = 'hl', verify = $4 WHERE id = $1`,
+          [r.id, R.outcome(r.selection, h, a), sc, JSON.stringify({ status: 'recuperata', day, src: 'Highlightly' })]);
+      nr++;
+    }
+    if (nr) n += nr;
     chiuse += n; fatti.push(day);
     await R.logRequestPublic(pool, day, true, matches.length, `${n} partite chiuse su ${byEvent.size}, gol ${ng}, controlli ${nc} pagine=${matches.pages || 1}`, 'hl');
   }

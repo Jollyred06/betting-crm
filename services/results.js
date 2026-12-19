@@ -241,6 +241,36 @@ async function settleItaliaManual(pool, id, homeGoals, awayGoals, { voided = fal
  * CONTROLLO DEI RISULTATI SCRITTI A MANO (1° novembre 2026). Parte pura (testata): confronta il punteggio scritto con quello ufficiale.
  * Non cambia mai il risultato da solo: se non combacia, l'app chiede a Christian quale tenere.
  */
+/**
+ * ⏸️ RINVIO (19/12, Christian: «su 888sport porta 26,30, non hanno restituito i 3 € della partita rinviata» -> «prepara»).
+ * Regola dei siti italiani: la partita rinviata resta valida se si recupera entro i 3 giorni successivi (fino alle 23:59 del terzo),
+ * altrimenti la puntata torna. Nel frattempo i soldi restano fuori dalla cassa, come sul sito.
+ */
+const RINVIO_DAYS = 3;
+const ROME_P = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+const romeWall = ms => { const p = Object.fromEntries(ROME_P.formatToParts(new Date(ms)).map(x => [x.type, x.value])); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second); };
+/** Puro: fino a quando si aspetta il recupero (ms): 23:59:59 ora italiana del terzo giorno dopo la data della partita. */
+function rinvioUntil(commence) {
+  const t = Date.parse(commence); if (!Number.isFinite(t)) return null;
+  const w = new Date(romeWall(t)), endWall = Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate() + RINVIO_DAYS + 1) - 1000;
+  const guess = endWall - (romeWall(t) - t); return endWall - (romeWall(guess) - guess);
+}
+/** Puro: segnata «rinviata» e ancora nei 3 giorni (e il rimborso non e' gia' arrivato). */
+function pendingVoid(r, nowMs = Date.now()) {
+  if (!r || r.result !== 'void' || !/^(rinviata|PST)$/i.test(String(r.result_score || r.score || ''))) return false;
+  const v = typeof r.verify === 'string' ? (() => { try { return JSON.parse(r.verify); } catch (e) { return null; } })() : r.verify;
+  if (v && v.status === 'rimborsata') return false;
+  const u = rinvioUntil(r.commence_time); return u !== null && nowMs <= u;
+}
+/** Il sito ha gia' restituito la puntata: la rinviata si chiude subito. */
+async function refundArrived(pool, id) {
+  await ensureResults(pool);
+  const s = (await pool.query(`SELECT event_id FROM italia_signals WHERE id = $1`, [id])).rows[0];
+  if (!s) { const e = new Error('Segnale non trovato.'); e.status = 404; throw e; }
+  await pool.query(`UPDATE italia_signals SET verify = jsonb_build_object('status', 'rimborsata', 'at', NOW()) WHERE event_id = $1 AND result = 'void'`, [s.event_id]);
+  return { refunded: true };
+}
+
 function verifyStatus(mine, official) {
   if (!official || !/^\d+-\d+$/.test(String(mine || ''))) return null;
   return String(mine).replace(/\s/g, '') === official ? 'ok' : 'diff';
@@ -289,4 +319,4 @@ function resultStats(list, stake = STAKE) {
   return { settled: done.length, won: won.length, lost: done.length - won.length, pnlEur: pnl, roiPct: done.length ? 100 * pnl / (stake * done.length) : null };
 }
 
-module.exports = { verifyStatus, keepManual, pendingChecks, logRequestPublic: (...a) => logRequest(...a), settleItaliaManual, rcfg, outcome, matchFixture, settle, fromFootballData, apiError, ensureResults, settleSignals, resultsStatus, resultStats, STAKE };
+module.exports = { RINVIO_DAYS, rinvioUntil, pendingVoid, refundArrived, verifyStatus, keepManual, pendingChecks, logRequestPublic: (...a) => logRequest(...a), settleItaliaManual, rcfg, outcome, matchFixture, settle, fromFootballData, apiError, ensureResults, settleSignals, resultsStatus, resultStats, STAKE };

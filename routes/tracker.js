@@ -435,6 +435,13 @@ router.post('/italia/:id/result', async (req, res) => {
   catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
 
+// ⏸️ 19/12: partita rinviata, il sito ha gia' restituito la puntata: si chiude subito come rimborsata
+router.post('/italia/:id/rimborso', async (req, res) => {
+  if (!authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
+  try { res.json({ success: true, ...(await require('../services/results').refundArrived(pool, Number(req.params.id))) }); }
+  catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+});
+
 // 🔍 il risultato scritto a mano era giusto (diverso da quello ufficiale): si tiene e non si ricontrolla
 router.post('/italia/:id/keep', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
