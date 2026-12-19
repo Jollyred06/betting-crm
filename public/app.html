@@ -191,6 +191,12 @@
   .sdot.ok { background:var(--ok); box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); } .sdot.warn { background:var(--warn); box-shadow:0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
   .sdot.bad { background:var(--bad); box-shadow:0 0 0 3px color-mix(in srgb, var(--bad) 20%, transparent); } .sdot.info { background:transparent; border:2px solid var(--muted); box-shadow:none; }
   .pill .sdot { margin-top:0; }
+  .lrow2 { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:9px 0; border-top:1px solid var(--line, rgba(255,255,255,.08)); }
+  .lrow2.dim { opacity:.6; } .lrow2 .lrn { min-width:0; } .lrow2 .lrn b { display:block; } .lrow2 .lrn small { display:block; font-size:13px; line-height:1.35; }
+  .lrow2 .lrv { text-align:right; flex:none; } .lrow2 .lrv b { display:block; font-size:16px; } .lrow2 .lrv small { display:block; font-size:12.5px; }
+  .ltot { display:flex; justify-content:space-between; align-items:baseline; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, var(--text, #fff) 5%, transparent); margin-bottom:4px; }
+  .ltot b { font-size:19px; }
+  .lgrp { font-size:12.5px; color:var(--muted); margin:12px 0 0; font-weight:600; }
   .card3 { background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:16px; box-shadow:0 1px 2px rgba(10,40,25,.05), 0 6px 18px rgba(10,40,25,.05); }
   .ostate { display:flex; gap:10px; align-items:center; padding:12px 16px; border-radius:14px; margin:0 0 14px; font-size:16px; background:color-mix(in srgb, var(--ok) 10%, var(--surface)); }
   .ostate.warn { background:color-mix(in srgb, var(--warn) 14%, var(--surface)); } .ostate.bad { background:color-mix(in srgb, var(--bad) 13%, var(--surface)); } .ostate .sdot { margin-top:0; }
@@ -2878,7 +2884,9 @@
         avgSlipPct: sl2.length ? sl2.reduce((a, x) => a + Number(x.slipPct), 0) / sl2.length : null, okMinPct: om.length ? 100 * om.filter(x => x.okMin).length / om.length : null, ms }; };
     // 10/12: doppie chance e colpaccio dentro conti e lista (il valore alla chiusura resta solo per ⭐, piano B e svago: per loro non si misura)
     const extras = [...(d.doppie || []), ...(d.colpaccio || []), ...(d.pacchetto || [])].map(x => ({ ...x, list: x.kind, clvPct: null }));   // 📦 17/12: + pacchetto dei feriali
-    d.items = [...(d.items || []), ...extras].sort((a, b) => Date.parse(b.commence_time) - Date.parse(a.commence_time));
+    // 19/12: la risposta e' in memoria (cache): prima si aggiungevano le extra allo STESSO oggetto a ogni apertura -> doppie chance,
+    // doppietta e pacchetto contati 2, 3 volte. Ora una copia nuova, l'originale non si tocca.
+    d = { ...d, items: [...(d.items || []), ...extras].sort((a, b) => Date.parse(b.commence_time) - Date.parse(a.commence_time)) };
     const realItems = (d.items || []).filter(x => String(x.at || '') >= REAL_SINCE), testItems = (d.items || []).filter(x => String(x.at || '') < REAL_SINCE);
     const RS = statsOf(realItems), TS = statsOf(testItems);
     const byL = k => { const z = RS.ms.filter(x => x.list === k); return z.length ? pct(z.reduce((a, x) => a + Number(x.clvPct), 0) / z.length, 1) + ' su ' + z.length : '—'; };
@@ -2941,7 +2949,25 @@
     // 4/12 (Christian: "fai ordine"): una riga per tipo, come era la giocata nella banca dati; il primo weekend a parte, in grigio
     const SC = window.__SCAL && window.__SCAL.pnl != null ? window.__SCAL : await getJson('/api/tracker/scalata').catch(() => null);
     const scRow = SC && SC.staked ? `<div class="prow"><span class="sdot info"></span><div><b>🪜 Scalata</b> <span class="muted tnum">puntati ${money(SC.staked)} · saldo ${signedMoney(SC.pnl)} · conto nella pagina Oggi</span></div></div>` : '';
-    const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato <small class="muted">· soldi veri dal 22/11</small></h4>${lrow('ok', '⭐ Stelle', grp('stelle'), 'favorita, vantaggio dal 5%')}${grp('pianoB').n ? lrow('info', '🅱️ Piano B', grp('pianoB'), 'fermo dal 6/12') : ''}${lrow('info', '🎈 Svago', grp('svago'), 'per divertimento')}${grp('sicure').n ? lrow('ok', '🎯 Sicure', grp('sicure'), 'favorite a quota bassa con valore, dal 13/12') : ''}${grp('doppia').n ? lrow('info', '🛡️ Doppia chance', grp('doppia'), '1 €, per divertimento') : ''}${grp('colpaccio').n ? lrow('info', '🎰 Doppietta', grp('colpaccio'), 'multipla di 2, 1 €') : ''}${grp('pacchetto').n ? lrow('info', '📦 Pacchetto dei feriali', grp('pacchetto'), 'le 2 migliori del momento, 1 €, dal 17/12') : ''}${scRow}${grp('fuori').n ? lrow('bad', '⚠️ Fuori regola', grp('fuori'), 'giocate fuori da ⭐, 🅱️ e 🎈') : ''}${grp('primo').n ? `<div style="opacity:.6">${lrow('', '🧪 Primo weekend', grp('primo'), 'prima delle regole: non le giudica')}</div>` : ''}</div>`;
+    // 19/12 (Christian: «qui come aggiustiamo?»): il pallino era fisso per tipo (verde/vuoto/rosso) e non diceva niente.
+    // Ora: totale in alto, saldo a destra colorato (verde guadagno, rosso perdita), due gruppi (con valore / per divertimento),
+    // «1 giocata» al singolare e la giocata fuori regola scritta per nome.
+    const nG = n => `${n} ${n === 1 ? 'giocata' : 'giocate'}`;
+    const lrow2 = (name, g, note, dim) => `<div class="lrow2${dim ? ' dim' : ''}"><div class="lrn"><b>${name}</b><small class="muted">${nG(g.n)}${note ? ' · ' + note : ''}</small></div>
+      <div class="lrv tnum">${g.settled ? `<b class="${cls(g.pnl)}">${signedMoney(g.pnl)}</b><small class="muted">${pct(g.roiPct, 0)}</small>` : '<small class="muted">in corso</small>'}</div></div>`;
+    const fuoriXs = realIt.filter(x => x.list === 'fuori'), fuoriNote = fuoriXs.slice(0, 2).map(x => esc(`${x.home} – ${x.away}`)).join(', ') + (fuoriXs.length > 2 ? '…' : '');
+    const VAL = [['⭐ Stelle', 'stelle', 'favorita, vantaggio dal 5%', true], ['🎯 Sicure', 'sicure', 'favorite a quota bassa, dal 13/12'], ['🅱️ Piano B', 'pianoB', 'fermo dal 6/12', false, true]];
+    const FUN = [['🎈 Svago', 'svago', '', true], ['🛡️ Doppia chance', 'doppia', '1 €'], ['🎰 Doppietta', 'colpaccio', 'multipla di 2, 1 €'], ['📦 Pacchetto dei feriali', 'pacchetto', '1 €, dal 17/12']];
+    const rowsOf = L => L.filter(([, k, , always]) => always || grp(k).n).map(([nm, k, note, , dim]) => lrow2(nm, grp(k), note, dim)).join('');
+    const scRow2 = SC && SC.staked ? `<div class="lrow2"><div class="lrn"><b>🪜 Scalata</b><small class="muted">puntati ${money(SC.staked)} · conto nella pagina Oggi</small></div><div class="lrv tnum"><b class="${cls(SC.pnl)}">${signedMoney(SC.pnl)}</b></div></div>` : '';
+    const allK = [...VAL, ...FUN].map(x => x[1]).concat('fuori'), tot = allK.reduce((a2, k) => { const g = grp(k); return { n: a2.n + g.n, pnl: a2.pnl + (g.settled ? g.pnl : 0) }; }, { n: 0, pnl: 0 });
+    const totPnl = tot.pnl + (SC && SC.staked ? Number(SC.pnl || 0) : 0);
+    const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 6px">Dove hai giocato <small class="muted">· soldi veri dal 22/11</small></h4>
+      <div class="ltot"><span>Totale · ${nG(tot.n)}</span><b class="tnum ${cls(totPnl)}">${signedMoney(totPnl)}</b></div>
+      <div class="lgrp">Con valore</div>${rowsOf(VAL)}
+      <div class="lgrp">Per divertimento</div>${rowsOf(FUN)}${scRow2}
+      ${fuoriXs.length ? `<div class="lgrp">Da evitare</div>${lrow2('⚠️ Fuori regola', grp('fuori'), fuoriNote || 'giocate fuori dalle liste')}` : ''}
+      ${grp('primo').n ? lrow2('🧪 Primo weekend', grp('primo'), 'prima delle regole: non le giudica', true) : ''}</div>`;
     const listsBox = L3 ? `<div class="block" style="margin:10px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato</h4>${lrow('ok', '⭐ Le liste del CRM', L3.stelle, 'Justice League, Prova e Coppe')}${lrow('info', '🎈 Svago', L3.svago, 'per divertimento, in media −7%')}${lrow(L3.fuori.n ? 'bad' : 'ok', '⚠️ Fuori lista', L3.fuori, 'in media perdono circa il 9%: meglio lo Svago')}</div>` : '';
     $('playedBox').innerHTML = listsBox2 + `<h3 style="margin-top:14px">Le giocate</h3>` + list
       // 8/12: "Il tuo valore" e "Tutti i numeri" in un riquadro solo
