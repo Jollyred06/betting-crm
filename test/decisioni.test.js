@@ -47,7 +47,7 @@ const s = A.spread([1, 3, 5, 7], [100, -100], [1, 3, 5, 7]);
 assert.ok(Math.abs(s.clvSd - Math.sqrt(20 / 3)) < 1e-9); assert.strictEqual(s.clvHalf1, 2); assert.strictEqual(s.clvHalf2, 6);
 // ogni idea punta a un gruppo che esiste nella banca dati
 const labels = new Set(A.summarize([{ odd: 2, edge_pct: 6, is_fav: true, is_draw: false, selection: 'home', commence_time: '2026-12-01T15:00:00Z', seen_at: '2026-12-01T10:00:00Z', hours_before: 5, result: 'won', clv_pct: 3, book: 'snai', sicura: true, sbo_edge: 1, sbo_new: true }]).profile.map(x => x.label));
-const all = ['Tutte', '📉 ⭐ con Pinnacle fermo o contro', '🎈 Svago con vantaggio sotto il 3%', '🎈 Svago a quota sotto 2,20', '🤖 ⭐ con IA Bet contro', '⚖️ ⭐ con tutti e tre d\'accordo', '🌙 ⭐ calcio d\'inizio dalle 18', '⭐ Favorita 8–12%', '⭐ trovata a meno di 2 ore dal via', '⭐ 4ª e oltre dello stesso girone', '🕐 ⭐ presto (6–12 ore)', '🕐 🎯 Sicure presto (6–12 ore)', '🎯 Sicure a quota 1,40–1,50', '🅢 ⭐ con SBOBet contro'];
+const all = ['Tutte', '⭐ con vantaggio 5–6%', '⭐ con vantaggio 12% e oltre', '📉 ⭐ con Pinnacle fermo o contro', '🎈 Svago con vantaggio sotto il 3%', '🎈 Svago a quota sotto 2,20', '🤖 ⭐ con IA Bet contro', '⚖️ ⭐ con tutti e tre d\'accordo', '🌙 ⭐ calcio d\'inizio dalle 18', '⭐ Favorita 8–12%', '⭐ trovata a meno di 2 ore dal via', '⭐ 4ª e oltre dello stesso girone', '🕐 ⭐ presto (6–12 ore)', '🕐 🎯 Sicure presto (6–12 ore)', '🎯 Sicure a quota 1,40–1,50', '🅢 ⭐ con SBOBet contro'];
 for (const i of D.IDEAS) assert.ok(all.includes(i.group), i.group);
 assert.ok(labels.has('Tutte'));
 // 🎈 19/12: le prove sulle Svago valgono solo dalla decisione in poi

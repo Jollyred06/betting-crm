@@ -187,7 +187,9 @@ function summarize(rows) {
     ['🎈 Svago con vantaggio sotto il 3%', r => r.svago && r.edge < 3], ['🎈 Svago a quota sotto 2,20', r => r.svago && r.odd < 2.2],
     ['🕐 ⭐ presto (6–12 ore)', r => isStar(r) && r.h > 6 && r.h <= 12.5], ['🕐 🎯 Sicure presto (6–12 ore)', r => r.sicura === true && r.h > 6 && r.h <= 12.5],
     ['📉 Pinnacle in calo', r => !r.is_draw && r.pr !== null && r.pr >= 1], ['📉 Pinnacle fermo o contro', r => !r.is_draw && r.pr !== null && r.pr < 1],
-    ['📉 ⭐ con Pinnacle in calo', r => isStar(r) && r.pr !== null && r.pr >= 1], ['📉 ⭐ con Pinnacle fermo o contro', r => isStar(r) && r.pr !== null && r.pr < 1],
+    ['📉 ⭐ con Pinnacle in calo', r => isStar(r) && r.pr !== null && r.pr >= 1],
+    // 📶 20/12 (Christian: «anche la selezione riusciamo a migliorarla?»): le ⭐ per fascia di vantaggio, per puntare in proporzione
+    ['⭐ con vantaggio 5–6%', r => isStar(r) && r.edge < 6], ['⭐ con vantaggio 12% e oltre', r => isStar(r) && r.edge >= 12], ['📉 ⭐ con Pinnacle fermo o contro', r => isStar(r) && r.pr !== null && r.pr < 1],
     ['👥 5+ siti sopra Pinnacle', r => r.ba !== null && r.ba >= 5], ['👤 1–2 siti sopra Pinnacle', r => r.ba !== null && r.ba >= 1 && r.ba <= 2],
   ];
   const profile = groups.map(([l, f]) => grp(l, f)).filter(g => g.n > 0);

@@ -1562,7 +1562,10 @@
     // ⚡ 17/12: ⭐ favorita con vantaggio 8–12% +25%, se Christian applica la decisione (il tetto della cassa resta)
     * (DEC.tre_accordo && r && r.best && !r.planB && !r.svago && treAccordo(r) ? 1.25 : 1)   // ⚖️ 19/12: tutti e tre i giudici d'accordo, se applicata
     * (DEC.fav812 && r && r.best && !r.planB && !r.svago && isFav(r) && r.selection !== 'draw' && Number(r.edge_pct) >= 8 && Number(r.edge_pct) < 12 ? 1.25 : 1)
-    * (r && r.sicPick && !r.best ? 1.25 : 1);   // 🎯 20/12 (Christian: «fai gli altri punti»): le Sicure al 2,5% della cassa (le ⭐ restano al 2%)
+    * (r && r.sicPick && !r.best ? 1.25 : 1)
+    // 📶 20/12: puntata in proporzione al vantaggio, se Christian applica le decisioni (⭐ 5–6% all'1%, dal 12% +25%)
+    * (DEC.vant56 && r && r.best && !r.planB && !r.svago && Number(r.edge_pct) < 6 ? 0.5 : 1)
+    * (DEC.vant12 && r && r.best && !r.planB && !r.svago && Number(r.edge_pct) >= 12 ? 1.25 : 1);   // 🎯 20/12 (Christian: «fai gli altri punti»): le Sicure al 2,5% della cassa (le ⭐ restano al 2%)
   function stakeOf(odd, p, bank = BANK, boost = 1) {
     odd = Number(odd); p = Number(p);
     // 21/11 sera (backup): il valore annunciato al 2-4% alla chiusura vale ~1,8% -> Kelly lo conta al 60%; dal 4% in su all'85%

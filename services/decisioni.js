@@ -55,6 +55,14 @@ const IDEAS = [
   { id: 'pinContro', ic: '📉', title: '⭐ con Pinnacle fermo o contro', group: '📉 ⭐ con Pinnacle fermo o contro', thr: 0, minN: 30, now: 'puntata normale',
     question: 'se Pinnacle non sta abbassando la quota della nostra scelta, la ⭐ ha ancora valore?',
     yes: { text: 'Nessun cambio: le ⭐ valgono anche senza Pinnacle in calo' }, no: { text: 'Quando Pinnacle è fermo o contro, la ⭐ va a 1 €', flag: 'pin_contro' } },
+  // 📶 20/12 (Christian: «anche la selezione...» -> «prepara»): ⭐ al 5–6% +2,4% alla chiusura su 55, al 6–8% +7,5%, dall'8% +8,9%:
+  // si punta in proporzione al valore. Soglia +5%: sotto, la ⭐ va all'1% della cassa; sopra il 12%, se regge, al 2,5%
+  { id: 'vant56', ic: '📶', title: '⭐ con vantaggio 5–6%', group: '⭐ con vantaggio 5–6%', thr: 5, minN: 40, now: '2% della cassa',
+    question: 'le ⭐ con vantaggio 5–6% valgono alla chiusura almeno +5% come le altre?',
+    yes: { text: 'Nessun cambio: anche al 5–6% valgono come le altre ⭐' }, no: { text: 'Le ⭐ con vantaggio 5–6% puntano l\'1% della cassa', flag: 'vant56' } },
+  { id: 'vant12', ic: '📶', title: '⭐ con vantaggio 12% e oltre', group: '⭐ con vantaggio 12% e oltre', thr: 5, minN: 30, now: '2% della cassa',
+    question: 'le ⭐ con vantaggio dal 12% valgono alla chiusura sicuramente più di +5%?',
+    yes: { text: 'Le ⭐ con vantaggio dal 12% puntano il 25% in più', flag: 'vant12' }, no: { text: 'Nessun aumento: dal 12% valgono come le altre ⭐' } },
 ];
 
 /** 📜 Le regole nate dai dati prima di questa pagina (dai commenti nel codice e dalle decisioni prese con Christian). */
