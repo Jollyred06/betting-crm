@@ -95,7 +95,7 @@ function pickScalata(cands, stake = 0) {
 }
 function reasonsOf(x) {
   const r = [`vince il ${Math.round(100 * x.prob)}%`, `paga +${x.edgePct.toFixed(1).replace('.', ',')}% più del giusto`];
-  if (x.isFav) r.push('🤝 favorita (IA d\'accordo)'); if (x.isHome) r.push('in casa'); if (x.isMajor) r.push('campionato serio');
+  if (x.isFav) r.push('⭐ favorita per Pinnacle');   // 20/12 sera: non piu' «IA d'accordo» (era la vecchia IA) if (x.isHome) r.push('in casa'); if (x.isMajor) r.push('campionato serio');
   if (x.movedPts !== null && x.movedPts !== undefined && Math.abs(x.movedPts) < 2) r.push('quota ferma');
   return r;
 }

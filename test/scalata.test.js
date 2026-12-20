@@ -10,7 +10,7 @@ const c = [
   { event_id: 'e', odd: 1.35, edgePct: 9, prob: 0.81, isFav: true }                                                   // sotto 1,40: fuori
 ];
 assert.deepStrictEqual(S.pickScalata(c).map(x => x.event_id), ['b', 'f']);
-assert.ok(S.reasonsOf({ ...c[1], movedPts: 0.5 }).some(r => /IA d'accordo/.test(r)));
+assert.ok(S.reasonsOf({ ...c[1], movedPts: 0.5 }).some(r => /favorita per Pinnacle/.test(r)));
 // 26/11: Paroli 1-2-4. persa 1 €, vinta 1 € a 2,5 (+1,5) -> 2 €, vinta (+3) -> 4 €, aperta
 const day = i => `2026-11-${String(22 + i).padStart(2, '0')}`;
 const L = S.ladder([{ day: day(0), odd: 2.5, result: 'lost' }, { day: day(1), odd: 2.5, result: 'won' }, { day: day(2), odd: 2.5, result: 'won' }, { day: day(3), odd: 2.5, result: null }]);

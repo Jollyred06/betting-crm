@@ -1095,7 +1095,8 @@
       LAZY.mis = async () => { const [BR2, CA2, OP2, BK2] = await Promise.all(['brain', 'calibration', 'opinion', 'books'].map(k => getJson('/api/tracker/' + k).catch(() => null)));
         // 15/12 (Christian: "sistema tu"): in vista il pronostico IA e i siti; gli studi di novembre (cervello, storico, secondo parere,
         // prove sulla carta con i vecchi nomi) in un archivio chiuso: non cambiano le regole di adesso, i dati restano
-        return guessCard(GU) + booksCard(BK2) + `<details class="fold quiet"><summary><span>🗄️ Archivio studi</span><small>cervello, storico, secondo parere e prove sulla carta di novembre: non cambiano le regole di adesso</small></summary>${brainCard(BR2) + storicoCard(CA2) + parereCard(OP2) + paperCard(i)}</details>`; };
+        const JG = await getJson('/api/tracker/giudici').catch(() => null);
+        return iaBetCard(JG) + booksCard(BK2) + `<details class="fold quiet"><summary><span>🗄️ Archivio studi</span><small>IA vecchia (usava Pinnacle), cervello, storico, secondo parere e prove sulla carta di novembre: non cambiano le regole di adesso</small></summary>${guessCard(GU)}${brainCard(BR2) + storicoCard(CA2) + parereCard(OP2) + paperCard(i)}</details>`; };
       void BR; void CA; void OP; void BK;
       void TM; void AU; void L; void b;
       loadAnNow();
@@ -1447,11 +1448,23 @@
       ${rows || `<p class="muted">${(D.reads || []).length ? 'Nessuna doppia chance ha superato il 2% finora: con la pausa per le nazionali i campionati maggiori sono quasi fermi, il test vero parte con il weekend.' : 'Ancora nessuna lettura: la prima è dopo la scansione delle 17.'}</p>`}</details>`;
   }
   const liveDay = t => { const d = t ? new Date(t) : null; return d && !isNaN(d) ? d.toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric', timeZone: 'Europe/Rome' }) : '15/11'; };
+  // 🤖 20/12 sera: la scheda di IA Bet (l'unica IA): quante ne indovina contro Pinnacle, cosa guarda, quanto conosce
+  function iaBetCard(JG) {
+    const S = JG && JG.iaBet; if (!S) return '';
+    const E = S.exam, sx = JG.sboExam;
+    const tiles = E ? `<div class="jgrid"><div><small>🤖 IA Bet</small><b>${num(E.iaPct, 1)}%</b></div><div><small>Pinnacle</small><b>${num(E.pinPct, 1)}%</b></div><div><small>d'accordo</small><b>${E.agreePct}%</b></div></div>` : '';
+    return `<details class="fold" open><summary><span>🤖 IA Bet</span><small>l'IA del CRM: guarda solo il campo, mai le quote</small></summary>
+      <p class="muted" style="font-size:14px;margin:2px 0 8px">Impara da sola dalle partite giocate: gol, tiri in porta, xG (gol attesi), forza delle squadre, classifica e motivazione, forma, testa a testa, coppa o campionato, giorni di riposo. Non usa le quote di nessun sito, quindi è un parere davvero diverso da Pinnacle.</p>
+      ${tiles}
+      <p class="muted" style="font-size:13.5px;margin:6px 0 0">${E ? `Esiti indovinati negli ultimi ${E.days} giorni, su ${num(E.n, 0)} partite che conosce. Quando non è d'accordo con Pinnacle: ha ragione IA Bet ${E.iaRightWhenDiff} volte, Pinnacle ${E.pinRightWhenDiff}. Conosce il ${E.coveragePct}% delle partite che vedi.` : 'L\'esame parte appena conosce abbastanza partite.'}
+      Impara da ${num(S.matches || 0, 0)} partite${S.withXg ? `, ${num(S.withXg, 0)} con gli xG` : ''}, e cresce ogni giorno con tutte quelle lette.</p>
+      <p class="muted" style="font-size:13.5px;margin:6px 0 0">Come si usa: è il terzo giudice nella riga ⚖️ di ogni ⭐ (Pinnacle · 🅢 SBOBet · 🤖 IA Bet). Le puntate cambiano solo con le ⚡ Decisioni (per esempio «⭐ con IA Bet contro»).</p></details>`;
+  }
   function guessCard(G) {
     if (!G || !G.all || !G.all.n) return '';
     const line = (t, lab) => t && t.n ? `<div class="prow"><span class="sdot ${t.hit >= t.expected ? 'ok' : 'warn'}"></span><div><b>${lab}</b> <span class="muted tnum">indovinati ${t.hit} su ${t.n} (${num(t.pct, 0)}%) · attesi ${num(t.expPct, 0)}%</span></div></div>` : `<div class="prow"><span class="sdot info"></span><div><b>${lab}</b> <span class="muted">ancora nessuna partita chiusa</span></div></div>`;
     const rec = (G.recent || []).slice(0, 6).map(x => `<div class="prow"><span class="sdot ${x.hit ? 'ok' : 'bad'}"></span><div><b>${esc(x.home)} – ${esc(x.away)}</b> <span class="muted tnum">IA ${x.ai || x.pick}${x.ai ? (x.aiHit ? ' ✅' : ' ❌') : ''} · Pinnacle ${x.pick}${x.hit ? ' ✅' : ' ❌'} · finita ${esc(x.score)}</span></div></div>`).join('');
-    return `<details class="fold" open><summary><span>🤖 Pronostico IA</span><small>quante ne indovina, contro Pinnacle</small></summary>
+    return `<details class="fold"><summary><span>🗄️ IA vecchia (usava Pinnacle)</span><small>fino al 19/12; l'IA di adesso è 🤖 IA Bet</small></summary>
       <p class="muted" style="font-size:14px;">Su ogni partita due pronostici: Pinnacle (l'esito più probabile alla prima lettura) e l'IA, che mescola sette modi di leggere la partita e dopo ogni risultato si fida di più di quelli che hanno sbagliato meno. Impara da tutte le partite che il CRM vede finire, circa 125 al giorno. Si vede chi indovina di più. Non è un consiglio di gioco: per guadagnare conta la quota.</p>
       ${G.ai ? line(G.ai.live, '🤖 IA dal vivo (dal ' + liveDay(G.liveSince) + ')') + line(G.live, 'Pinnacle dal vivo (dal ' + liveDay(G.liveSince) + ')') + line(G.ai.all, '🤖 IA sulle partite con segnale (le più equilibrate)') : ''}${line(G.all, 'Pinnacle sulle partite con segnale (le più equilibrate)')}${G.ai && G.ai.seen && G.ai.seen.n ? line(G.ai.seen, '🤖 IA su tutte le partite viste') : ''}${G.seen && G.seen.n ? line(G.seen, 'Pinnacle su tutte le partite viste') : ''}${G.ai && G.ai.sure && G.ai.sure.n ? line(G.ai.sure, `🤖 IA sicure (favorita sopra il ${num(100 * (G.ai.sureMin || 0.6), 0)}%)`) + `<p class="muted" style="font-size:13px;margin:2px 0 6px">Quando l'IA dà a un esito almeno il 60% indovina circa 3 volte su 4, ma le quote sono basse (in media 1,35): da sole non fanno guadagnare. Servono a capire quando l'IA è affidabile.</p>` : ''}
       ${G.ai && G.ai.weights ? `<p style="font-size:14px;margin:8px 0 2px;"><b>Di cosa si fida adesso</b> <span class="muted">(imparato da ${G.ai.learnedOn} risultati, si aggiorna a ogni partita finita${G.ai.withElo !== undefined ? `; forza delle squadre nota per ${G.ai.withElo}` : ''}${G.ai.ownN ? `; taratura dal nostro database su ${G.ai.ownN} partite` : ''})</span></p>` + Object.entries(G.ai.weights).sort((a, b) => b[1] - a[1]).map(([k, w]) => `<div class="wbar"><span>${esc(G.ai.names[k] || k)}</span><i style="width:${Math.max(2, Math.round(100 * w))}%"></i><b class="tnum">${num(100 * w, 1)}%</b></div>`).join('') : ''}
@@ -1745,8 +1758,7 @@
     const ringsOn = !no && !!edgeRings(r);   // 7/12: con i cerchi il vantaggio e' quello sulla quota da giocare: niente secondo numero diverso
     if (p > 0 && p < 1) L.push(`📊 Vince circa <b>${num(p * 10, 0)} volte su 10</b>${ringsOn ? '' : ` · vantaggio <b>${pct(r.edge_pct)}</b>`}${m && m.dir === 'contro' ? ' · <b class="neg">📉 mercato contro</b>' : m && m.dir === 'con' ? ' · <b class="pos">📈 mercato con noi</b>' : ''}`);
     if (!no && r.selection !== 'draw' && Number(r.draw_prob) >= 0.28) L.push(`⚠️ Pareggio ${num(r.draw_prob * 100, 0)}%: con un pari perdi`);
-    if (r.guess) { const ai = r.guess.ai ? r.guess.ai.pick : r.guess.pick, pin = r.guess.pick;
-      L.push(ai === pin && pin === r.pick ? `🤝 IA e Pinnacle d'accordo` : `🤖 IA dice <b>${esc(ai)}</b>, Pinnacle <b>${esc(pin)}</b>`); }
+    // 20/12 sera: niente piu' vecchia IA qui; i tre giudici (con 🤖 IA Bet) stanno nella riga ⚖️ della scheda
     const k = /<small[^>]*>([\s\S]*?)<\/small>/.exec(full || ''), st = /Punta <b>([\d.,]+) €/.exec(full || '');
     if (k && st) L.push(`💶 ${st[1]} €: ${String(k[1]).replace(/<[^>]+>/g, '').replace(/\s*\([^)]*\)\s*$/, '').trim()}`);
     const iso = !no && isoChip(r); if (iso) L.push('⚠️ Quota molto più alta degli altri siti: controlla che ci sia ancora');
@@ -2177,7 +2189,7 @@
     const t = [];
     if (r.planB) t.push(`🅱️ <b>piano B</b> · nessuna ⭐ del canone nelle stesse ore: vantaggio più basso (3–5%), sempre 1 €`);
     if (isLearn(r)) t.push(`🧠 <b>scelta dall'IA</b> (tra le ⭐ quelle che rendono di più)`);
-    if (isFav(r)) t.push(`🎯 <b>favorita</b> · ${r.guess.ai && r.guess.ai.pick === r.pick ? 'Pinnacle e IA d\'accordo' : 'per Pinnacle'}`);
+    if (isFav(r)) t.push(`🎯 <b>favorita</b> per Pinnacle`);
     return t.length ? `<div class="favtag">${t.join('<br>')}</div>` : '';
   }
   // 6/12 (Christian: "voglio guadagnare ogni giorno"): il numero che conta e' la settimana e il mese, non il giorno.
@@ -2573,7 +2585,9 @@
     if (it && (r.played || r.skipped)) return doneCard(r);
     const guessHtml = `
             ${r.guess ? (() => { const m = String(r.result_score || '').match(/(\d+)\s*-\s*(\d+)/), out = m ? (+m[1] > +m[2] ? '1' : +m[1] === +m[2] ? 'X' : '2') : null, mark = p => out ? (p === out ? ' ✅' : ' ❌') : '';
-              return `<small class="guess">🤖 Pronostico IA: <b>${r.guess.ai ? r.guess.ai.pick : r.guess.pick}</b> (${num(100 * (r.guess.ai ? r.guess.ai.prob : r.guess.prob), 0)}%)${mark(r.guess.ai ? r.guess.ai.pick : r.guess.pick)} · Pinnacle: ${r.guess.pick}${mark(r.guess.pick)}${r.guess.ai ? agreeTag(r.guess.ai.pick, r.guess.pick, r.pick) : ''}</small>`; })() : ''}`;
+              // 20/12 sera (Christian: «l'IA è indipendente, aggiustiamo anche qui?»): un'IA sola, IA Bet; la vecchia (che usava Pinnacle) va in archivio
+              const J = r.judges || r.guess.judges || null, ib = J && J.iab && J.iab.known ? J.iab : null, sb = J && J.sbo ? J.sbo : null;
+              return `<small class="guess">⚖️ Pinnacle: <b>${r.guess.pick}</b>${mark(r.guess.pick)}${sb ? ` · 🅢 SBOBet: <b>${sb.pick}</b>${mark(sb.pick)}` : ''} · 🤖 IA Bet: ${ib ? `<b>${ib.pick}</b> (${num(100 * ib.prob, 0)}%)${mark(ib.pick)}` : '<span class="muted">non conosce le squadre</span>'}</small>`; })() : ''}`;
     // 25/11 (analisi backup): tra le ⭐ quelle sull'esito favorito da Pinnacle rendono di piu' (+6,4% contro +4,1%, stabile nei due periodi);
     // l'IA dice quasi sempre lo stesso esito di Pinnacle, quindi e' un solo segno, non due. Resta la riga IA/Pinnacle di sempre.
     const favHtml = r.best ? starTags(r) : '';
@@ -2625,10 +2639,10 @@
     const head = r.played ? `<div class="vbadge go">✅ GIOCATA${kind ? ' · ' + kind : ''}</div>` : `<div class="vbadge no">🚫 NON GIOCATA · ${esc(r.skipped.label)}</div>`;
     const pl = r.played, stake = pl && Number(pl.stake) > 0 ? money(Number(pl.stake)) : null;
     const line = pl ? `<div class="ostake"><b>${esc(pickLong(r))}</b><br>💶 ${stake ? `<b>${stake}</b> ` : ''}su <b>${esc(pl.book)}</b> a <b>${num(pl.odd, 2)}</b></div>` : `<div class="ostake"><b>${esc(pickLong(r))}</b> su ${esc(r.play ? r.play.book : r.book)}</div>`;
-    const agree = r.guess && r.guess.ai && r.guess.ai.pick === r.pick && r.guess.pick === r.pick ? '<small class="muted">🤝 IA e Pinnacle d\'accordo</small>' : '';
+    const agree = '';   // 20/12 sera: la vecchia IA non si mostra piu' (i giudici sono nella riga ⚖️)
     const res = r.result === 'won' || r.result === 'lost' ? `<div class="foot"><span class="chip ${r.result}">${r.result === 'won' ? 'vinta' : 'persa'} ${esc(r.result_score || '')}</span></div>` : r.result === 'void' ? '<div class="foot"><span class="chip">annullata/rinviata: non conta</span></div>' : '';
     const det = `<details class="why"><summary>dettagli</summary><div class="whymini">
-        ${r.guess ? `<div>🤖 IA <b>${r.guess.ai ? r.guess.ai.pick : r.guess.pick}</b> · Pinnacle <b>${r.guess.pick}</b></div>` : ''}
+        ${r.guess ? (() => { const J = r.judges || r.guess.judges, ib = J && J.iab && J.iab.known ? J.iab : null; return `<div>⚖️ Pinnacle <b>${r.guess.pick}</b>${J && J.sbo ? ` · 🅢 SBOBet <b>${J.sbo.pick}</b>` : ''} · 🤖 IA Bet ${ib ? `<b>${ib.pick}</b>` : '<span class="muted">—</span>'}</div>`; })() : ''}
         ${r.alt && Object.keys(r.alt).length ? `<div>🏪 Quote viste: ${Object.entries(r.alt).map(([b, v]) => `${esc(b)} ${num(v, 2)}`).join(' · ')}</div>` : ''}
         <div>📊 Vantaggio ${pct(r.edge_pct)}${r.clv_pct !== null && r.clv_pct !== undefined ? ` · <span class="${cls(r.clv_pct)}">${pct(r.clv_pct)} alla chiusura</span>` : ' · chiusura da misurare'}</div>
         <div class="muted">${esc(r.league || '')}</div></div>${liveLink(r.home, r.away)}${playActions(r)}</details>`;
