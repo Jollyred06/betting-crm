@@ -354,7 +354,7 @@
 .bcform{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 0 12px}.bcform label{display:flex;flex-direction:column;gap:3px;font-size:13.5px;color:var(--muted)}.bcform label span{display:flex;align-items:center;gap:4px;color:var(--ink)}.bcform input{width:100%;font-size:17px}.bcform button{grid-column:1 / -1;justify-self:start}
 .agfold>summary{cursor:pointer;list-style:none;margin-top:8px}.agfold>summary::-webkit-details-marker{display:none}
 .golive{display:inline-block;margin-top:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;font-weight:700;text-decoration:none}#obxPill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:60;background:#1d2a24;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:13.5px;box-shadow:0 4px 14px rgba(0,0,0,.35);max-width:92vw;text-align:center}#obxPill.warn{border-color:#e0b45a;color:#e0b45a}
-.golive.sm{margin-top:5px;padding:3px 10px;font-size:12.5px;font-weight:600}.mine2 .pm b.pk{display:inline;margin:0;font-size:13px;color:var(--ink)}.mine2 .mrinv{display:block;margin-top:3px;line-height:1.35}.mine2 .cl2{display:block;margin-top:3px}.mine2 .pm>small{display:block}.mine2 .golive.sm{margin-top:6px}.mine2 .mrow{margin-top:6px;font-size:13px}.mine2 .mrow .tlink{font-size:13px}.mine2 .mform{gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.mine2 .mform input{width:46px;text-align:center;padding:6px 4px;font-size:16px}.mine2 .mform i{font-style:normal;color:var(--muted)}.mine2 .mform .mt{font-size:12.5px;color:var(--muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mine2 .mman{display:block;margin-top:4px}.mine2 .mleg{margin-top:4px}.mine2 .mleg .mrow{margin:2px 0 0 24px}.mine2 .mleg .mform{margin-left:0}.mine2 .pr2{text-align:right;white-space:nowrap;line-height:1.35}.mine2 .pr2 small{display:block;font-size:13.5px}.mine2 .pr2 b{display:block;font-size:14.5px}.mnote{font-size:12.5px;margin:8px 0 0}
+.golive.sm{margin-top:5px;padding:3px 10px;font-size:12.5px;font-weight:600}.warnt{color:var(--warn,#e0b341)}.mine2 .pm b.pk{display:inline;margin:0;font-size:13px;color:var(--ink)}.mine2 .mrinv{display:block;margin-top:3px;line-height:1.35}.mine2 .cl2{display:block;margin-top:3px}.mine2 .pm>small{display:block}.mine2 .golive.sm{margin-top:6px}.mine2 .mrow{margin-top:6px;font-size:13px}.mine2 .mrow .tlink{font-size:13px}.mine2 .mform{gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.mine2 .mform input{width:46px;text-align:center;padding:6px 4px;font-size:16px}.mine2 .mform i{font-style:normal;color:var(--muted)}.mine2 .mform .mt{font-size:12.5px;color:var(--muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mine2 .mman{display:block;margin-top:4px}.mine2 .mleg{margin-top:4px}.mine2 .mleg .mrow{margin:2px 0 0 24px}.mine2 .mleg .mform{margin-left:0}.mine2 .pr2{text-align:right;white-space:nowrap;line-height:1.35}.mine2 .pr2 small{display:block;font-size:13.5px}.mine2 .pr2 b{display:block;font-size:14.5px}.mnote{font-size:12.5px;margin:8px 0 0}
 .golive.on{border-color:#e5675b;color:#ff8a7f;background:rgba(229,103,91,.12)}
 .pm .bi{font-weight:700;color:var(--ink)}.dcl{display:block;margin-top:3px}.dcres{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}.dcl .bi{font-weight:700;color:var(--ink)}.dcl .bi.pos{color:var(--ok)}.dcsign.sm{display:inline-block;min-width:auto;height:auto;padding:1px 7px;font:800 13px/1.4 var(--body);border-radius:7px;margin-right:4px}
 .fold summary small .act{color:var(--ok);font-weight:800}
@@ -1561,7 +1561,8 @@
   const boostOf = (r, odd) => (BOOST2530 && BOOST2530.active && r && r.best && !r.planB && !r.svago && Number(odd) >= 2.5 && Number(odd) <= 3 ? BOOST2530.factor : 1)
     // ⚡ 17/12: ⭐ favorita con vantaggio 8–12% +25%, se Christian applica la decisione (il tetto della cassa resta)
     * (DEC.tre_accordo && r && r.best && !r.planB && !r.svago && treAccordo(r) ? 1.25 : 1)   // ⚖️ 19/12: tutti e tre i giudici d'accordo, se applicata
-    * (DEC.fav812 && r && r.best && !r.planB && !r.svago && isFav(r) && r.selection !== 'draw' && Number(r.edge_pct) >= 8 && Number(r.edge_pct) < 12 ? 1.25 : 1);
+    * (DEC.fav812 && r && r.best && !r.planB && !r.svago && isFav(r) && r.selection !== 'draw' && Number(r.edge_pct) >= 8 && Number(r.edge_pct) < 12 ? 1.25 : 1)
+    * (r && r.sicPick && !r.best ? 1.25 : 1);   // 🎯 20/12 (Christian: «fai gli altri punti»): le Sicure al 2,5% della cassa (le ⭐ restano al 2%)
   function stakeOf(odd, p, bank = BANK, boost = 1) {
     odd = Number(odd); p = Number(p);
     // 21/11 sera (backup): il valore annunciato al 2-4% alla chiusura vale ~1,8% -> Kelly lo conta al 60%; dal 4% in su all'85%
@@ -2010,13 +2011,18 @@
   }
   function bookCashHtml() {
     if (!BOOKCASH) return '';
-    const info = b => b.saldo === null ? 'scrivi quanto c\'è adesso sul sito' : `${b.open ? `in gioco ${num(b.open, 2)} € · ` : ''}${b.bets ? `${b.bets} giocate, ${signedMoney(b.pnl)}` : 'nessuna giocata'}${b.deposit != null ? ` · versato ${num(b.deposit, 2)} €` : ''} · scritto il ${new Date(b.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`;
-    const rows = BOOKCASH.books.map(b => `<details class="bcrow"><summary><span class="sdot ${b.saldo === null ? 'info' : b.saldo >= 5 ? 'ok' : 'warn'}"></span><span class="bcn"><b>${esc(b.name)}</b><small class="muted tnum">${info(b)}</small></span><b class="bcv num">${b.saldo === null ? '–' : num(b.saldo, 2) + ' €'}</b><span class="bced">✏️</span></summary>
+    // 🏦 20/12 (Christian: «gestire meglio la cassa»): quanto conviene tenere su ogni sito (dove arrivano ⭐ e 🎯) e saldi da riscrivere
+    const TG = BOOKCASH.target || null, old = b => b.saldo !== null && b.writtenDays != null && b.writtenDays > 7;
+    const tgt = b => TG && TG[b.key] ? ` · <span class="${Math.abs((b.saldo || 0) + (b.open || 0) - TG[b.key].eur) > 5 ? 'warnt' : ''}">consigliati ${num(TG[b.key].eur, 0)} € (${TG[b.key].pct}%)</span>` : '';
+    const info = b => b.saldo === null ? 'scrivi quanto c\'è adesso sul sito' : `${b.open ? `in gioco ${num(b.open, 2)} € · ` : ''}${b.bets ? `${b.bets} giocate, ${signedMoney(b.pnl)}` : 'nessuna giocata'}${b.deposit != null ? ` · versato ${num(b.deposit, 2)} €` : ''} · ${old(b) ? `<b class="neg">saldo scritto ${b.writtenDays} giorni fa: riscrivilo</b>` : `scritto il ${new Date(b.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`}${tgt(b)}`;
+    const mv = (BOOKCASH.moves || []).map(m => `sposta circa <b>${num(m.eur, 0)} €</b> da ${esc(m.from)} a ${esc(m.to)}`).join(' e ');
+    const rows = BOOKCASH.books.map(b => `<details class="bcrow"><summary><span class="sdot ${b.saldo === null || old(b) ? 'warn' : b.saldo >= 5 ? 'ok' : 'warn'}"></span><span class="bcn"><b>${esc(b.name)}</b><small class="muted tnum">${info(b)}</small></span><b class="bcv num">${b.saldo === null ? '–' : num(b.saldo, 2) + ' €'}</b><span class="bced">✏️</span></summary>
       <div class="bcform"><label>Saldo sul sito <span><input autocomplete="off" id="bc_${b.key}" type="number" inputmode="decimal" min="0" step="1" value="" placeholder="${b.saldo === null ? 'saldo' : num(b.saldo, 2)}"> €</span></label>
         <label>Versato, bonus o prelevato <span><input autocomplete="off" id="bv_${b.key}" type="number" inputmode="decimal" step="0.01" value="" placeholder="50 o -20"> €</span></label>
         <button class="chipbtn" onclick="saveBookCash('${b.key}', this)">Salva</button></div></details>`).join('');
     return `<h4 class="sechead" style="margin:16px 0 6px">🏦 Saldo per sito ${BOOKCASH.total !== null ? `<small class="muted tnum">· totale ${num(BOOKCASH.total, 2)} €</small>` : ''}</h4>
       <div class="card3 bcbox">${rows}</div>
+      ${TG ? `<p class="muted" style="font-size:13px;margin:6px 2px 0;">🎯 <b>Dove tenere i soldi:</b> in proporzione a dove sono arrivate ⭐ e 🎯 negli ultimi 30 giorni (almeno il 10% per sito)${mv ? `: ${mv}` : ': va già bene così'}. Se un sito ti ha limitato le puntate, non mandarci soldi.</p>` : ''}
       <p class="muted" style="font-size:13px;margin:6px 2px 0;">Il CRM aggiorna i saldi da solo con le giocate. Tocca ✏️ se non tornano, o se hai versato, preso un bonus o prelevato (+ versato, − prelevato): così non conta come vincita.</p>`;
   }
   // 22/11: "l'ho giocata a 1,96": la quota vera della giocata della scalata (il saldo si calcola con questa)
@@ -2743,7 +2749,9 @@
     const box = btn ? btn.closest('.playform') : $('pf-' + id), q = c => box.querySelector(c);
     const r = sigById[id], odd = parseFloat(String(q('.f-odd').value).replace(',', '.')), stake = parseFloat(String(q('.f-stake').value).replace(',', '.')), book = q('.f-book').value;
     if (r && offRule(r) && !confirm('Questa partita è fuori dalle regole (' + (r.selection === 'draw' ? 'pareggio' : 'non da giocare') + '). Vuoi segnarla lo stesso?')) return;
-    if (r && r.min_odd && odd < r.min_odd && !confirm(`La quota ${num(odd, 2)} è sotto la minima ${num(r.min_odd, 2)}: il segnale non avrebbe valore. Salvo lo stesso?`)) return;
+    // 20/12 (Christian: «gestire meglio la cassa»): sotto la minima non si gioca. Il salvataggio non si blocca (se e' gia' giocata sul sito
+    // va segnata, se no la cassa non torna), ma la domanda dice chiaro cosa fare
+    if (r && r.min_odd && odd < r.min_odd && !confirm(`⛔ ${num(odd, 2)} è sotto la quota minima ${num(r.min_odd, 2)}: a questa quota la partita non ha valore.\n\nSe NON l'hai ancora giocata: tocca Annulla e non giocarla.\nSe l'hai GIÀ giocata sul sito: tocca OK e la segno, così la cassa torna.`)) return;
     if (!(await ensureKey())) return;
     // subito sulla scheda (senza aspettare il server); se il salvataggio non riesce si torna indietro e si avvisa
     const pl = { book, odd }; if (r) r.played = pl;

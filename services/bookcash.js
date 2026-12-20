@@ -84,6 +84,13 @@ async function getBookCash(pool, { nowMs = Date.now() } = {}) {
   const known = books.filter(b => b.saldo !== null), r2 = x => Math.round(x * 100) / 100;
   const deposited = known.reduce((a, b) => a + (b.deposit || 0), 0), now = known.reduce((a, b) => a + b.saldo + (b.open || 0), 0);
   const out = { books, total: known.length ? r2(known.reduce((a, b) => a + b.saldo, 0)) : null, deposited: known.length ? r2(deposited) : null, realPnl: known.length ? r2(now - deposited) : null };
+  // 🏦 20/12: dove servono i soldi (⭐ e 🎯 proposte negli ultimi 30 giorni per sito) e da quanto non scrivi il saldo vero
+  try {
+    const q = await pool.query(`SELECT lower(regexp_replace(book, '[^A-Za-z0-9]', '', 'g')) AS k, count(*) AS n FROM ai_db WHERE (best OR sicura) AND seen_at >= to_timestamp($1::double precision / 1000) - INTERVAL '30 days' GROUP BY 1`, [nowMs]);
+    const share = {}; for (const r of q.rows) { const k = r.k === '888sportit' ? '888sport' : r.k; share[k] = (share[k] || 0) + Number(r.n); }
+    out.target = targetOf(share, books, r2(now)); out.moves = movesOf(books, out.target);
+  } catch (e) { /* facoltativo */ }
+  for (const b of books) { const last = [...(st.log || [])].reverse().find(l => l.book === b.key); b.writtenDays = last ? Math.floor((nowMs - Date.parse(last.at)) / 86400000) : null; }
   // 13/12 sera (Christian: "ok" al 2% della cassa con freno): il massimo raggiunto, misurato sul guadagno (cosi' versamenti e prelievi
   // non sembrano vincite o perdite). Freno quando la cassa e' scesa del 20% sotto il massimo: la puntata passa dal 2% all'1%.
   if (known.length) try {
@@ -93,6 +100,26 @@ async function getBookCash(pool, { nowMs = Date.now() } = {}) {
   } catch (e) { /* facoltativo */ }
   return out;
 }
+/**
+ * 🏦 20/12 (Christian: «gestire meglio la cassa che abbiamo a disposizione»): dove servono i soldi. Le ⭐ e le 🎯 degli ultimi
+ * 30 giorni per sito (proposte dal CRM sui tuoi siti) danno la quota ideale di cassa; un sito senza proposte tiene il minimo (10%).
+ * Puro: share = { snai: 25, eurobet: 3, ... } (proposte), cash = cassa totale. Ritorna { book: { pct, eur } }.
+ */
+function targetOf(share, books, cash) {
+  const keys = books.map(b => b.key), tot = keys.reduce((a, k) => a + (Number(share[k]) || 0), 0);
+  if (!(tot >= 10) || !(cash > 0)) return null;   // pochi dati: nessun consiglio
+  const MIN = 0.10, raw = Object.fromEntries(keys.map(k => [k, Math.max(MIN, (Number(share[k]) || 0) / tot)])), sum = Object.values(raw).reduce((a, x) => a + x, 0);
+  return Object.fromEntries(keys.map(k => { const pct = raw[k] / sum; return [k, { pct: Math.round(pct * 100), eur: Math.round(cash * pct), n: Number(share[k]) || 0 }]; }));
+}
+/** Puro: quanto spostare (al massimo 2 movimenti, dal sito con piu' soldi in eccesso a quello che ne ha meno), sopra i 5 €. */
+function movesOf(books, target) {
+  if (!target) return [];
+  const d = books.filter(b => b.saldo !== null && target[b.key]).map(b => ({ key: b.key, name: b.name, diff: Math.round((b.saldo + (b.open || 0)) - target[b.key].eur) }));
+  const give = d.filter(x => x.diff > 5).sort((a, b) => b.diff - a.diff), take = d.filter(x => x.diff < -5).sort((a, b) => a.diff - b.diff), out = [];
+  while (give.length && take.length && out.length < 2) { const g = give[0], t = take[0], eur = Math.min(g.diff, -t.diff); out.push({ from: g.name, to: t.name, eur }); g.diff -= eur; t.diff += eur; if (g.diff <= 5) give.shift(); if (t.diff >= -5) take.shift(); }
+  return out;
+}
+
 /** Puro: il freno. cash = cassa vera adesso, pnl = guadagno adesso, peakPnl = guadagno massimo raggiunto. */
 function peakOf(cash, pnl, peakPnl) {
   const top = cash + (peakPnl - pnl), drop = top > 0 ? (top - cash) / top : 0;
@@ -113,4 +140,4 @@ async function setBookCash(pool, book, saldo, versato = 0) {
   return { book: k, saldo: v, at, versato: dep };
 }
 
-module.exports = { peakOf, colpBetsFrom, dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
+module.exports = { targetOf, movesOf, peakOf, colpBetsFrom, dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
