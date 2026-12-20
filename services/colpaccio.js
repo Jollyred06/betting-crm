@@ -17,9 +17,9 @@ const romeDay = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Euro
 const isWeekend = ms => ['Sat', 'Sun'].includes(new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Europe/Rome' }));
 
 /** Puro: la multipla migliore (o null). rows = le ⭐ di Oggi con alt {sito: quota}, min_odd, win_prob. */
-// 🎰 20/12 (Christian: «la sicurezza anche nella doppietta?» -> «prepara»): solo se esce almeno 45 volte su 100 (dal 22/11 le
+// 🎰 20/12 (Christian: «la sicurezza anche nella doppietta?» -> «prepara»): solo se esce almeno 50 volte su 100 (prima 45, poi 50) (dal 22/11 le
 // doppiette possibili andavano da 1 su 4 a 1 su 2: restano le migliori, circa meta' dei giorni)
-const MIN_PROB = 0.45;
+const MIN_PROB = 0.50;   // 20/12 sera (Christian): «nel weekend con la regola del 50 su 100»
 function pick(rows, { nowMs = Date.now() } = {}) {
   const stars = rows.filter(r => !r.played && !r.skipped && T(r.commence_time) > nowMs + 10 * 60000 && r.alt && Number(r.min_odd) > 1 && Number(r.win_prob) > 0 && r.selection !== 'draw');
   const books = [...new Set(stars.flatMap(r => Object.keys(r.alt)))];

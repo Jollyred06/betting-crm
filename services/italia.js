@@ -1886,10 +1886,9 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     for (const r of listF) r.verdict = r.sicWarn ? { play: 'no', text: `⚠️ Sicura: non giocarla, ${r.sicWarn}.` }
       : { play: 'sicura', text: `🎯 Sicura: favorita a quota bassa con valore. Nell'archivio queste vincono 7 volte su 10 e rendono. ${r.play.book} a ${String(Number(r.play.odd).toFixed(2)).replace('.', ',')} o più.` };
     // 🎰 13/12: la Doppietta usa anche le 🎯 Sicure, quindi si sceglie dopo di loro
-    // 🎰 20/12 (Christian: «se devo andare a perdere meglio non giocarla la doppietta, ci concentriamo su altre giocate»): doppietta tolta.
-    // Lo storico resta nel database; per rimetterla basta DOPPIETTA_OFF = false
-    const DOPPIETTA_OFF = true;
-    try { out.colpaccio = budget.stopped || DOPPIETTA_OFF ? null : await require('./colpaccio').forItalia(pool, out, { nowMs: nowV, weekdayPool: pkOn, exclude: new Set([...pkEv, ...(((out.doppie && out.doppie.list) || []).map(x => x.event_id)), ...(((out.doppie && out.doppie.mine) || []).map(x => x.event_id)), ...(out.recent || []).filter(r => r.played).map(r => r.event_id)]) }); } catch (e) { out.colpaccio = null; out.erroreColpaccio = e.message; }  TM.b_colpaccio = Date.now() - T0;
+    // 🎰 20/12 (Christian: «la doppietta lasciala nel weekend con la regola del 50 su 100»): solo sabato e domenica, da 50 su 100
+    const DOPPIETTA_OFF = !require('./colpaccio').isWeekend(Date.now());
+    try { out.colpaccio = budget.stopped || DOPPIETTA_OFF ? null : await require('./colpaccio').forItalia(pool, out, { nowMs: nowV, weekdayPool: false, exclude: new Set([...pkEv, ...(((out.doppie && out.doppie.list) || []).map(x => x.event_id)), ...(((out.doppie && out.doppie.mine) || []).map(x => x.event_id)), ...(out.recent || []).filter(r => r.played).map(r => r.event_id)]) }); } catch (e) { out.colpaccio = null; out.erroreColpaccio = e.message; }  TM.b_colpaccio = Date.now() - T0;
     for (const r of out.recent) if (svSet.has(r.id) && r.svagoWarn) r.verdict = { play: 'no', text: `⚠️ Svago: non giocarla, ${r.svagoWarn}.` };
     for (const r of out.recent) if (svSet.has(r.id) && !r.svagoWarn) r.verdict = { play: 'svago', text: `🎈 Svago: è il risultato più probabile, ma non è una giocata di valore (in media si perde circa il 7%). Giocala solo per divertimento, ${r.play.book} a ${Number(r.play.odd).toFixed(2).replace('.', ',')}` };
     // vinte contro attese della lista da giocare (stesse regole: selezione, niente coppe, quota fino al massimo)

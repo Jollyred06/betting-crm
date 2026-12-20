@@ -5,9 +5,9 @@ const C = require('../services/colpaccio');
 const now = Date.parse('2026-12-13T08:05:00Z');   // domenica 13/12, 9:05
 const r = (id, league, alt, min, p, sel = 'home') => ({ id, event_id: 'e' + id, selection: sel, home: 'H' + id, away: 'A' + id, league, alt, min_odd: min, win_prob: p, commence_time: '2026-12-13T13:30:00Z' });
 const rows = [
-  r(1, 'Serie D, Group I', { Snai: 2.2, Eurobet: 2.1 }, 2.0, 0.69), r(2, 'Serie D, Group I', { Snai: 2.4 }, 2.2, 0.66),   // stesso girone: dal 14/12 vanno bene
+  r(1, 'Serie D, Group I', { Snai: 2.2, Eurobet: 2.1 }, 2.0, 0.69), r(2, 'Serie D, Group I', { Snai: 2.4 }, 2.2, 0.725),   // stesso girone: dal 14/12 vanno bene
   r(3, 'Tercera, Group 7', { Snai: 2.0, Eurobet: 2.05 }, 1.9, 0.71), r(4, 'Serie D, Group E', { Snai: 2.6, Eurobet: 2.7 }, 2.4, 0.42),
-  r(5, 'Serie D, Group B', { Eurobet: 1.9 }, 1.8, 0.72), r(6, 'Pareggio', { Snai: 3.2 }, 3.0, 0.33, 'draw')];   // 20/12: probabilita' alte (doppietta da 45 su 100)
+  r(5, 'Serie D, Group B', { Eurobet: 1.9 }, 1.8, 0.74), r(6, 'Pareggio', { Snai: 3.2 }, 3.0, 0.33, 'draw')];   // 20/12: probabilita' alte (doppietta da 45 su 100)
 const p = C.pick(rows, { nowMs: now });
 assert.ok(p, 'deve esserci'); assert.strictEqual(p.legs.length, 2);
 assert.strictEqual(new Set(p.legs.map(l => l.event_id)).size, 2);                                // partite diverse
@@ -20,7 +20,7 @@ assert.strictEqual(p.stake, 1);
 assert.ok(C.pick(rows.slice(0, 2), { nowMs: now }));
 assert.strictEqual(C.pick([rows[0], { ...rows[0], id: 9, selection: 'away' }], { nowMs: now }), null);
 // 20/12: sotto 45 su 100 niente doppietta
-assert.strictEqual(C.pick(rows.map(x => ({ ...x, win_prob: 0.6 })), { nowMs: now }), null, '0,6 x 0,6 = 36%');
+assert.strictEqual(C.pick(rows.map(x => ({ ...x, win_prob: 0.6 })), { nowMs: now }), null, '0,6 x 0,6 = 36%: sotto 50 su 100');
 assert.ok(p.prob >= C.MIN_PROB);
 // gia' iniziata o tra meno di 10 minuti: esclusa
 assert.strictEqual(C.pick(rows.map(x => ({ ...x, commence_time: '2026-12-13T08:10:00Z' })), { nowMs: now }), null);
