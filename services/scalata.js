@@ -37,7 +37,9 @@ const P2 = { since: '2026-12-13T19:30:00Z', base: 2 };
 // 13/12 sera (Christian: "la scalata non fermarla ma trova partite ottimali che vincono sempre, tanto facciamo la scalata aumentando gli euro"):
 // favorita a quota 1,40-1,80 con valore dal 3% (le stesse delle 🎯 Sicure). Simulazione sull'archivio, Paroli 1-2-4 una alla volta:
 // 73 giocate, vinte 68% (prima 46%), +15 € (prima +58 €: si vince piu' spesso ma si guadagna meno per vinta), calo peggiore -12 € (prima -13 €).
-const BASE = 1, STEP = 0.5, STOP = PAROLI.length, MIN_ODD = 1.4, MAX_ODD = 1.8,   // 22/11 sera: 2-4; 13/12 sera: 1,40-1,80
+// 20/12 sera (Christian: «le regole per la più sicura di oggi?» -> «prepara»): fino a 2,00. Prova dal 22/11, la piu' probabile del giorno:
+// 1,40-1,80 = 12 giorni su 28 (feriali 4 su 19), vinte 75%, resa +17%; 1,40-2,00 = 17 su 28 (feriali 8 su 19), vinte 71%, resa +17%
+const BASE = 1, STEP = 0.5, STOP = PAROLI.length, MIN_ODD = 1.4, MAX_ODD = 2.0,   // 22/11 sera: 2-4; 13/12 sera: 1,40-1,80; 20/12 sera: 1,40-2,00
     MIN_EDGE = 3,   // 13/12 sera: dal 3% (prima 5%)   // 6/12 (Christian, "si"): dal 5% come le ⭐ (banca dati: vantaggio 3-5% = +0% su 161 partite)   // 24/11 (Christian: regole piu' morbide): sui suoi siti, quota 2-4, dal 3% = 7,7 partite al giorno, +5,0% alla chiusura (dal 5%: 4,2 e +6,4%)
     SINCE = '2026-11-22T00:00:00Z';
 const PICK = { home: '1', draw: 'X', away: '2' };

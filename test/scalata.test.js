@@ -1,14 +1,15 @@
 const assert = require('assert');
 const S = require('../services/scalata');
-// 13/12 sera: quota 1,40-1,80 (fuori da 1,80 in su), valore dal 3%, solo favorite; prima la piu' probabile
+// 13/12 sera: quota 1,40-1,80, valore dal 3%, solo favorite; prima la piu' probabile. 20/12 sera: fino a 2,00 (fuori da 2,00 in su)
 const c = [
-  { event_id: 'a', odd: 1.85, edgePct: 5, prob: 0.57, isFav: true },                                                  // da 1,80 in su: fuori
+  { event_id: 'a', odd: 2.05, edgePct: 5, prob: 0.51, isFav: true },                                                  // da 2,00 in su: fuori
+  { event_id: 'f', odd: 1.9, edgePct: 4, prob: 0.55, isFav: true },                                                   // 20/12: 1,80-2,00 ora dentro (meno probabile di b)
   { event_id: 'b', odd: 1.6, edgePct: 4, prob: 0.65, isFav: true, isHome: true, isMajor: true, movedPts: 0.5 },
   { event_id: 'c', odd: 1.7, edgePct: 6, prob: 0.62, isFav: false, isHome: false },                                  // non favorita: fuori
   { event_id: 'd', odd: 1.5, edgePct: 1, prob: 0.673 },                                                               // valore sotto il 3%: fuori
   { event_id: 'e', odd: 1.35, edgePct: 9, prob: 0.81, isFav: true }                                                   // sotto 1,40: fuori
 ];
-assert.deepStrictEqual(S.pickScalata(c).map(x => x.event_id), ['b']);
+assert.deepStrictEqual(S.pickScalata(c).map(x => x.event_id), ['b', 'f']);
 assert.ok(S.reasonsOf({ ...c[1], movedPts: 0.5 }).some(r => /IA d'accordo/.test(r)));
 // 26/11: Paroli 1-2-4. persa 1 €, vinta 1 € a 2,5 (+1,5) -> 2 €, vinta (+3) -> 4 €, aperta
 const day = i => `2026-11-${String(22 + i).padStart(2, '0')}`;
