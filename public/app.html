@@ -3429,6 +3429,9 @@
     const st = $('pushState'), bn = $('pushBanner');
     if (!pushOk()) { if (st) st.textContent = 'Questo browser non supporta le notifiche: apri il CRM con Chrome.'; if (bn) bn.hidden = true; return; }
     const sub = await pushSub(), on = !!sub && Notification.permission === 'granted';
+    // 21/12 (Christian: «aggiusta, non arrivano»): il telefono diceva «attive» ma il CRM non aveva piu' l'iscrizione (0 telefoni).
+    // A ogni apertura il telefono la rimanda (stessa iscrizione: nessun doppione), cosi' il CRM la ritrova da solo.
+    if (on && key && !window.__PUSHSYNC) { window.__PUSHSYNC = true; pushSync(sub).catch(() => { window.__PUSHSYNC = false; }); }
     if (st) st.innerHTML = on ? '✅ Attive su questo telefono. <button class="ghost" onclick="pushTest(this)">Mandami una prova</button>'
       : Notification.permission === 'denied' ? '⛔ Bloccate: in Chrome tocca il lucchetto accanto all\'indirizzo → Notifiche → Consenti, poi torna qui.'
       : '<button onclick="pushOn(this)">🔔 Attiva le notifiche</button>';
@@ -3452,10 +3455,26 @@
     } catch (e) { alert('Non attivate: ' + e.message); }
     finally { if (btn) { btn.disabled = false; } pushPaint(); }
   }
+  async function pushSync(sub) {
+    const res = await fetch('/api/tracker/push-sub', { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON(), label: (navigator.userAgentData && navigator.userAgentData.platform) || 'telefono' }) });
+    if (!res.ok) throw new Error('errore ' + res.status);
+    return res.json();
+  }
   async function pushTest(btn) {
     if (btn) { btn.disabled = true; btn.textContent = 'Mando…'; }
-    try { const d = await getJson('/api/tracker/avvisi-prova?t=' + Date.now()); if (btn) btn.textContent = d.wait ? 'Riprova tra un minuto' : d.browser && d.browser.sent ? '✅ Mandata' : '❌ Non partita'; }
-    catch (e) { if (btn) btn.textContent = '❌ Non partita'; }
+    try {
+      // 21/12: prima di provare, il telefono si iscrive di nuovo (se il CRM l'aveva perso, la prova arriva lo stesso)
+      const sub = await pushSub(); if (sub && key) await pushSync(sub).catch(() => null);
+      const d = await getJson('/api/tracker/avvisi-prova?t=' + Date.now());
+      const ok = d.browser && d.browser.sent > 0;
+      // 21/12: se non e' partita, l'iscrizione del telefono e' vecchia (scaduta o fatta con una chiave diversa): se ne fa una nuova
+      if (!d.wait && !ok && sub && key) {
+        try { await sub.unsubscribe(); const reg = await navigator.serviceWorker.ready, k = await getJson('/api/tracker/push-key');
+          await pushSync(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(k.publicKey) }));
+          if (btn) { btn.disabled = false; btn.textContent = '🔄 Rifatta: tra un minuto tocca di nuovo'; } return; } catch (e) { /* sotto: non arrivata */ }
+      }
+      if (btn) { btn.disabled = false; btn.textContent = d.wait ? 'Riprova tra un minuto' : ok ? '✅ Mandata: guarda le notifiche' : '❌ Non arrivata: tocca di nuovo'; }
+    } catch (e) { if (btn) { btn.disabled = false; btn.textContent = '❌ Non arrivata: tocca di nuovo'; } }
   }
   // pushOn e pushTest sono globali come le altre funzioni dei pulsanti
   if (typeof setTimeout === 'function') setTimeout(pushPaint, 1500);
