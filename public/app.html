@@ -3464,14 +3464,19 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Mando…'; }
     try {
       // 21/12: prima di provare, il telefono si iscrive di nuovo (se il CRM l'aveva perso, la prova arriva lo stesso)
-      const sub = await pushSub(); if (sub && key) await pushSync(sub).catch(() => null);
+      const sub = await pushSub();
+      // 21/12 notte: se l'iscrizione non arriva al CRM lo dice il pulsante, con il motivo
+      if (!sub) { if (btn) { btn.disabled = false; btn.textContent = '❌ Questo telefono non è iscritto: tocca 🔔 Attiva'; } return; }
+      if (!key) { if (btn) { btn.disabled = false; btn.textContent = '❌ Manca la chiave del CRM: scrivila e riprova'; } ensureKey(); return; }
+      const sy = await pushSync(sub).then(() => null, e => e.message);
+      if (sy) { if (btn) { btn.disabled = false; btn.textContent = '❌ Il CRM non ha accettato l\'iscrizione (' + sy + ')'; } return; }
       const d = await getJson('/api/tracker/avvisi-prova?t=' + Date.now());
       const ok = d.browser && d.browser.sent > 0;
       // 21/12: se non e' partita, l'iscrizione del telefono e' vecchia (scaduta o fatta con una chiave diversa): se ne fa una nuova
       if (!d.wait && !ok && sub && key) {
         try { await sub.unsubscribe(); const reg = await navigator.serviceWorker.ready, k = await getJson('/api/tracker/push-key');
           await pushSync(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(k.publicKey) }));
-          if (btn) { btn.disabled = false; btn.textContent = '🔄 Rifatta: tra un minuto tocca di nuovo'; } return; } catch (e) { /* sotto: non arrivata */ }
+          if (btn) { btn.disabled = false; btn.textContent = '🔄 Rifatta: tra un minuto tocca di nuovo'; } return; } catch (e) { if (btn) { btn.disabled = false; btn.textContent = '❌ Non rifatta (' + e.message + ')'; } return; }
       }
       if (btn) { btn.disabled = false; btn.textContent = d.wait ? 'Riprova tra un minuto' : ok ? '✅ Mandata: guarda le notifiche' : '❌ Non arrivata: tocca di nuovo'; }
     } catch (e) { if (btn) { btn.disabled = false; btn.textContent = '❌ Non arrivata: tocca di nuovo'; } }
