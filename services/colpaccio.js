@@ -17,6 +17,9 @@ const romeDay = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Euro
 const isWeekend = ms => ['Sat', 'Sun'].includes(new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Europe/Rome' }));
 
 /** Puro: la multipla migliore (o null). rows = le ⭐ di Oggi con alt {sito: quota}, min_odd, win_prob. */
+// 🎰 20/12 (Christian: «la sicurezza anche nella doppietta?» -> «prepara»): solo se esce almeno 45 volte su 100 (dal 22/11 le
+// doppiette possibili andavano da 1 su 4 a 1 su 2: restano le migliori, circa meta' dei giorni)
+const MIN_PROB = 0.45;
 function pick(rows, { nowMs = Date.now() } = {}) {
   const stars = rows.filter(r => !r.played && !r.skipped && T(r.commence_time) > nowMs + 10 * 60000 && r.alt && Number(r.min_odd) > 1 && Number(r.win_prob) > 0 && r.selection !== 'draw');
   const books = [...new Set(stars.flatMap(r => Object.keys(r.alt)))];
@@ -29,7 +32,7 @@ function pick(rows, { nowMs = Date.now() } = {}) {
     for (const x of ok) { const ev = String(x.r.event_id); if (leagues.has(ev)) continue; leagues.add(ev); legs.push(x); if (legs.length === LEGS) break; }
     if (legs.length < LEGS) continue;
     const odd = legs.reduce((a, x) => a * x.odd, 1), prob = legs.reduce((a, x) => a * x.p, 1), ev = prob * odd - 1;
-    if (ev > 0 && (!best || prob > best.prob + 1e-9 || (Math.abs(prob - best.prob) < 1e-9 && ev > best.ev))) best = { book, odd, prob, ev, legs };   // 13/12: il sito con la doppietta piu' probabile
+    if (ev > 0 && prob >= MIN_PROB && (!best || prob > best.prob + 1e-9 || (Math.abs(prob - best.prob) < 1e-9 && ev > best.ev))) best = { book, odd, prob, ev, legs };   // 13/12: il sito con la doppietta piu' probabile
   }
   if (!best) return null;
   const sign = { home: '1', draw: 'X', away: '2' };
@@ -52,6 +55,7 @@ function pickWeekday(cands, { nowMs = Date.now(), exclude = null, book = null } 
     }
     if (legs.length < LEGS) continue;
     const odd = legs.reduce((a, c) => a * c.odd, 1), prob = legs.reduce((a, c) => a * c.prob, 1), ev = prob * odd - 1;
+    if (prob < MIN_PROB) continue;
     if (!best || prob > best.prob + 1e-9 || (Math.abs(prob - best.prob) < 1e-9 && bk === book)) best = { book: bk, odd, prob, ev, legs };
   }
   if (!best) return null;
@@ -97,7 +101,7 @@ async function forItalia(pool, out, { nowMs = Date.now(), weekdayPool = false, e
   let today = (await pool.query('SELECT * FROM colpaccio WHERE day = $1', [day])).rows[0] || null, wrote = false;
   if (!today) {   // 13/12: ogni giorno, con le ⭐ e le 🎯 Sicure
     const ids = new Set([...(out.best || []), ...(out.sicList || [])]), planB = new Set(out.planB || []);
-    let p = pick((out.recent || []).filter(r => ids.has(r.id) && !planB.has(r.id)), { nowMs });
+    let p = pick((out.recent || []).filter(r => ids.has(r.id) && !planB.has(r.id) && !(exclude && exclude.has(r.event_id))), { nowMs });   // 20/12: mai partite gia' giocate o della doppia chance
     // 📦 17/12: nei feriali, senza ⭐ e Sicure, con le candidate del pacchetto (lette alla scansione)
     if (!p && weekdayPool) { try { const st = await require('./calib').loadState(pool, 'pacchetto_cand'); if (st && st.day === day) p = pickWeekday(st.list, { nowMs, exclude, book: st.book }); } catch (e) { /* facoltativo */ } }
     if (p) wrote = true;
@@ -127,4 +131,4 @@ async function markSkipped(pool, id) {
   return { ok: q.rowCount === 1 };
 }
 
-module.exports = { pickWeekday, withResults, pick, outcome, forItalia, markPlayed, markSkipped, isWeekend, LEGS, STAKE, MONTH_CAP };
+module.exports = { MIN_PROB, pickWeekday, withResults, pick, outcome, forItalia, markPlayed, markSkipped, isWeekend, LEGS, STAKE, MONTH_CAP };

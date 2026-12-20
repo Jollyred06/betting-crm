@@ -1816,7 +1816,10 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     out.tenuta = (await pre.ten) || null;
     { const pk = await pre.pk; out.pacchetto = budget.stopped ? null : pk.e ? null : pk.v; if (pk.e) out.errorePacchetto = pk.e.message; }
     const pkOn = !!(out.pacchetto && out.pacchetto.weekday && !out.pacchetto.stopped), pkEv = new Set(((out.pacchetto && out.pacchetto.today) || []).map(x => x.event_id));
-    try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth, perDay: pkOn ? 2 : undefined, exclude: pkEv }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12  TM.b_doppie = Date.now() - T0;
+    // 20/12 (Christian: «in doppia chance mi hai proposto una partita che avevo già giocato, perse entrambe»): mai sulle partite gia' giocate
+    // o tra le ⭐, 🎯 e 🎈 possibili di oggi (Scanzorosciate: ⭐ 2 e doppia chance X2 = lo stesso rischio due volte)
+    const nowX = Date.now(), takenEv = new Set((out.recent || []).filter(r => r.played || (T(r.commence_time) > nowX && (isCanon(r) || isSicura(r) || isSvago(r)))).map(r => r.event_id));
+    try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth, perDay: pkOn ? 2 : undefined, exclude: new Set([...pkEv, ...takenEv]) }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12  TM.b_doppie = Date.now() - T0;
     try { const pl = await pre.plan; out.scanHours = pl && pl.hours ? pl.hours : c.scanHours; } catch (e) { out.scanHours = c.scanHours; }  TM.b_plan = Date.now() - T0;
     out.budget = budget;
     const bc = budgetCfg(env);
@@ -1883,7 +1886,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     for (const r of listF) r.verdict = r.sicWarn ? { play: 'no', text: `⚠️ Sicura: non giocarla, ${r.sicWarn}.` }
       : { play: 'sicura', text: `🎯 Sicura: favorita a quota bassa con valore. Nell'archivio queste vincono 7 volte su 10 e rendono. ${r.play.book} a ${String(Number(r.play.odd).toFixed(2)).replace('.', ',')} o più.` };
     // 🎰 13/12: la Doppietta usa anche le 🎯 Sicure, quindi si sceglie dopo di loro
-    try { out.colpaccio = budget.stopped ? null : await require('./colpaccio').forItalia(pool, out, { nowMs: nowV, weekdayPool: pkOn, exclude: new Set([...pkEv, ...(((out.doppie && out.doppie.list) || []).map(x => x.event_id))]) }); } catch (e) { out.colpaccio = null; out.erroreColpaccio = e.message; }  TM.b_colpaccio = Date.now() - T0;
+    try { out.colpaccio = budget.stopped ? null : await require('./colpaccio').forItalia(pool, out, { nowMs: nowV, weekdayPool: pkOn, exclude: new Set([...pkEv, ...(((out.doppie && out.doppie.list) || []).map(x => x.event_id)), ...(((out.doppie && out.doppie.mine) || []).map(x => x.event_id)), ...(out.recent || []).filter(r => r.played).map(r => r.event_id)]) }); } catch (e) { out.colpaccio = null; out.erroreColpaccio = e.message; }  TM.b_colpaccio = Date.now() - T0;
     for (const r of out.recent) if (svSet.has(r.id) && r.svagoWarn) r.verdict = { play: 'no', text: `⚠️ Svago: non giocarla, ${r.svagoWarn}.` };
     for (const r of out.recent) if (svSet.has(r.id) && !r.svagoWarn) r.verdict = { play: 'svago', text: `🎈 Svago: è il risultato più probabile, ma non è una giocata di valore (in media si perde circa il 7%). Giocala solo per divertimento, ${r.play.book} a ${Number(r.play.odd).toFixed(2).replace('.', ',')}` };
     // vinte contro attese della lista da giocare (stesse regole: selezione, niente coppe, quota fino al massimo)

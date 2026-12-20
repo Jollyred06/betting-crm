@@ -38,9 +38,11 @@ assert.strictEqual(P.bookOf(L), 'snai'); assert.strictEqual(P.bookOf(L, { snai: 
 // feriali si', weekend no
 assert.ok(P.isWeekday(NOW)); assert.ok(!P.isWeekday(Date.parse('2026-12-19T09:00:00Z')));
 // doppietta dei feriali con le candidate: 2 partite piu' probabili, stesso sito, niente esclusi
-const W = C.pickWeekday(L, { nowMs: NOW, exclude: new Set(['c']) });
-assert.strictEqual(C.pickWeekday(L, { nowMs: NOW, exclude: new Set(['a']) }), null, 'snai: rimangono due partite della stessa Liga, eurobet una sola: niente');
-assert.ok(W && W.legs.length === 2 && W.legs.every(l => l.id === null && l.event_id !== 'c'), JSON.stringify(W));
+// 20/12: la doppietta solo da 45 su 100: con queste candidate (circa 50% l'una) non esce; con probabilita' alte si', senza gli esclusi
+assert.strictEqual(C.pickWeekday(L, { nowMs: NOW, exclude: new Set(['c']) }), null, 'circa 1 su 4: niente doppietta');
+const LH = L.map(c => ({ ...c, prob: 0.72 })), W = C.pickWeekday(LH, { nowMs: NOW, exclude: new Set(['c']) });
+assert.strictEqual(C.pickWeekday(LH, { nowMs: NOW, exclude: new Set(['a']) }), null, 'snai: rimangono due partite della stessa Liga, eurobet una sola: niente');
+assert.ok(W && W.legs.length === 2 && W.legs.every(l => l.id === null && l.event_id !== 'c') && W.prob >= C.MIN_PROB, JSON.stringify(W));
 assert.strictEqual(new Set(W.legs.map(l => W.book)).size, 1);
 (async () => {
   // risultato delle gambe senza segnale: dalle partite viste
