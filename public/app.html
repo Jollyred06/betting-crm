@@ -2431,9 +2431,11 @@
     const ic = { ok: '✅', warn: '⚠️', bad: '❌', nd: '·' };
     const monday = new Date().toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Europe/Rome' }) === 'Mon';
     const dm = ymd => new Date(ymd + 'T12:00:00Z').toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' });
+    // 20/12 (Christian: «prepara»): «settimana 7–13/12» invece di «dal 07/12», che non diceva che la settimana e' gia' chiusa
+    const dmRange = ymd => { const a = new Date(ymd + 'T12:00:00Z'), b = new Date(a.getTime() + 6 * 86400000); return a.getUTCMonth() === b.getUTCMonth() ? `${a.getUTCDate()}–${b.getUTCDate()}/${b.getUTCMonth() + 1}` : `${a.getUTCDate()}/${a.getUTCMonth() + 1}–${b.getUTCDate()}/${b.getUTCMonth() + 1}`; };
     const L = G.last, C = G.current;
     const rows = L.marks.map(m => `<div class="pgrow ${m.mood}"><span class="pgic">${ic[m.mood]}</span><span class="pglab">${esc(m.label)}</span><b class="pgval">${esc(m.value)}</b><small class="muted pggoal">obiettivo ${esc(m.goal)}</small></div>`).join('');
-    const html = `<details class="fold quiet pagella"${monday || window.__PAGOPEN ? ' open' : ''} ontoggle="window.__PAGOPEN = this.open"><summary><span>🏆 Pagella della settimana</span><small>dal ${dm(L.label)} · ⭐ prese in tempo ${esc((L.marks.find(m => m.key === 'prese') || {}).value || '–')}</small></summary>
+    const html = `<details class="fold quiet pagella"${monday || window.__PAGOPEN ? ' open' : ''} ontoggle="window.__PAGOPEN = this.open"><summary><span>🏆 Pagella della settimana</span><small>settimana ${dmRange(L.label)} · ⭐ prese ${esc((L.marks.find(m => m.key === 'prese') || {}).value || '–')} · <b>questa settimana ${C.proposed ? `${C.caught} su ${C.proposed}` : '–'}</b></small></summary>
       <div class="card3">${rows}
         <div class="pgtodo">🎯 <b>Da migliorare:</b> ${esc(L.todo)}</div>
         <p class="muted" style="margin:8px 0 0;font-size:13.5px">Soldi della settimana: ${L.week.n ? `${L.week.won} vinte su ${L.week.n} · <b class="${cls(L.week.pnl)}">${signedMoney(L.week.pnl)}</b>` : 'nessuna giocata chiusa'} · conta il mese, non il giorno.</p>
