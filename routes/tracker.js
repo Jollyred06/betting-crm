@@ -317,6 +317,28 @@ router.get('/osservatorio', async (req, res) => {
 // 15/12 (Christian: "possibile che esiste solo Pinnacle?"): quali bookmaker esteri ha il nostro fornitore (Betfair, SBOBet...).
 // Solo i nomi, mai la chiave; una lettura sola, poi in memoria per 12 ore.
 let odssBooks = null;
+// 🔎 21/12 (Christian: «verifica la chiave»): il piano TheStatsAPI (chiave gia' su Render) da' le quote Betfair Exchange?
+// Una sola richiesta sull'ultima partita scaricata, risultato tenuto 6 ore. Solo i NOMI dei bookmaker, mai la chiave.
+let tsCheck = null;
+router.get('/thestats-check', async (req, res) => {
+  try {
+    if (!process.env.THESTATSAPI_KEY) return res.json({ chiave: false, nota: 'THESTATSAPI_KEY non c\'e\' su Render' });
+    if (!tsCheck || Date.now() - tsCheck.at > 6 * 3600e3) {
+      const m = (await pool.query(`SELECT match_id, utc_date, home_team, away_team FROM xg_matches ORDER BY utc_date DESC LIMIT 1`).catch(() => ({ rows: [] }))).rows[0];
+      if (!m) return res.json({ chiave: true, nota: 'nessuna partita in xg_matches da provare' });
+      let out;
+      try {
+        const j = await require('../services/xgDownloader').makeHttp(process.env.THESTATSAPI_KEY)(`/matches/${m.match_id}/odds`);
+        const books = ((j && j.data && j.data.bookmakers) || []).map(b => String(b.bookmaker || b.name || '')).filter(Boolean);
+        out = { chiave: true, quote: true, partita: `${m.home_team} – ${m.away_team}`, data: m.utc_date, bookmakers: books,
+          betfair: books.some(b => /betfair/i.test(b)), betfairExchange: books.some(b => /betfair.*(exchange|ex\b)|exchange/i.test(b)), pinnacle: books.some(b => /pinnacle/i.test(b)) };
+      } catch (e) { out = { chiave: true, quote: false, errore: e.status ? `HTTP ${e.status}` : 'rete', nota: e.status === 401 || e.status === 403 ? 'il piano non include le quote, o la chiave non vale' : '' }; }
+      tsCheck = { at: Date.now(), out };
+    }
+    res.json({ ...tsCheck.out, controllatoAlle: new Date(tsCheck.at).toISOString() });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 router.get('/odss-books', async (req, res) => {
   try {
     if (!odssBooks || Date.now() - odssBooks.at > 12 * 3600e3) {
