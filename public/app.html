@@ -1838,6 +1838,18 @@
       if (Array.isArray(d.scanHours) && d.scanHours.length) SCAN_HOURS = d.scanHours;
       if (Array.isArray(d.myBooks) && d.myBooks.length) myBookNames = d.myBooks;
       const b = d.budget || { start: 100, balance: 100, pnl: 0, stop: 60, playedToday: 0, maxPerDay: 5 }, ck = d.bestCheck; window.__BUD = b;
+      // 🎲 20/12 (Christian: «per priorità giornalmente» -> «prepara»): prima ⭐, 👑, 🎯; lo svago (🛡️ 🎰 🎈 📦) al massimo 3 € al giorno
+      // e, se il tetto del giorno (10% della cassa) serve alle ⭐ e alle 🎯 ancora da giocare, si salta per primo
+      const FUN = (() => { const dayR = x => x ? new Date(x).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }) : '', tdy = dayR(Date.now());
+        const sbT = d.svagoBudget ? Number(d.svagoBudget.playedToday) || 0 : 0;
+        const dcT = ((d.doppie && d.doppie.mine) || []).filter(r => dayR(r.played_at) === tdy).reduce((a, r) => a + (Number(r.played_stake) || 0), 0);
+        const pkT = ((d.pacchetto && d.pacchetto.today) || []).reduce((a, r) => a + (Number(r.played_stake) || 0), 0);
+        const coT = d.colpaccio && d.colpaccio.today && dayR(d.colpaccio.today.played_at) === tdy ? Number(d.colpaccio.today.played_stake) || 0 : 0;
+        const today = sbT + dcT + pkT + coT, cap = 3;
+        const byId = id => (d.recent || []).find(r => r.id === id), pend = [...(d.best || []), ...(d.sicList || [])].map(byId).filter(r => r && !r.played && !r.skipped && Date.parse(r.commence_time) > Date.now());
+        const need = pend.reduce((a, r) => a + (Number(stakeFor(r, r.play ? r.play.book : r.book, r.play ? r.play.odd : r.odd)) || 0), 0);
+        const capLeft = b.dayCap ? Number(b.dayCapLeft) || 0 : Infinity;
+        return { today, cap, full: today >= cap - 1e-9, capLeft, skip: Number.isFinite(capLeft) && need > 0 && capLeft - need < 1 }; })();
       if (d.budget && Number.isFinite(Number(d.budget.balance))) BANK = Number(d.budget.balance);
       const best = (d.best || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
       orderBest(best);
@@ -1937,17 +1949,18 @@
         <h3 class="grp">👑 Le più probabili <small>· vincono circa 7 su 10, puntata vera</small></h3>
         <details class="fold quiet scal"${SCAL_ACT ? ' open' : ''}><summary><span>👑 La più sicura di oggi</span><small id="scalSum">${SCAL_SUM}</small></summary><section class="block scalata" id="scalataSlot">${SCALATA_HTML}</section></details>
         ${sicHtml(d)}
-        <h3 class="grp">🎲 Piccole a 1 € <small>· per divertimento</small></h3>
-        ${pacchettoHtml(d.pacchetto, d)}
+        <h3 class="grp">🎲 Piccole a 1 € <small>· per divertimento · ${FUN.full ? `oggi ${money(FUN.today)} giocati: finito per oggi` : `oggi ${money(FUN.today)}, massimo ${money(FUN.cap)} al giorno`}</small></h3>
+        ${FUN.skip && !FUN.full ? `<div class="callout" style="margin:0 0 8px">⏭️ <b>Salta lo svago</b>: il tetto di oggi serve alle ⭐ e alle 🎯 ancora da giocare (restano ${money(FUN.capLeft)} in gioco possibili).</div>` : ''}
+        ${doppieHtml(FUN.full ? { ...(d.doppie || {}), list: [] } : d.doppie)}
+        ${colpaccioHtml(d.colpaccio)}
         ${(() => { const sb = d.svagoBudget; if (!sb || !sb.on) return '';
-          const sv = (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
+          const sv = FUN.full ? [] : (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
           const left = Math.max(0, sb.monthLossEur + Math.min(0, sb.pnlMonth));
           const svAct = !sb.stopped && sv.length;
           return `<details class="fold quiet svago"${svAct ? ' open' : ''}><summary><span>🎈 Svago</span><small>${svAct ? `<b class="act">● ${sv.length} da giocare</b> · ` : ''}1 € l'una · oggi ${sb.playedToday} su ${sb.perDay}</small></summary>
             <p class="muted" style="font-size:13.5px;margin:2px 0 6px;">Il risultato più probabile, non giocate di valore: in media si perde circa il 7%. Questo mese ${signedMoney(sb.pnlMonth)}, perdita massima ${money(sb.monthLossEur)} (restano ${money(left)}).</p>
-            ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : sv.length ? sv.map(oggiRow).join('') : `<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>`}</details>`; })()}
-        ${doppieHtml(d.doppie)}
-        ${colpaccioHtml(d.colpaccio)}
+            ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : FUN.full ? `<p class="muted" style="margin:0;font-size:13.5px">Svago di oggi finito (${money(FUN.today)} giocati): torna domani.</p>` : sv.length ? sv.map(oggiRow).join('') : `<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>`}</details>`; })()}
+        ${pacchettoHtml(FUN.full && d.pacchetto ? { ...d.pacchetto, today: (d.pacchetto.today || []).filter(r => r.played_stake || r.skipped) } : d.pacchetto, d)}
         <h3 class="grp">🧰 Strumenti</h3>
         <!-- 8/12 (Christian: "forse non mi serve a nulla" → "si togli"): tolto "Controlla una quota maggiorata" da Oggi (mai usato dal 6/12).
              La funzione resta (checkBoxHtml, /api/tracker/check-odd): si rimette con una riga. -->
@@ -2344,7 +2357,7 @@
       : started || C.capLeft < 1 ? `<p class="muted" style="margin:10px 0 0">${started ? 'Una partita è già iniziata: per oggi è tardi.' : 'Tetto del mese raggiunto (15 € di perdita): si riparte il mese prossimo.'}</p>`
       : `<div class="pact" style="margin-top:10px">${bookLink({ book: T0.book, play: { book: T0.book }, home: T0.legs[0].home, away: T0.legs[0].away, selection: T0.legs[0].selection })}<button class="quickbtn" onclick="colpPlayed(${Number(T0.id)}, this)">✅ Fatto: 1 € su ${esc(BOOKN[T0.book] || T0.book)}</button><button class="playbtn skipbtn" onclick="colpSkip(${Number(T0.id)}, this)">🚫 Non lo gioco</button></div>`;
     const can = !T0.result && !T0.played_stake && !T0.skipped && !started && C.capLeft >= 1;
-    const sum = T0.result ? (T0.result === 'won' ? '🎉 vinta' : 'persa') : T0.played_stake ? `giocata · 1 € diventa ${money(T0.odd * T0.played_stake)}` : T0.skipped ? 'non giocata' : can ? `<b class="act">● da giocare</b> · quota ${num(T0.odd, 2)} su ${esc(BOOKN[T0.book] || T0.book)}` : 'per oggi è tardi';
+    const sum = T0.result && T0.skipped && !T0.played_stake ? `non giocata · sarebbe stata ${T0.result === 'won' ? 'vinta' : 'persa'}` : T0.result ? (T0.result === 'won' ? '🎉 vinta' : 'persa') : T0.played_stake ? `giocata · 1 € diventa ${money(T0.odd * T0.played_stake)}` : T0.skipped ? 'non giocata' : can ? `<b class="act">● da giocare</b> · quota ${num(T0.odd, 2)} su ${esc(BOOKN[T0.book] || T0.book)}` : 'per oggi è tardi';
     // 18/12: giocata -> si segue in 🎯 Le tue giocate; qui resta solo il conto (niente riquadri grandi)
     if (T0.played_stake) return `<details class="fold quiet colp"><summary><span>🎰 Doppietta</span><small>${sum}</small></summary>${head}<p class="muted mnote" style="margin:2px 0 0">✅ Giocata su ${esc(BOOKN[T0.book] || T0.book)}: la segui in <b>🎯 Le tue giocate</b>.</p>${hist}</details>`;
     // 20/12 (Christian: «non ho giocato entrambe, le quote erano scese»): non giocata = scheda corta, senza quote da copiare
