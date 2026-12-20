@@ -181,6 +181,8 @@ function summarize(rows) {
     // 🌙 19/12 (backup del 18/12: dalle 18 −3% su 35, valore alla chiusura +4,6% contro +6,8%): in prova in ⚡ Decisioni
     ['🌙 ⭐ calcio d\'inizio dalle 18', r => isStar(r) && koRome(r) >= 18], ['☀️ ⭐ calcio d\'inizio prima delle 18', r => isStar(r) && koRome(r) < 18],
     // ⚖️ 19/12: i tre giudici (Pinnacle e' gia' d'accordo per definizione: le ⭐ sono sul suo favorito)
+    // 🤖 20/12 (Christian: «prepara»): IA Bet su TUTTE le partite (le 4 righe della IA vecchia restano nei dati per «Già decise», non in tabella)
+    ['🤖 IA Bet d\'accordo', r => r.iab != null && r.iab === r.selection], ['🤖 IA Bet contro', r => r.iab != null && r.iab !== r.selection],
     ['🤖 ⭐ con IA Bet d\'accordo', r => isStar(r) && r.iab === r.selection], ['🤖 ⭐ con IA Bet contro', r => isStar(r) && r.iab != null && r.iab !== r.selection],
     ['⚖️ ⭐ con tutti e tre d\'accordo', r => isStar(r) && r.iab === r.selection && r.sboPick === r.selection],
     // 🎈 19/12 sera: le due prove sulle Svago (⚡ Decisioni)
