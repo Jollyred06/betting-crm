@@ -1121,7 +1121,7 @@
       ${li('🛡️', '<b>Doppia chance</b>: una al giorno (due nei feriali, nel pacchetto), la più probabile (almeno 2 su 3), da quota 1,30; si accetta fino al 3% sotto la quota giusta (in media 3 centesimi per euro: è svago); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
       ${li('👑', '<b>La più sicura di oggi</b> (scalata): una al giorno, la favorita più probabile a quota 1,40–2,00 con valore dal 3%, mai il pareggio. Paroli 2 → 4 → 8 €: dopo una vinta sali, dopo 3 vinte di fila incassi e riparti da 2, dopo una persa torni a 2.')}
       ${li('🎰', '<b>Doppietta</b> (era il Colpaccio): ogni giorno una multipla delle 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito; 1 €, massimo 15 € di perdita al mese.')}
-      ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno, freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate sempre in euro interi, uguali su tutti i siti.')}
+      ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno (15% sabato e domenica), freno a 10 € persi nel giorno, stop a 60 € sui siti. Puntate sempre in euro interi, uguali su tutti i siti.')}
       ${li('⛔', '<b>Mai</b>: pareggi e sfavorite (solo sulla carta), partite già iniziate, quote sotto il minimo, mercato girato contro.')}
       ${li('🕘', '<b>Letture</b>: nei feriali ogni ora dalle 9 alle 19, guardando le partite delle prossime 12 ore (anche nel weekend: alle 8:30-10 si vede quasi tutta la giornata); sabato e domenica alle 8:30 e poi ogni ora dalle 9 alle 21. Se Pinnacle arriva vecchio, si rilegge 20 minuti dopo; 🚨 la sentinella avvisa se 2 letture di fila vanno a vuoto o se una lettura prevista non parte.')}
       ${li('⏸️', '<b>Fermati</b>: il 6/12 Piano B (vantaggio 3–5%, +0% su 161 partite) e basket; il 13/12 le 🐺 Sfavorite, sostituite dalle 🎯 Sicure. Restano solo sulla carta; i dati sono conservati.')}
@@ -1591,7 +1591,7 @@
         out.push(alt ? `💳 Su ${esc(r.play.book)} hai solo ${money(here)}: giocala su <b>${esc(alt[0])} a ${num(alt[1], 2)}</b> (lì hai ${money(cash.get(key(alt[0])))})` : `💳 Su ${esc(r.play.book)} hai solo ${money(here)}: ricarica, gli altri tuoi siti non la pagano sopra ${num(r.min_odd, 2)}`);
       }
     }
-    if (bud && bud.dayCap && !r.played && st > (Number(bud.dayCapLeft) || 0) + 1e-9) out.push(`🧱 Tetto di oggi: in gioco al massimo ${money(bud.dayCap)} (10% della cassa), restano ${money(bud.dayCapLeft || 0)}: ${bud.dayCapLeft >= 1 ? 'punta al massimo quello' : 'per oggi basta'}`);
+    if (bud && bud.dayCap && !r.played && st > (Number(bud.dayCapLeft) || 0) + 1e-9) out.push(`🧱 Tetto di oggi: in gioco al massimo ${money(bud.dayCap)} (${bud.dayCapPct || 10}% della cassa), restano ${money(bud.dayCapLeft || 0)}: ${bud.dayCapLeft >= 1 ? 'punta al massimo quello' : 'per oggi basta'}`);
     return out.length ? `<div class="stakebox warnbox" style="font-size:14px">${out.join('<br>')}</div>` : '';
   }
   function stakeLine0(r) {

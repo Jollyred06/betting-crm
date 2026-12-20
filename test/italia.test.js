@@ -222,10 +222,12 @@ assert.ok(Math.abs(it.expectedEur([{ clv_pct: '3' }, { clv_pct: '-1' }, { clv_pc
   { const nowT = Date.parse('2026-11-29T13:00:00Z'), its = [{ at: '2026-11-29T09:00:00Z', stake: 1, result: 'won', pnlEur: 1.2 }, { at: '2026-11-29T09:10:00Z', stake: 1.6, result: null, pnlEur: 0 }, { at: '2026-11-29T09:20:00Z', stake: 1, result: 'lost', pnlEur: -1 }];
     assert.strictEqual(it.budgetOf({ items: its }, it.budgetCfg({}), nowT).stakedToday, 1.6); }
   // 26/11: budget sui soldi veri (versato -> sui siti), stop 60 €
-  const rb = it.realBudget({ start: 100, stop: 60, balance: 130.2, pnl: 30.2, stopped: false, stopWhy: null }, { deposited: 80, realPnl: 1.66 }, {});
+  const rb = it.realBudget({ start: 100, stop: 60, balance: 130.2, pnl: 30.2, stopped: false, stopWhy: null }, { deposited: 80, realPnl: 1.66 }, {}, Date.parse('2026-12-21T10:00:00Z'));
   assert.deepStrictEqual([rb.real, rb.start, rb.balance, rb.pnl, rb.stop, rb.stopped], [true, 80, 81.66, 1.66, 60, false]);
   assert.ok(it.realBudget(rb, { deposited: 80, realPnl: -20 }, {}).stopped);
-  assert.deepStrictEqual([rb.dayCap, rb.dayCapLeft], [8, 8]); assert.strictEqual(it.realBudget({ stakedToday: 6 }, { deposited: 80, realPnl: 1.66 }, {}).dayCapLeft, 2);
+  assert.deepStrictEqual([rb.dayCap, rb.dayCapLeft], [8, 8]); assert.strictEqual(it.realBudget({ stakedToday: 6 }, { deposited: 80, realPnl: 1.66 }, {}, Date.parse('2026-12-21T10:00:00Z')).dayCapLeft, 2);
+  // 20/12 sera: sabato e domenica il tetto e' il 15% della cassa
+  assert.deepStrictEqual((({ dayCap, dayCapPct }) => [dayCap, dayCapPct])(it.realBudget({}, { deposited: 80, realPnl: 1.66 }, {}, Date.parse('2026-12-20T10:00:00Z'))), [12, 15]);
   assert.strictEqual(it.realBudget({ start: 100 }, { deposited: null, realPnl: null }, {}).start, 100);
   assert.strictEqual(it.budgetCfg({ BUDGET_START: '200', BUDGET_STOP: '150', BEST_MAX_PER_DAY: '3' }).stop, 150);
 }

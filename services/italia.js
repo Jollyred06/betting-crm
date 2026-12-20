@@ -1457,13 +1457,15 @@ function budgetOf(played, c, nowMs = Date.now()) {
 }
 
 /** Parte pura (testata): il budget sui soldi veri. bc = getBookCash (versato, saldi). Stop: BUDGET_REAL_STOP (predefinito 60 €). */
-function realBudget(budget, bc, env = process.env) {
+function realBudget(budget, bc, env = process.env, nowMs = Date.now()) {
   if (!bc || !(Number(bc.deposited) > 0) || bc.realPnl == null) return budget;
   const stop = Number(env.BUDGET_REAL_STOP) > 0 ? Number(env.BUDGET_REAL_STOP) : 60, r2 = x => Math.round(x * 100) / 100;
   const start = r2(Number(bc.deposited)), pnl = r2(Number(bc.realPnl)), balance = r2(start + pnl), low = balance <= stop;
   // 27/11 (Christian): tetto del giorno = 10% della cassa vera (minimo 5 €)
-  const dayCap = Math.max(5, Math.round(balance * 0.10)), staked = Number(budget.stakedToday) || 0;
-  return { ...budget, real: true, start, stop, pnl, balance, dayCap, dayCapLeft: r2(Math.max(0, dayCap - staked)), stopped: !!(low || budget.dayStop || budget.weekStop),
+  // 20/12 sera (Christian: «nel weekend a cosa diamo priorità?» -> «prepara»): sabato e domenica 15%, le ⭐ sono il doppio
+  const pct = require('./colpaccio').isWeekend(nowMs) ? 15 : 10;
+  const dayCap = Math.max(5, Math.round(balance * pct / 100)), staked = Number(budget.stakedToday) || 0;
+  return { ...budget, real: true, start, stop, pnl, balance, dayCap, dayCapPct: pct, dayCapLeft: r2(Math.max(0, dayCap - staked)), stopped: !!(low || budget.dayStop || budget.weekStop),
     stopWhy: low ? 'stop del budget' : budget.stopWhy === 'stop del budget' ? null : budget.stopWhy };
 }
 
