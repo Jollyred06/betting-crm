@@ -1459,14 +1459,19 @@ function budgetOf(played, c, nowMs = Date.now()) {
 /** Parte pura (testata): il budget sui soldi veri. bc = getBookCash (versato, saldi). Stop: BUDGET_REAL_STOP (predefinito 60 €). */
 function realBudget(budget, bc, env = process.env, nowMs = Date.now()) {
   if (!bc || !(Number(bc.deposited) > 0) || bc.realPnl == null) return budget;
-  const stop = Number(env.BUDGET_REAL_STOP) > 0 ? Number(env.BUDGET_REAL_STOP) : 60, r2 = x => Math.round(x * 100) / 100;
-  const start = r2(Number(bc.deposited)), pnl = r2(Number(bc.realPnl)), balance = r2(start + pnl), low = balance <= stop;
+  const r2 = x => Math.round(x * 100) / 100, start = r2(Number(bc.deposited)), pnl = r2(Number(bc.realPnl)), balance = r2(start + pnl);
+  // 📏 20/12 sera (Christian: «massimali adattivi in base alla cassa» -> «prepara»): niente cifre fisse. Stop totale = 45% del versato
+  // (con 135 € versati = 60 €, come prima); freno del giorno 7% della cassa, della settimana 10% (con 145 € = 10 € e 15 €, come prima)
+  const stop = Number(env.BUDGET_REAL_STOP) > 0 ? Number(env.BUDGET_REAL_STOP) : Math.round(start * 0.45), low = balance <= stop;
+  const rule = { dayLossEur: Math.max(3, Math.round(balance * 0.07)), weekLossEur: Math.max(5, Math.round(balance * 0.10)), dayLossPct: 7, weekLossPct: 10 };
+  const dayStop = Number(budget.dayPnl) <= -rule.dayLossEur, weekStop = Number(budget.weekPnl) <= -rule.weekLossEur;
   // 27/11 (Christian): tetto del giorno = 10% della cassa vera (minimo 5 €)
   // 20/12 sera (Christian: «nel weekend a cosa diamo priorità?» -> «prepara»): sabato e domenica 15%, le ⭐ sono il doppio
   const pct = require('./colpaccio').isWeekend(nowMs) ? 15 : 10;
   const dayCap = Math.max(5, Math.round(balance * pct / 100)), staked = Number(budget.stakedToday) || 0;
-  return { ...budget, real: true, start, stop, pnl, balance, dayCap, dayCapPct: pct, dayCapLeft: r2(Math.max(0, dayCap - staked)), stopped: !!(low || budget.dayStop || budget.weekStop),
-    stopWhy: low ? 'stop del budget' : budget.stopWhy === 'stop del budget' ? null : budget.stopWhy };
+  return { ...budget, real: true, start, stop, pnl, balance, dayCap, dayCapPct: pct, dayCapLeft: r2(Math.max(0, dayCap - staked)), dayStop, weekStop, stopRule: rule,
+    stopped: !!(low || dayStop || weekStop),
+    stopWhy: low ? 'stop del budget' : weekStop ? `settimana a ${Number(budget.weekPnl).toFixed(2)} €: pausa fino a lunedì` : dayStop ? `oggi hai perso ${(-Number(budget.dayPnl)).toFixed(2).replace('.', ',')} € (limite ${rule.dayLossEur} €, il 7% della cassa): basta per oggi` : null };
 }
 
 // ------------------------------------------------------------------------------------------- riepilogo per l'app

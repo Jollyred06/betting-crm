@@ -223,8 +223,15 @@ assert.ok(Math.abs(it.expectedEur([{ clv_pct: '3' }, { clv_pct: '-1' }, { clv_pc
     assert.strictEqual(it.budgetOf({ items: its }, it.budgetCfg({}), nowT).stakedToday, 1.6); }
   // 26/11: budget sui soldi veri (versato -> sui siti), stop 60 €
   const rb = it.realBudget({ start: 100, stop: 60, balance: 130.2, pnl: 30.2, stopped: false, stopWhy: null }, { deposited: 80, realPnl: 1.66 }, {}, Date.parse('2026-12-21T10:00:00Z'));
-  assert.deepStrictEqual([rb.real, rb.start, rb.balance, rb.pnl, rb.stop, rb.stopped], [true, 80, 81.66, 1.66, 60, false]);
-  assert.ok(it.realBudget(rb, { deposited: 80, realPnl: -20 }, {}).stopped);
+  // 20/12 sera: stop = 45% del versato (80 € -> 36 €), freni al 7% e 10% della cassa
+  assert.deepStrictEqual([rb.real, rb.start, rb.balance, rb.pnl, rb.stop, rb.stopped], [true, 80, 81.66, 1.66, 36, false]);
+  assert.ok(it.realBudget(rb, { deposited: 80, realPnl: -45 }, {}).stopped);
+  assert.strictEqual(it.realBudget(rb, { deposited: 80, realPnl: -20 }, {}).stopped, false, '60 € su 80: sopra lo stop del 45%');
+  assert.strictEqual(it.realBudget(rb, { deposited: 80, realPnl: 1.66 }, { BUDGET_REAL_STOP: '60' }).stop, 60, 'la variabile su Render comanda');
+  { const r = it.realBudget({ dayPnl: -6, weekPnl: -6 }, { deposited: 135, realPnl: 10 }, {}, Date.parse('2026-12-21T10:00:00Z'));
+    assert.deepStrictEqual([r.stopRule.dayLossEur, r.stopRule.weekLossEur, r.dayStop, r.stop], [10, 15, false, 61], 'con 145 € come prima: 10 € e 15 €');
+    const r2 = it.realBudget({ dayPnl: -8, weekPnl: -8 }, { deposited: 135, realPnl: -35 }, {}, Date.parse('2026-12-21T10:00:00Z'));
+    assert.deepStrictEqual([r2.stopRule.dayLossEur, r2.dayStop, r2.stopped], [7, true, true], 'cassa a 100 €: freno a 7 €'); }
   assert.deepStrictEqual([rb.dayCap, rb.dayCapLeft], [8, 8]); assert.strictEqual(it.realBudget({ stakedToday: 6 }, { deposited: 80, realPnl: 1.66 }, {}, Date.parse('2026-12-21T10:00:00Z')).dayCapLeft, 2);
   // 20/12 sera: sabato e domenica il tetto e' il 15% della cassa
   assert.deepStrictEqual((({ dayCap, dayCapPct }) => [dayCap, dayCapPct])(it.realBudget({}, { deposited: 80, realPnl: 1.66 }, {}, Date.parse('2026-12-20T10:00:00Z'))), [12, 15]);
