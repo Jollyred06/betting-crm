@@ -15,7 +15,8 @@ const BOOKS = ['singbet', 'betfair-ex'];
 const MONTH_CAP = 230;
 const FIX_EVERY_MS = 6 * 3600000;
 const AHEAD_H = 12;          // si controllano le ⭐ che iniziano entro 12 ore
-const PER_RUN = 6;           // al massimo 6 ⭐ per giro
+const PER_RUN = 6;           // al massimo 6 richieste di quote per giro
+const LOOK = 30;             // ⭐ guardate per giro (abbinarle alla lista non costa richieste)
 const MARKET_1X2 = '101';    // Full Time Result; esiti 101 = 1, 102 = X, 103 = 2
 const OUT = { home: '101', draw: '102', away: '103' };
 
@@ -74,7 +75,7 @@ async function check(pool, { env = process.env, nowMs = Date.now(), http = axios
   if (env.ODDSPAPI_ENABLED === 'false') return { quartoGiudice: 'spento' };
   await ensure(pool);
   const stars = (await pool.query(`SELECT event_id, selection, home, away, commence_time, odd FROM ai_db
-    WHERE canon AND papi_at IS NULL AND commence_time > $1 AND commence_time < $2 ORDER BY commence_time LIMIT ${PER_RUN}`,
+    WHERE canon AND papi_at IS NULL AND commence_time > $1 AND commence_time < $2 ORDER BY commence_time LIMIT ${LOOK}`,
   [new Date(nowMs), new Date(nowMs + AHEAD_H * 3600000)])).rows;
   if (!stars.length) return { quartoGiudice: 'niente da controllare' };
   let n = await used(pool);
@@ -85,22 +86,27 @@ async function check(pool, { env = process.env, nowMs = Date.now(), http = axios
   if (!fixCache || nowMs - fixCache.at > FIX_EVERY_MS || fixCache.to < maxT) {
     const from = new Date(nowMs - 3600000).toISOString().slice(0, 19) + 'Z', to = new Date(nowMs + 46 * 3600000).toISOString().slice(0, 19) + 'Z';
     try {
-      const r = await http.get(`${BASE}/fixtures?sportId=10&hasOdds=true&bookmakers=${BOOKS.join(',')}&from=${from}&to=${to}&apiKey=${encodeURIComponent(key)}`, { timeout: 30000 });
+      const r = await http.get(`${BASE}/fixtures?sportId=10&hasOdds=true&from=${from}&to=${to}&apiKey=${encodeURIComponent(key)}`, { timeout: 30000 });
       n++; await logReq(pool, 'fixtures', r.status, null);
       const arr = Array.isArray(r.data) ? r.data : (r.data && r.data.data) || [];
-      fixCache = { at: nowMs, to: nowMs + 46 * 3600000, list: arr.map(f => ({ id: f.fixtureId, p1: f.participant1Name, p2: f.participant2Name, t: Date.parse(f.startTime) })).filter(f => f.id && f.p1 && f.p2 && Number.isFinite(f.t)) };
+      const list = arr.map(f => ({ id: f.fixtureId, p1: f.participant1Name, p2: f.participant2Name, t: Date.parse(f.startTime) })).filter(f => f.id && f.p1 && f.p2 && Number.isFinite(f.t));
+      // lista vuota = qualcosa non va dall'altra parte: non si segna niente, si riprova fra 6 ore
+      fixCache = { at: nowMs, to: nowMs + 46 * 3600000, list };
+      if (!list.length) return { quartoGiudice: 'lista partite vuota: riprovo piu\' tardi' };
     } catch (e) {
       const st = e.response ? e.response.status : null; await logReq(pool, 'fixtures', st, e.message);
       return { quartoGiudice: `lista partite non letta (${st || 'rete'})` };
     }
     await wait(600);
   }
-  let found = 0, priced = 0;
+  let found = 0, priced = 0, asked = 0;
   for (const s of stars) {
     const f = findFixture(fixCache.list, s, ST);
-    if (!f) { await pool.query(`UPDATE ai_db SET papi_at = NOW(), papi_note = 'partita non trovata' WHERE event_id = $1 AND selection = $2`, [s.event_id, s.selection]); continue; }
+    // non trovata: si segna ma NON si chiude (papi_at resta vuoto): si riprova a ogni giro sulla lista gia' scaricata, senza spendere richieste
+    if (!f) { await pool.query(`UPDATE ai_db SET papi_note = 'partita non trovata' WHERE event_id = $1 AND selection = $2`, [s.event_id, s.selection]); continue; }
     found++;
-    if (n >= MONTH_CAP) break;
+    if (n >= MONTH_CAP || asked >= PER_RUN) break;
+    asked++;
     try {
       const r = await http.get(`${BASE}/odds?fixtureId=${encodeURIComponent(f.id)}&bookmakers=${BOOKS.join(',')}&oddsFormat=decimal&apiKey=${encodeURIComponent(key)}`, { timeout: 30000 });
       n++; await logReq(pool, 'odds', r.status, f.id);
@@ -124,7 +130,7 @@ async function stats(pool, { env = process.env } = {}) {
   if (!env.ODDSPAPI_KEY) return { attivo: false };
   await ensure(pool);
   const r = (await pool.query(`SELECT COUNT(*) FILTER (WHERE papi_at IS NOT NULL)::int AS checked,
-      COUNT(*) FILTER (WHERE papi_note = 'partita non trovata')::int AS notfound,
+      COUNT(*) FILTER (WHERE papi_note = 'partita non trovata' AND commence_time < NOW())::int AS notfound,
       COUNT(*) FILTER (WHERE sing_edge IS NOT NULL)::int AS sing, COUNT(*) FILTER (WHERE bf_edge IS NOT NULL)::int AS bf,
       MIN(papi_at) AS since FROM ai_db WHERE canon`)).rows[0];
   const last = (await pool.query(`SELECT at, kind, status, note FROM papi_requests ORDER BY id DESC LIMIT 1`)).rows[0] || null;

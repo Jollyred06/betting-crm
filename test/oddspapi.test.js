@@ -36,6 +36,12 @@ assert.strictEqual(P.findFixture(list, { home: 'Gela', away: 'Nissa', commence_t
   const u1 = updates.find(x => x[0] === 'e1'), u2 = updates.find(x => x[0] === 'e2');
   assert.ok(u1 && u1[2] != null && u1[3] != null, 'Singbet e Betfair salvati per la ⭐ trovata');
   assert.ok(u2 && /non trovata/.test(sql2note(u2)), 'la ⭐ non trovata e\' segnata senza spendere richieste');
+  // lista vuota: niente segnato
+  { const P2 = require('../services/oddspapi'); updates.length = 0; usedN = 0;
+    const httpE = { get: async () => ({ status: 200, data: [] }) };
+    delete require.cache[require.resolve('../services/oddspapi')]; const P3 = require('../services/oddspapi');
+    const rE = await P3.check(pool, { env: { ODDSPAPI_KEY: 'k' }, nowMs: now, http: httpE, sameTeam: I.sameTeam });
+    assert.ok(/vuota/.test(rE.quartoGiudice), rE.quartoGiudice); assert.strictEqual(updates.length, 0, 'con la lista vuota non si segna niente'); }
   // tetto del mese raggiunto: nessuna chiamata
   usedN = P.MONTH_CAP; calls.length = 0;
   const r2 = await P.check(pool, { env: { ODDSPAPI_KEY: 'k' }, nowMs: now, http, sameTeam: I.sameTeam });
