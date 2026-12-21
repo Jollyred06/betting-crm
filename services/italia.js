@@ -166,13 +166,26 @@ function lev1(a, b) {   // distanza di modifica al massimo 1 (una lettera tolta,
   while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
   return d + (a.length - i) + (b.length - j) <= 1;
 }
+// ⚡ 21/12 (Christian: «controllo approfondito»): sameTeam si chiama milioni di volte (risultati Highlightly: ogni partita nostra
+// contro TUTTE le partite del giorno) e ogni volta rifaceva la pulizia dei due nomi. Ora la pulizia di un nome si fa una volta sola
+// e si tiene (stesse identiche risposte): la lettura delle quote bloccava il server fino a 26 secondi.
+const prepMemo = new Map();
+function prepName(s) {
+  const k = String(s == null ? '' : s); let p = prepMemo.get(k);
+  if (p) return p;
+  const w = canonWords(s), A = w.filter(x => !GENERIC.has(x) && !WEAK.has(x) && x.length > 1);
+  p = { flags: FLAGS.filter(f => w.includes(f)).join(), full: w.join(' '), A, joined: A.join('') };
+  if (prepMemo.size > 200000) prepMemo.clear();
+  prepMemo.set(k, p);
+  return p;
+}
 function sameTeam(a, b) {
-  const wa = canonWords(a), wb = canonWords(b);
-  if (FLAGS.filter(f => wa.includes(f)).join() !== FLAGS.filter(f => wb.includes(f)).join()) return false;   // giovanili, donne, riserve: mai con la prima squadra
-  const A = wa.filter(w => !GENERIC.has(w) && !WEAK.has(w) && w.length > 1), B = wb.filter(w => !GENERIC.has(w) && !WEAK.has(w) && w.length > 1);
-  if (!A.length || !B.length) return wa.join(' ') === wb.join(' ');
+  const pa = prepName(a), pb = prepName(b);
+  if (pa.flags !== pb.flags) return false;   // giovanili, donne, riserve: mai con la prima squadra
+  const A = pa.A, B = pb.A;
+  if (!A.length || !B.length) return pa.full === pb.full;
   if (A.some(x => B.some(y => x === y || (x.length >= 5 && y.length >= 5 && (x.startsWith(y) || y.startsWith(x) || lev1(x, y)))))) return true;
-  const ja = A.join(''), jb = B.join('');   // "bani yas" = "baniyas"
+  const ja = pa.joined, jb = pb.joined;   // "bani yas" = "baniyas"
   return ja.length >= 6 && (ja === jb || lev1(ja, jb));
 }
 const sameMatch = (p, r) => p.commence_time && T(p.commence_time) === T(r.commence_time) && sameTeam(p.home_team, r.home_team) && sameTeam(p.away_team, r.away_team);

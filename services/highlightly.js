@@ -216,7 +216,8 @@ async function verifyFromArchive(pool, { limit = 400 } = {}) {
   let ok = 0, diff = 0;
   for (const r of rows) {
     const t = Date.parse(r.commence_time);
-    const c = arch.filter(m => I.sameTeam(r.home, m.home) && I.sameTeam(r.away, m.away) && Math.abs((m.kickoff ? Date.parse(m.kickoff) : Date.parse(m.day)) - t) < 36 * 3600000);
+    // 21/12: prima l'orario (veloce), poi i nomi
+    const c = arch.filter(m => Math.abs((m.kickoff ? Date.parse(m.kickoff) : Date.parse(m.day)) - t) < 36 * 3600000 && I.sameTeam(r.home, m.home) && I.sameTeam(r.away, m.away));
     if (c.length !== 1) continue;
     const sc = `${c[0].hg}-${c[0].ag}`, st = R.verifyStatus(r.result_score, sc);
     if (!st) continue;
