@@ -202,22 +202,32 @@ async function settleFromHighlightly(pool, { env = process.env, http = axios, no
  * l'archivio di Highlightly gia' scaricato (iab_results, tutti i risultati del giorno): nessuna richiesta in piu'. Se diverso, va in
  * «🔍 Risultati da ricontrollare» come gli altri (Usa quello ufficiale / Il mio è giusto).
  */
-async function verifyFromArchive(pool, { limit = 400 } = {}) {
+// ⚡ 21/12 (Christian: «controllo approfondito»): questo controllo bloccava il server per ~22 secondi a ogni lettura (ogni 10 minuti):
+// rifaceva sempre le stesse partite senza riscontro, e per ognuna rileggeva le date di decine di migliaia di partite dell'archivio.
+// Ora: una partita senza riscontro si riprova solo dopo 6 ore, le date dell'archivio si leggono una volta sola, e se l'orario
+// d'inizio c'e' basta che sia entro 3 ore (prima 36: migliaia di nomi da confrontare per niente).
+const archTried = new Map();
+const ARCH_RETRY_MS = 6 * 3600000;
+async function verifyFromArchive(pool, { limit = 400, nowMs = Date.now() } = {}) {
   await ensureAll(pool);
   const I = require('./italia'), R = require('./results');
-  const rows = (await pool.query(`SELECT DISTINCT ON (s.event_id) s.id, s.event_id, s.home, s.away, s.commence_time, s.result_score FROM italia_signals s
+  const all = (await pool.query(`SELECT DISTINCT ON (s.event_id) s.id, s.event_id, s.home, s.away, s.commence_time, s.result_score FROM italia_signals s
     WHERE s.result_src = 'mano' AND s.result_score ~ '^[0-9]+-[0-9]+$' AND s.verify IS NULL
       AND EXISTS (SELECT 1 FROM iab_days d WHERE d.day = (s.commence_time AT TIME ZONE 'UTC')::date)
-    ORDER BY s.event_id, s.id LIMIT $1`, [limit])).rows;
+    ORDER BY s.event_id, s.id`)).rows;
+  const rows = all.filter(r => !(nowMs - (archTried.get(r.event_id) || 0) < ARCH_RETRY_MS)).slice(0, limit);
   if (!rows.length) return { controllate: 0 };
+  for (const r of rows) archTried.set(r.event_id, nowMs);
+  if (archTried.size > 5000) for (const [k, v] of archTried) if (nowMs - v > ARCH_RETRY_MS) archTried.delete(k);
   const days = [...new Set(rows.map(r => new Date(r.commence_time).toISOString().slice(0, 10)))];
   const arch = (await pool.query(`SELECT day, home, away, hg, ag, kickoff FROM iab_results WHERE day = ANY($1::date[]) OR day = ANY($2::date[])`,
     [days, days.map(d => new Date(Date.parse(d) + 86400000).toISOString().slice(0, 10))])).rows;
+  for (const m of arch) { m._k = !!m.kickoff; m._t = m.kickoff ? Date.parse(m.kickoff) : Date.parse(m.day); }
   let ok = 0, diff = 0;
   for (const r of rows) {
     const t = Date.parse(r.commence_time);
-    // 21/12: prima l'orario (veloce), poi i nomi
-    const c = arch.filter(m => Math.abs((m.kickoff ? Date.parse(m.kickoff) : Date.parse(m.day)) - t) < 36 * 3600000 && I.sameTeam(r.home, m.home) && I.sameTeam(r.away, m.away));
+    // prima l'orario (veloce: entro 3 ore se c'e' l'inizio, altrimenti 36 ore dal giorno), poi i nomi
+    const c = arch.filter(m => Math.abs(m._t - t) < (m._k ? 3 : 36) * 3600000 && I.sameTeam(r.home, m.home) && I.sameTeam(r.away, m.away));
     if (c.length !== 1) continue;
     const sc = `${c[0].hg}-${c[0].ag}`, st = R.verifyStatus(r.result_score, sc);
     if (!st) continue;
