@@ -115,7 +115,7 @@ async function rebuild(pool, { nowMs = Date.now() } = {}) {
     const I = require('./italia'), [hist, watch, all, xg] = await Promise.all([histRows(pool, nowMs), require('./sigstore').watch.all(pool), allRows(pool), xgRows(pool, nowMs)]);
     const { rows, linked, extra, withXg } = trainingRows(hist, watch, I.sameTeam, all, xg);
     const r = await runWorker(rows, nowMs);
-    st = { ...st, ready: true, at: nowMs, incAt: nowMs, S: C.unpack(r.state), W: r.W, preds: new Map(r.preds), eval: r.eval, trained: r.trained, matches: r.matches, error: null, linked, extra, withXg,
+    st = { ...st, ready: true, at: nowMs, incAt: nowMs, snapAt: null, S: C.unpack(r.state), W: r.W, preds: new Map(r.preds), eval: r.eval, trained: r.trained, matches: r.matches, error: null, linked, extra, withXg,
       allDone: new Set(all.map(x => `${x.day}|${x.home}|${x.away}`)) };
     saveSnap(pool).catch(() => {});
   } catch (e) { st.error = e.message; }
@@ -134,7 +134,9 @@ async function loadSnap(pool) {
     await require('./calib').ensureCalib(pool);
     const row = (await pool.query(`SELECT val FROM calib_state WHERE key = $1`, [SNAP_KEY])).rows[0]; if (!row) return false;
     const o = JSON.parse(require('zlib').gunzipSync(Buffer.from(row.val, 'base64')).toString());
-    st = { ...st, ready: true, at: o.at, incAt: 0, S: C.unpack(o.state), W: o.W, preds: new Map(o.preds), eval: o.eval, trained: o.trained, matches: o.matches, linked: o.linked, extra: o.extra, withXg: o.withXg, allDone: new Set() };
+    // 21/12: snapAt = fin dove arriva lo stato salvato. Prima, dopo ogni riavvio, si rimparavano le partite degli ultimi 2 giorni
+    // (gia' dentro lo stato): lavoro inutile che bloccava il server e contava quelle partite due volte
+    st = { ...st, ready: true, at: o.at, snapAt: o.at, incAt: 0, S: C.unpack(o.state), W: o.W, preds: new Map(o.preds), eval: o.eval, trained: o.trained, matches: o.matches, linked: o.linked, extra: o.extra, withXg: o.withXg, allDone: new Set() };
     return true;
   } catch (e) { return false; }
 }
@@ -152,6 +154,7 @@ async function incremental(pool, { nowMs = Date.now() } = {}) {
     for (const r of all) {
       const k = `${r.day}|${r.home}|${r.away}`; if (st.allDone.has(k) || r.day < lastDay) continue; st.allDone.add(k);
       const t = r.kickoff ? T(r.kickoff) : T(r.day) + 15 * 3600000, hk = C.teamKey(r.home), ak = C.teamKey(r.away);
+      if (st.snapAt && t < st.snapAt) continue;   // 21/12: gia' imparata nello stato salvato
       if (seen.has(`${hk}|${ak}|${Math.floor(t / 86400000)}`)) continue;
       rows.push({ t, league: 'r:' + (r.league || ''), hk, ak, hg: Number(r.hg), ag: Number(r.ag) });
     }
@@ -166,9 +169,10 @@ async function incremental(pool, { nowMs = Date.now() } = {}) {
 let loading = null;
 function ensure(pool, { nowMs = Date.now() } = {}) {
   if (st.building || loading) return st.ready;
-  if (!st.ready) { loading = loadSnap(pool).then(ok => { loading = null; if (!ok || nowMs - st.at > REBUILD_MS) return rebuild(pool, { nowMs }); return incremental(pool, { nowMs }); }).catch(() => { loading = null; }); return false; }
-  if (nowMs - st.at > REBUILD_MS) rebuild(pool, { nowMs }).catch(() => {});
-  else if (nowMs - (st.incAt || 0) > INC_MS) incremental(pool, { nowMs }).catch(() => {});
+  const tr = (l, f) => require('./perf').track(l, f);   // 21/12: il lavoro di IA Bet si vede nelle misure del server
+  if (!st.ready) { loading = tr('IA Bet: caricamento', () => loadSnap(pool)).then(ok => { loading = null; if (!ok || nowMs - st.at > REBUILD_MS) return tr('IA Bet: addestramento completo', () => rebuild(pool, { nowMs })); return tr('IA Bet: partite nuove', () => incremental(pool, { nowMs })); }).catch(() => { loading = null; }); return false; }
+  if (nowMs - st.at > REBUILD_MS) tr('IA Bet: addestramento completo', () => rebuild(pool, { nowMs })).catch(() => {});
+  else if (nowMs - (st.incAt || 0) > INC_MS) tr('IA Bet: partite nuove', () => incremental(pool, { nowMs })).catch(() => {});
   return st.ready;
 }
 

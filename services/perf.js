@@ -37,4 +37,11 @@ async function snapshot(pool) {
     rotte: [...routes].map(([k, v]) => ({ rotta: k, n: v.n, medioMs: Math.round(v.ms / v.n), maxMs: Math.round(v.max), oltre2s: v.slow, errori: v.err })).sort((a, b) => b.medioMs * b.n - a.medioMs * a.n).slice(0, 40)
   };
 }
-module.exports = { middleware, snapshot };
+/** 21/12 (Christian: «controllo approfondito»): il lavoro di sottofondo (IA Bet, lettura quote) compare tra «in corso» nei blocchi,
+ *  cosi' se il server si ferma si vede chi e' stato anche quando nessuno sta aprendo il CRM. */
+function track(label, fn) {
+  const tok = {}; inflight.set(tok, label);
+  let p; try { p = Promise.resolve(fn()); } catch (e) { inflight.delete(tok); return Promise.reject(e); }
+  return p.finally(() => inflight.delete(tok));
+}
+module.exports = { middleware, snapshot, track };
