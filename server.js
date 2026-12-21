@@ -17,6 +17,7 @@ app.use(hardening.securityHeaders);
 app.use('/api', hardening.writeLimiter());
 const cache = require('./services/cache');
 app.use(express.json());
+app.use('/api', require('./services/readlock').middleware());   // 🔒 21/12: anche per leggere serve la chiave (prima delle copie pronte)
 // l'app compressa (prima della cartella public, che resta per tutto il resto)
 app.get('/app.html', cache.staticGzip(path.join(__dirname, 'public', 'app.html')));
 // 8/12: i caratteri non cambiano mai: il telefono li tiene un anno (niente cambio di font all'apertura)

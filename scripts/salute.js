@@ -34,7 +34,9 @@ async function get(path, tries = 4) {
 async function main() {
   const status = await get('/api/status');
   if (!status) { console.error('Il CRM non risponde dopo 4 tentativi'); process.exit(1); }
-  const [credits, advice, italia] = await Promise.all([get('/api/tracker/credits'), get('/api/tracker/advice'), get('/api/tracker/italia')]);
+  const [credits, advice, scans] = await Promise.all([get('/api/tracker/credits'), get('/api/tracker/advice'), get('/api/tracker/scans')]);
+  // 21/12: /italia ora chiede la chiave; l'ultima lettura delle quote si vede anche dal registro delle scansioni (aperto)
+  const italia = { lastRequest: (Array.isArray(scans) && scans.find(x => x.kind === 'scan')) || null };
   const problems = evaluate({ status, credits, advice, italia });
   if (problems.length) { console.error('PROBLEMI:\n- ' + problems.join('\n- ')); process.exit(1); }
   console.log('Tutto ok');

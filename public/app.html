@@ -565,7 +565,7 @@
 <div class="modal" id="keyModal" role="dialog" aria-modal="true" aria-labelledby="keyTitle">
   <div class="sheet">
     <h3 id="keyTitle">Serve la chiave</h3>
-    <div class="muted">Scrivila una volta sola (quella che c'era negli indirizzi dopo "key="). Resta salvata solo su questo telefono.</div>
+    <div class="muted">Il CRM si apre solo con la tua chiave (RUN_SECRET_KEY su Render). La scrivi una volta e resta salvata solo su questo dispositivo.</div>
     <!-- 9/12 (Christian: "mi esce 'usare la password salvata?' quando vado a scrivere"): la chiave sta in un modulo tutto suo,
          cosi' Chrome non scambia le altre caselle (quote, saldi) per il nome utente della chiave -->
     <form id="keyForm" onsubmit="unlock(); return false;" autocomplete="on"><input type="text" name="username" value="crm" autocomplete="username" hidden aria-hidden="true">
@@ -643,9 +643,12 @@
   if (typeof window !== 'undefined' && typeof window.fetch === 'function' && !window.__memoFetch) {
     const rawFetch = window.fetch.bind(window); window.__memoFetch = true;
     // le giocate e le non giocate si aggiornano sulla scheda subito (senza riscaricare): la copia resta, poi si rinfresca da sola
-    window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') { for (const k in paneAt) delete paneAt[k]; if (!/\/api\/tracker\/(played|skipped|auth-check)/.test(String(u))) memo.clear(); } return rawFetch(u, o); };
+    window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') { for (const k in paneAt) delete paneAt[k]; if (!/\/api\/tracker\/(played|skipped|auth-check)/.test(String(u))) memo.clear(); }
+      // 🔒 21/12 (Christian: «prepara»): anche per leggere serve la chiave: si manda da sola con ogni lettura dei dati
+      else if (key && /^\/api\//.test(String(u))) o = { ...(o || {}), headers: { 'x-run-key': key, ...((o && o.headers) || {}) } };
+      return rawFetch(u, o); };
   }
-  async function fetchJson(url) { const r = await fetch(url); const d = await r.json(); if (d && d.error && !Array.isArray(d)) throw new Error(d.error); return d; }
+  async function fetchJson(url) { const r = await fetch(url); if (r.status === 401) { askReadKey(); throw new Error('serve la chiave del CRM'); } const d = await r.json(); if (d && d.error && !Array.isArray(d)) throw new Error(d.error); return d; }
   // Super veloce (1° novembre 2026): l'ultima risposta di ogni pagina resta nel telefono. All'apertura si mostra SUBITO quella
   // (anche se il server di Render si sta svegliando), e intanto si scarica quella nuova: se cambia, la pagina si ridisegna da sola.
   const SWR_KEY = 'swr:', SWR_MAX_MS = 6 * 3600000, swrServed = new Set();
@@ -690,6 +693,7 @@
     const ac = typeof AbortController === 'function' ? new AbortController() : null, to = ac ? setTimeout(() => ac.abort(), 45000) : null;
     const fo = Date.now() < forceUntil && /\/api\/tracker\/(italia|played|casse-siti|scalata|decisioni|archive)(\?|$)/.test(url) ? { 'x-refresh': '1' } : null;
     let r; try { r = await fetch(url, ac || fo ? { ...(ac ? { signal: ac.signal } : {}), ...(fo ? { headers: fo } : {}) } : undefined); } catch (e) { throw new Error(e && e.name === 'AbortError' ? 'il server non risponde (45 s): riprova tra poco' : (e && e.message) || 'connessione'); } finally { if (to) clearTimeout(to); }
+    if (r.status === 401) { askReadKey(); throw new Error('serve la chiave del CRM'); }
     let raw, d;
     if (typeof r.text === 'function') { raw = await r.text(); d = JSON.parse(raw); } else { d = await r.json(); raw = JSON.stringify(d); }
     if (d && d.error && !Array.isArray(d)) throw new Error(d.error);
@@ -742,6 +746,14 @@
     if (key) return Promise.resolve(true);
     $('keyModal').className = 'modal open'; $('lockMsg').textContent = '';
     return new Promise(res => { keyWaiter = res; });
+  }
+  // 🔒 21/12: una lettura rifiutata (telefono o tablet nuovo, o chiave cambiata): si chiede la chiave UNA volta, poi si ricarica tutto.
+  // Se chiudi la finestra non torna da sola per 30 secondi.
+  let askingRead = false, readClosedAt = 0;
+  function askReadKey() {
+    if (askingRead || Date.now() - readClosedAt < 30000) return;
+    askingRead = true; if (key) lock();
+    ensureKey().then(ok => { askingRead = false; if (ok) location.reload(); else readClosedAt = Date.now(); });
   }
   function closeKey() { $('keyModal').className = 'modal'; if (keyWaiter) { keyWaiter(false); keyWaiter = null; } }
   async function unlock() {

@@ -1,12 +1,12 @@
-"""Analisi settimanale dei segnali del CRM (sola lettura, nessuna chiave).
+"""Analisi settimanale dei segnali del CRM (sola lettura; chiave del CRM nella variabile RUN_KEY).
 Uso: python3 scripts/weekly_report.py [URL]   (predefinito: https://betting-crm.onrender.com)
 Stampa per F2+, F, F2, F3, I, B: segnali misurati, valore medio contro la chiusura, fascia al 95%, quota sopra la chiusura;
 sia su tutto lo storico sia sugli ultimi 7 giorni. Poi bookmaker, richieste odss e stato dei risultati."""
-import json, math, sys, urllib.request
+import json, math, os, sys, urllib.request
 from datetime import datetime, timedelta, timezone
 
 URL = (sys.argv[1] if len(sys.argv) > 1 else 'https://betting-crm.onrender.com').rstrip('/') + '/api/tracker/italia-export'
-d = json.load(urllib.request.urlopen(URL, timeout=120))
+d = json.load(urllib.request.urlopen(urllib.request.Request(URL, headers={'x-run-key': os.environ.get('RUN_KEY', '')}), timeout=120))
 S = d['signals']
 now = datetime.now(timezone.utc)
 week = now - timedelta(days=7)

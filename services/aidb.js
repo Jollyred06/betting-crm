@@ -238,8 +238,10 @@ async function setMany(pool, cols, rows, extraSet = '') {
     await pool.query(`UPDATE ai_db a SET ${cols.map(([c]) => `${c} = v.${c}`).join(', ')}${extraSet} FROM unnest($1::int[], ${cols.map(([, t], j) => `$${j + 2}::${t}[]`).join(', ')}) AS v(id, ${cols.map(([c]) => c).join(', ')}) WHERE a.id = v.id`, arrs);
   }
 }
-async function getAidb(pool) {
-  await ensure(pool);
+async function getAidb(pool0) {
+  await ensure(pool0);
+  // 21/12: se un aggiornamento qui sotto cambia davvero delle righe, la copia in memoria si butta
+  const pool = { query: async (...a) => { const r = await pool0.query(...a); if (/^\s*UPDATE/i.test(String(a[0])) && r && r.rowCount) forgetRows(); return r; } };
   // 17/12 (Christian: "più fluido"): i lavori di aggiornamento indipendenti partono insieme (prima 10 viaggi in fila verso il database)
   await Promise.all([
     (async () => {
@@ -266,13 +268,26 @@ async function getAidb(pool) {
     fillPinRise(pool).catch(e => console.warn('aidb pinnacle in calo:', e.message)),
     fillSbo(pool).catch(e => console.warn('aidb sbobet:', e.message))
   ]);
-  return summarize(await loadRows(pool));
+  return summarize(await loadRows(pool0));
 }
 /** Le righe della banca dati con il valore alla chiusura (anche per le decisioni, che le guardano dalla data di una regola in poi). */
-async function loadRows(pool) {
-  const rows = (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct,
+// 📉 21/12 (Christian: «prepara»): Banca dati, Decisioni e Giudici rileggevano ognuna la stessa tabella (~1 MB a volta, su un limite di
+// 5 GB al mese). Ora una lettura sola per 2 minuti; si butta a ogni salvataggio e quando la lettura delle quote porta novita'.
+const ROWS_MS = 2 * 60000;
+let rowsMemo = null;   // { at, pool, p }
+function forgetRows() { rowsMemo = null; }
+require('./cache').onClear(forgetRows);
+const readRows = async pool => (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct,
       (SELECT json_build_array(s3.sbo_h, s3.sbo_d, s3.sbo_a) FROM italia_signals s3 WHERE s3.event_id = a.event_id AND s3.sbo_h IS NOT NULL ORDER BY s3.created_at LIMIT 1) AS sbo3
     FROM ai_db a ORDER BY a.commence_time DESC LIMIT 20000`)).rows;
+function rawRows(pool) {
+  if (rowsMemo && rowsMemo.pool === pool && Date.now() - rowsMemo.at < ROWS_MS) return rowsMemo.p;
+  const m = { at: Date.now(), pool, p: readRows(pool) }; rowsMemo = m;
+  m.p.catch(() => { if (rowsMemo === m) rowsMemo = null; });   // un errore non resta in memoria
+  return m.p;
+}
+async function loadRows(pool) {
+  const rows = (await rawRows(pool)).map(r => ({ ...r }));   // ognuno la sua copia: chi la usa ci scrive sopra
   // ⚖️ 19/12: il parere di 🤖 IA Bet (calcolato prima della partita) e il favorito di SBOBet, per i gruppi dei tre giudici
   let B = null; try { B = require('./iabet'); } catch (e) { /* facoltativo */ }
   const GS = require('./guess'), SEL = { '1': 'home', X: 'draw', '2': 'away' };

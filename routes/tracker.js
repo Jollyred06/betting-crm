@@ -13,6 +13,11 @@ router.get('/signals', async (req, res) => {
 router.get('/scans', async (req, res) => {
   try { res.json(await view.getScans(pool, req.query.limit)); } catch (err) { res.status(500).json({ error: err.message }); }
 });
+// ✅ 21/12: autocontrollo dopo la pubblicazione: apre le pagine chiuse a chiave e dice solo se vanno bene (mai i dati)
+router.get('/verifica', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try { res.json(await require('../services/verifica').check()); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 router.get('/health', async (req, res) => {
   try { res.json(await view.getHealth(pool)); } catch (err) { res.status(500).json({ error: err.message }); }
 });

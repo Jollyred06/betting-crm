@@ -17,9 +17,11 @@ let gen = 0;
 // (statistiche su centinaia di partite, che una scansione cambia appena) si ricalcolavano da zero alla prima apertura.
 // Ora restano come copia VECCHIA: si vedono subito e il server le rifa' in sottofondo (l'app riceve X-Stale e si aggiorna da sola).
 const KEEP_STALE = /^\/api\/tracker\/(brain|team|training|books|learning|strategies|calibration|guess|opinion|advice|auto-played|credits|bivio|concordi|aidb|osservatorio|basket|backtest|forma-test|riposo-test|kelly-cal|siti-valore)\b|^\/api\/tracker\/italia\?s=B\b/;
-const clear = () => { gen++; for (const [k, v] of [...store.entries()]) { if (KEEP_STALE.test(k)) v.at = Math.min(v.at, Date.now() - 10 * 60000); else store.delete(k); } };
+// 21/12: chi tiene in memoria dati calcolati dalle stesse tabelle (banca dati) li butta insieme alle pagine
+const listeners = []; const onClear = f => { listeners.push(f); }; const tell = () => { for (const f of listeners) { try { f(); } catch (e) { /* facoltativo */ } } };
+const clear = () => { gen++; tell(); for (const [k, v] of [...store.entries()]) { if (KEEP_STALE.test(k)) v.at = Math.min(v.at, Date.now() - 10 * 60000); else store.delete(k); } };
 /** Butta solo le pagine toccate da un salvataggio (es. una giocata cambia segnali e giocate, non le strategie). */
-const clearMatching = re => { gen++; for (const k of [...store.keys()]) if (re.test(k)) store.delete(k); };
+const clearMatching = re => { gen++; tell(); for (const k of [...store.keys()]) if (re.test(k)) store.delete(k); };
 // 4/12 (Christian: "più veloce quando salvo"): dopo una giocata le pagine NON si buttano piu'. Si segnano "da rifare": chi le apre
 // riceve subito la copia di prima (la scheda giocata l'app la mostra gia' da sola) e il server le rifa' dietro le quinte.
 // Prima /italia andava ricalcolata da zero (5 secondi sul server gratuito) e ogni tocco dopo un salvataggio aspettava.
@@ -56,12 +58,12 @@ function pumpBg() {
   bgBusy = true;
   const key = bgQueue.shift(), http = require('http');
   let done = false; const next = () => { if (done) return; done = true; bgBusy = false; setImmediate(pumpBg); };
-  const r = http.get({ host: '127.0.0.1', port: process.env.PORT || 3000, path: key, headers: { 'accept-encoding': 'gzip', 'x-refresh': '1' }, timeout: 60000 }, res => { res.resume(); res.on('end', next); res.on('close', next); });
+  const r = http.get({ host: '127.0.0.1', port: process.env.PORT || 3000, path: key, headers: { 'accept-encoding': 'gzip', 'x-refresh': '1', ...require('./readlock').selfHeaders() }, timeout: 60000 }, res => { res.resume(); res.on('end', next); res.on('close', next); });
   r.on('error', next); r.on('timeout', () => { r.destroy(); next(); });
 }
 function middleware(ttlMs = 5 * 60000) {
   return (req, res, next) => {
-    if (req.method !== 'GET' || /backup|db-traffic|perf|avvisi-prova|sonda-basket/.test(req.path)) return next();
+    if (req.method !== 'GET' || /backup|db-traffic|perf|verifica|avvisi-prova|sonda-basket/.test(req.path)) return next();
     const key = req.originalUrl, hit = store.get(key), refresh = req.headers['x-refresh'] === '1';
     if (!refresh && hit && Date.now() - hit.at < ttlMs) { hits++; return send(req, res, hit); }
     if (!refresh && hit && Date.now() - hit.at < STALE_MS) { hits++; staleServed++; refreshInBackground(key); return send(req, res, hit, true); }
@@ -116,7 +118,7 @@ function warm({ port = process.env.PORT || 3000, delayMs = 3000, paths = WARM_PA
     warming = true;
     const http = require('http');
     const one = (p, redo) => get ? get(p, redo) : new Promise(resolve => {
-      const r = http.get({ host: '127.0.0.1', port, path: p, headers: { 'accept-encoding': 'gzip', 'x-warm': '1', ...(redo ? { 'x-refresh': '1' } : {}) }, timeout: 60000 }, res => { res.resume(); res.on('end', resolve); });
+      const r = http.get({ host: '127.0.0.1', port, path: p, headers: { 'accept-encoding': 'gzip', 'x-warm': '1', ...require('./readlock').selfHeaders(), ...(redo ? { 'x-refresh': '1' } : {}) }, timeout: 60000 }, res => { res.resume(); res.on('end', resolve); });
       r.on('error', resolve); r.on('timeout', () => { r.destroy(); resolve(); });
     });
     try { for (const p of paths) { const h = store.get(p); if (!h || h.dirty) await one(p, !!(h && h.dirty)); warmed++; } } catch (e) { /* facoltativo */ }
@@ -126,4 +128,4 @@ function warm({ port = process.env.PORT || 3000, delayMs = 3000, paths = WARM_PA
 }
 const clearAndWarm = opts => { clear(); warm(opts); };
 
-module.exports = { clear, clearMatching, staleMatching, clearAndWarm, warm, stats, middleware, staticGzip, WARM_PATHS };
+module.exports = { onClear, clear, clearMatching, staleMatching, clearAndWarm, warm, stats, middleware, staticGzip, WARM_PATHS };
