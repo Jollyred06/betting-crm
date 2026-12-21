@@ -709,34 +709,37 @@ async function tick(pool, { env = process.env, nowMs = Date.now(), http, notify,
   const c = cfg(env);
   if (!c.key) return { attiva: false, motivo: 'ODSS_API_KEY non impostata' };
   const out = { attiva: true };
-  try { await ensureTables(pool); } catch (e) { return { attiva: true, errore: e.message }; }
-  try { Object.assign(out, await captureClosing(pool, c, { nowMs, http })); } catch (e) { out.erroreChiusura = e.message; }
-  try { Object.assign(out, await scan(pool, c, { nowMs, http, notify })); } catch (e) { out.erroreScansione = e.message; }
+  // 21/12 (Christian: «controllo approfondito»): ogni lavoro della lettura ha il suo nome nelle misure del server (/api/tracker/perf):
+  // se il server si blocca si vede QUALE lavoro e' stato, non solo «lettura quote»
+  const S_ = (l, f) => { try { return require('./perf').track('lettura: ' + l, f); } catch (e) { return Promise.resolve().then(f); } };
+  try { await S_('tabelle', () => ensureTables(pool)); } catch (e) { return { attiva: true, errore: e.message }; }
+  try { Object.assign(out, await S_('quote di chiusura', () => captureClosing(pool, c, { nowMs, http }))); } catch (e) { out.erroreChiusura = e.message; }
+  try { Object.assign(out, await S_('scansione segnali', () => scan(pool, c, { nowMs, http, notify }))); } catch (e) { out.erroreScansione = e.message; }
   // 🚨 15/12: avviso sul telefono solo se 2 letture di fila vanno a vuoto o se una lettura prevista non parte
-  try { Object.assign(out, await require('./sentinella').check(pool, c, { nowMs, notify, reason: out.scan || out.erroreScansione || null })); } catch (e) { out.erroreSentinella = e.message; }
+  try { Object.assign(out, await S_('sentinella', () => require('./sentinella').check(pool, c, { nowMs, notify, reason: out.scan || out.erroreScansione || null }))); } catch (e) { out.erroreSentinella = e.message; }
   // 🏀 1/12: basket sulla carta (chiave ODSS_BASKET_KEY, al massimo 2 letture nei feriali dalle 17) e risultati una volta al giorno
-  try { Object.assign(out, await require('./basket').maybeScan(pool, c, { nowMs, http, env })); } catch (e) { out.erroreBasket = e.message; }
-  try { Object.assign(out, await require('./basket').settle(pool, { nowMs, env })); } catch (e) { out.erroreBasketRisultati = e.message; }
+  try { Object.assign(out, await S_('basket', () => require('./basket').maybeScan(pool, c, { nowMs, http, env }))); } catch (e) { out.erroreBasket = e.message; }
+  try { Object.assign(out, await S_('basket risultati', () => require('./basket').settle(pool, { nowMs, env }))); } catch (e) { out.erroreBasketRisultati = e.message; }
   // 🗓️ 6/12: ⭐ in anticipo sulla carta (nei feriali alle 19, le partite del weekend): 1 credito al giorno
-  try { Object.assign(out, await require('./anticipo').maybeScan(pool, c, { nowMs, http, env })); } catch (e) { out.erroreAnticipo = e.message; }
-  try { Object.assign(out, await require('./autoplay').runAutoplay(pool, { env, nowMs })); } catch (e) { out.erroreSimulate = e.message; }
+  try { Object.assign(out, await S_('anticipo', () => require('./anticipo').maybeScan(pool, c, { nowMs, http, env }))); } catch (e) { out.erroreAnticipo = e.message; }
+  try { Object.assign(out, await S_('simulate', () => require('./autoplay').runAutoplay(pool, { env, nowMs }))); } catch (e) { out.erroreSimulate = e.message; }
   // 22/11 sera: Doppia chance sulla carta spenta (0 segnali in un mese: 1 richiesta al giorno sprecata)
-  try { await require('./bivio').settle(pool); } catch (e) { /* facoltativo */ }
-  try { await require('./scalata').settle(pool); } catch (e) { /* facoltativo */ }
-  try { Object.assign(out, await require('./calib').maybeRefresh(pool, { nowMs })); } catch (e) { out.erroreStorico = e.message; }
-  try { out.timbrati = await stampFlags(pool, c, nowMs); } catch (e) { out.erroreTimbro = e.message; }
-  try { Object.assign(out, await require('./results').settleSignals(pool, { env, nowMs, http: resultsHttp, sameTeam })); } catch (e) { out.erroreRisultati = e.message; }
-  try { Object.assign(out, await require('./highlightly').settleFromHighlightly(pool, { env, nowMs })); } catch (e) { out.erroreHighlightly = e.message; }
+  try { await S_('bivio', () => require('./bivio').settle(pool)); } catch (e) { /* facoltativo */ }
+  try { await S_('scalata', () => require('./scalata').settle(pool)); } catch (e) { /* facoltativo */ }
+  try { Object.assign(out, await S_('storico', () => require('./calib').maybeRefresh(pool, { nowMs }))); } catch (e) { out.erroreStorico = e.message; }
+  try { out.timbrati = await S_('timbri', () => stampFlags(pool, c, nowMs)); } catch (e) { out.erroreTimbro = e.message; }
+  try { Object.assign(out, await S_('risultati', () => require('./results').settleSignals(pool, { env, nowMs, http: resultsHttp, sameTeam }))); } catch (e) { out.erroreRisultati = e.message; }
+  try { Object.assign(out, await S_('risultati Highlightly', () => require('./highlightly').settleFromHighlightly(pool, { env, nowMs }))); } catch (e) { out.erroreHighlightly = e.message; }
   // 🤖 19/12: con le richieste che avanzano, un giorno passato di tutte le partite per IA Bet
-  try { Object.assign(out, await require('./highlightly').backfillAll(pool, { env, nowMs })); } catch (e) { out.erroreIaBetStorico = e.message; }
+  try { Object.assign(out, await S_('storico Highlightly per IA Bet', () => require('./highlightly').backfillAll(pool, { env, nowMs }))); } catch (e) { out.erroreIaBetStorico = e.message; }
   // 🔍 19/12: i risultati scritti a mano piu' vecchi di 3 giorni, confrontati con l'archivio Highlightly gia' scaricato (zero richieste)
-  try { const v = await require('./highlightly').verifyFromArchive(pool, { limit: 200 }); if (v.controllate) out.controlliArchivio = v; } catch (e) { /* facoltativo */ }
-  try { await require('./goals').settleGoals(pool); } catch (e) { out.erroreGol = e.message; }
+  try { const v = await S_('controllo archivio', () => require('./highlightly').verifyFromArchive(pool, { limit: 200 })); if (v.controllate) out.controlliArchivio = v; } catch (e) { /* facoltativo */ }
+  try { await S_('gol', () => require('./goals').settleGoals(pool)); } catch (e) { out.erroreGol = e.message; }
   // 📋 21/11: le partite viste ancora senza risultato si cercano anche nello storico (football-data, gratis)
-  try { Object.assign(out, await require('./coverage').settleFromHist(pool, { nowMs })); } catch (e) { out.erroreRisultatiStorico = e.message; }
+  try { Object.assign(out, await S_('risultati dallo storico', () => require('./coverage').settleFromHist(pool, { nowMs }))); } catch (e) { out.erroreRisultatiStorico = e.message; }
   // ⚽ Over/Under di Pinnacle con i crediti di The Odds API: in sottofondo (legge tanti elenchi gratuiti, non deve rallentare il giro)
-  if (!ouBusy) { ouBusy = true; require('./ouPinnacle').tick(pool, { env, nowMs }).catch(() => {}).finally(() => { ouBusy = false; }); }
-  try { Object.assign(out, await require('./backup').saveDaily(pool, { nowMs })); } catch (e) { out.erroreCopia = e.message; }
+  if (!ouBusy) { ouBusy = true; S_('Over/Under Pinnacle', () => require('./ouPinnacle').tick(pool, { env, nowMs })).catch(() => {}).finally(() => { ouBusy = false; }); }
+  try { Object.assign(out, await S_('copia giornaliera', () => require('./backup').saveDaily(pool, { nowMs }))); } catch (e) { out.erroreCopia = e.message; }
   return out;
 }
 
