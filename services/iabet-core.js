@@ -172,7 +172,7 @@ function build(rows, { P = P0, nowMs = Date.now(), evalDays = 30 } = {}) {
     const p = combine(W, f.x), k = known(f);
     if (f.m.ev) preds.push([f.m.ev, { h: +p[0].toFixed(4), d: +p[1].toFixed(4), a: +p[2].toFixed(4), known: k }]);
     if (f.m.t < cut) continue;
-    ev.total++; if (k) ev.coverage++;
+    if (f.m.ev) { ev.total++; if (k) ev.coverage++; }   // 21/12: «conosce il X%» solo sulle partite che il CRM vede (con Highlightly ce ne sono migliaia mai viste)
     if (!k || !f.m.pin) continue;
     const out = o(f.m), ia = p.indexOf(Math.max(...p)), pin = f.m.pin.indexOf(Math.max(...f.m.pin));
     ev.n++; if (ia === out) ev.hitIa++; if (pin === out) ev.hitPin++; if (ia === pin) ev.agree++;

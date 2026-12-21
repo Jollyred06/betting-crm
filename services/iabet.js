@@ -8,19 +8,25 @@
  * squadre si sposta. Le quote di Pinnacle si usano SOLO per l'esame (chi indovina di piu' negli ultimi 30 giorni), mai per prevedere.
  */
 const C = require('./iabet-core');
-const REBUILD_MS = 24 * 3600000, INC_MS = 3600000, HIST_TTL = 24 * 3600000, EVAL_DAYS = 30, SNAP_KEY = 'iabet_snap';
+const REBUILD_MS = 24 * 3600000, INC_MS = 3600000, HIST_TTL = 24 * 3600000, EVAL_DAYS = 30, SNAP_KEY = 'iabet_snap', SNAP_V = 2;   // 21/12: v2 = con le partite di Highlightly; uno stato piu' vecchio si riaddestra subito
 // Traffico verso Supabase (11/11: limite di banda sforato): l'addestramento completo legge lo storico UNA volta al giorno e salva
 // lo stato (~350 KB compressi); dopo un riavvio si riparte dallo stato salvato e ogni ora si impara SOLO dalle partite nuove.
 let st = { ready: false, building: false, at: 0, S: null, W: null, preds: new Map(), eval: null, trained: 0, matches: 0, error: null, linked: 0 };
 let histCache = null, histAt = 0, allCache = new Map(), allMaxDay = null;
+// ⚠️ 21/12 (Christian: «prepara»): dal 19/12 la lettura delle partite di Highlightly falliva (mancava un AS nella richiesta) e l'errore
+// spariva in silenzio: IA Bet imparava senza 1 partita su 7. Ora ogni fonte che non risponde si segna e compare nello stato del CRM.
+const srcErr = new Map();
+const srcFail = (name, e) => { srcErr.set(name, String((e && e.message) || e).slice(0, 160)); console.warn(`IA Bet, fonte ${name}:`, e && e.message); };
+const srcOk = name => srcErr.delete(name);
 /** 🤖 Tutte le partite chiuse lette da Highlightly (iab_results): in memoria, si scaricano solo i giorni nuovi. */
 async function allRows(pool) {
   try {
     await require('./highlightly').ensureAll(pool);
-    const q = allMaxDay ? await pool.query(`SELECT to_char(day, 'YYYY-MM-DD') day, league, home, away, hg, ag, kickoff FROM iab_results WHERE day >= $1::date - 1`, [allMaxDay])
-      : await pool.query(`SELECT to_char(day, 'YYYY-MM-DD') day, league, home, away, hg, ag, kickoff FROM iab_results WHERE day >= (NOW() - INTERVAL '120 days')::date`);
+    const q = allMaxDay ? await pool.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, league, home, away, hg, ag, kickoff FROM iab_results WHERE day >= $1::date - 1`, [allMaxDay])
+      : await pool.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, league, home, away, hg, ag, kickoff FROM iab_results WHERE day >= (NOW() - INTERVAL '120 days')::date`);
     for (const r of q.rows) { allCache.set(`${r.day}|${r.home}|${r.away}`, r); if (!allMaxDay || r.day > allMaxDay) allMaxDay = r.day; }
-  } catch (e) { /* tabella nuova */ }
+    srcOk('Highlightly');
+  } catch (e) { srcFail('Highlightly', e); }
   return [...allCache.values()];
 }
 const T = x => (x instanceof Date ? x.getTime() : Date.parse(x));
@@ -30,7 +36,7 @@ async function histRows(pool, nowMs) {
   if (histCache && nowMs - histAt < HIST_TTL) return histCache;
   let rows;
   try { rows = (await pool.query(`SELECT league, match_date, home, away, hg, ag, hst, ast FROM hist_pin WHERE match_date >= (NOW() - INTERVAL '4 years')::date`)).rows; }
-  catch (e) { rows = (await pool.query(`SELECT league, match_date, home, away, hg, ag FROM hist_pin WHERE match_date >= (NOW() - INTERVAL '4 years')::date`).catch(() => ({ rows: [] }))).rows; }
+  catch (e) { rows = (await pool.query(`SELECT league, match_date, home, away, hg, ag FROM hist_pin WHERE match_date >= (NOW() - INTERVAL '4 years')::date`).then(x => { srcOk('storico'); return x; }, e2 => { srcFail('storico', e2); return { rows: [] }; })).rows; }
   histCache = rows; histAt = nowMs; return rows;
 }
 
@@ -38,7 +44,7 @@ async function histRows(pool, nowMs) {
 let xgCache = null, xgAt = 0;
 async function xgRows(pool, nowMs) {
   if (xgCache && nowMs - xgAt < HIST_TTL) return xgCache;
-  const r = await pool.query(`SELECT utc_date, home_team, away_team, xg_home, xg_away FROM xg_matches WHERE xg_home IS NOT NULL AND xg_away IS NOT NULL AND utc_date >= NOW() - INTERVAL '4 years'`).catch(() => ({ rows: [] }));
+  const r = await pool.query(`SELECT utc_date, home_team, away_team, xg_home, xg_away FROM xg_matches WHERE xg_home IS NOT NULL AND xg_away IS NOT NULL AND utc_date >= NOW() - INTERVAL '4 years'`).then(x => { srcOk('xG'); return x; }, e => { srcFail('xG', e); return { rows: [] }; });
   xgCache = r.rows; xgAt = nowMs; return xgCache;
 }
 /** Puro: aggiunge xgh/xga alle righe che trovano la stessa partita (stesso giorno ±1, stesse squadre). */
@@ -109,7 +115,7 @@ function runWorker(rows, nowMs) {
 }
 
 async function rebuild(pool, { nowMs = Date.now() } = {}) {
-  if (st.building) return st;
+  if (st.building || (st.failAt && nowMs - st.failAt < 10 * 60000)) return st;   // dopo un errore si riprova fra 10 minuti
   st.building = true;
   try {
     const I = require('./italia'), [hist, watch, all, xg] = await Promise.all([histRows(pool, nowMs), require('./sigstore').watch.all(pool), allRows(pool), xgRows(pool, nowMs)]);
@@ -118,14 +124,14 @@ async function rebuild(pool, { nowMs = Date.now() } = {}) {
     st = { ...st, ready: true, at: nowMs, incAt: nowMs, snapAt: null, S: C.unpack(r.state), W: r.W, preds: new Map(r.preds), eval: r.eval, trained: r.trained, matches: r.matches, error: null, linked, extra, withXg,
       allDone: new Set(all.map(x => `${x.day}|${x.home}|${x.away}`)) };
     saveSnap(pool).catch(() => {});
-  } catch (e) { st.error = e.message; }
+  } catch (e) { st.error = e.message; st.failAt = nowMs; }
   finally { st.building = false; }
   return st;
 }
 // ---- stato salvato e apprendimento incrementale
 async function saveSnap(pool) {
   const round = (k, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v);
-  const val = require('zlib').gzipSync(JSON.stringify({ at: st.at, state: C.pack(st.S), W: st.W, preds: [...st.preds], eval: st.eval, trained: st.trained, matches: st.matches, linked: st.linked, extra: st.extra, withXg: st.withXg }, round)).toString('base64');
+  const val = require('zlib').gzipSync(JSON.stringify({ v: SNAP_V, at: st.at, state: C.pack(st.S), W: st.W, preds: [...st.preds], eval: st.eval, trained: st.trained, matches: st.matches, linked: st.linked, extra: st.extra, withXg: st.withXg }, round)).toString('base64');
   await require('./calib').ensureCalib(pool);
   await pool.query(`INSERT INTO calib_state (key, val) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET val = EXCLUDED.val`, [SNAP_KEY, val]);
 }
@@ -136,7 +142,7 @@ async function loadSnap(pool) {
     const o = JSON.parse(require('zlib').gunzipSync(Buffer.from(row.val, 'base64')).toString());
     // 21/12: snapAt = fin dove arriva lo stato salvato. Prima, dopo ogni riavvio, si rimparavano le partite degli ultimi 2 giorni
     // (gia' dentro lo stato): lavoro inutile che bloccava il server e contava quelle partite due volte
-    st = { ...st, ready: true, at: o.at, snapAt: o.at, incAt: 0, S: C.unpack(o.state), W: o.W, preds: new Map(o.preds), eval: o.eval, trained: o.trained, matches: o.matches, linked: o.linked, extra: o.extra, withXg: o.withXg, allDone: new Set() };
+    st = { ...st, ready: true, at: o.v === SNAP_V ? o.at : 0, snapAt: o.at, incAt: 0, S: C.unpack(o.state), W: o.W, preds: new Map(o.preds), eval: o.eval, trained: o.trained, matches: o.matches, linked: o.linked, extra: o.extra, withXg: o.withXg, allDone: new Set() };
     return true;
   } catch (e) { return false; }
 }
@@ -147,7 +153,15 @@ async function incremental(pool, { nowMs = Date.now() } = {}) {
   try {
     const watch = await require('./sigstore').watch.all(pool), all = await allRows(pool);
     const fresh = watch.filter(w => w.event_id && !st.preds.has(w.event_id) && /^\d+-\d+$/.test(String(w.result_score || '')) && !(w.result_src === 'mano' && !w.verify) && T(w.commence_time) < nowMs);
-    const rows = fresh.map(w => { const [hg, ag] = String(w.result_score).split('-').map(Number); return { t: T(w.commence_time), league: 'w:' + (w.league || ''), hk: C.teamKey(w.home), ak: C.teamKey(w.away), hg, ag, ev: w.event_id }; });
+    // 21/12: una partita puo' arrivare da due fonti (Pinnacle e Highlightly) con nomi un po' diversi: si impara UNA volta sola.
+    //  - di Highlightly: se il CRM la segue anche da Pinnacle la porta l'altra fonte (qui si salta);
+    //  - di Pinnacle: se l'addestramento completo l'aveva gia' imparata da Highlightly, niente ripasso e niente parere (lo saprebbe gia')
+    const same = require('./italia').sameTeam, H3 = 3 * 3600000, from = st.at - 3 * 86400000;
+    const recentW = watch.filter(w => T(w.commence_time) > from), recentA = all.filter(r => r.kickoff && T(r.kickoff) > from);
+    const twin = (list, t, home, away, tOf) => list.some(x => Math.abs(tOf(x) - t) < H3 && same(x.home, home) && same(x.away, away));
+    const gia = new Set(fresh.filter(w => { const t = T(w.commence_time); return t < st.at && twin(recentA, t, w.home, w.away, x => T(x.kickoff)); }).map(w => w.event_id));
+    for (const id of gia) st.preds.set(id, { h: 0, d: 0, a: 0, known: false });
+    const rows = fresh.filter(w => !gia.has(w.event_id)).map(w => { const [hg, ag] = String(w.result_score).split('-').map(Number); return { t: T(w.commence_time), league: 'w:' + (w.league || ''), hk: C.teamKey(w.home), ak: C.teamKey(w.away), hg, ag, ev: w.event_id }; });
     const seen = new Set(rows.map(r => `${r.hk}|${r.ak}|${Math.floor(r.t / 86400000)}`));
     if (!st.allDone) st.allDone = new Set();
     const lastDay = new Date(st.at - 2 * 86400000).toISOString().slice(0, 10);
@@ -155,7 +169,7 @@ async function incremental(pool, { nowMs = Date.now() } = {}) {
       const k = `${r.day}|${r.home}|${r.away}`; if (st.allDone.has(k) || r.day < lastDay) continue; st.allDone.add(k);
       const t = r.kickoff ? T(r.kickoff) : T(r.day) + 15 * 3600000, hk = C.teamKey(r.home), ak = C.teamKey(r.away);
       if (st.snapAt && t < st.snapAt) continue;   // 21/12: gia' imparata nello stato salvato
-      if (seen.has(`${hk}|${ak}|${Math.floor(t / 86400000)}`)) continue;
+      if (seen.has(`${hk}|${ak}|${Math.floor(t / 86400000)}`) || twin(recentW, t, r.home, r.away, x => T(x.commence_time))) continue;
       rows.push({ t, league: 'r:' + (r.league || ''), hk, ak, hg: Number(r.hg), ag: Number(r.ag) });
     }
     rows.sort((a, b) => a.t - b.t);
@@ -185,7 +199,7 @@ function opinion(r) {
 
 function status() {
   const e = st.eval || {};
-  return { ready: st.ready, building: st.building, at: st.at ? new Date(st.at).toISOString() : null, error: st.error, matches: st.matches, trained: st.trained, linked: st.linked, extra: st.extra || 0, withXg: st.withXg || 0,
+  return { ready: st.ready, building: st.building, at: st.at ? new Date(st.at).toISOString() : null, error: st.error, matches: st.matches, trained: st.trained, linked: st.linked, extra: st.extra || 0, withXg: st.withXg || 0, fontiFerme: [...srcErr.keys()],
     exam: e.n ? { days: EVAL_DAYS, n: e.n, iaPct: Math.round(1000 * e.hitIa / e.n) / 10, pinPct: Math.round(1000 * e.hitPin / e.n) / 10, agreePct: Math.round(100 * e.agree / e.n),
       iaRightWhenDiff: e.iaRightWhenDiff, pinRightWhenDiff: e.pinRightWhenDiff, coveragePct: e.total ? Math.round(100 * e.coverage / e.total) : null } : null };
 }
@@ -201,4 +215,4 @@ async function relevantFn(pool) {
   const I = require('./italia'), idx = relIdx;
   return name => { for (const t of C.teamKey(name).split(' ').filter(x => x.length >= 4)) for (const w of idx.get(t) || []) if (I.sameTeam(name, w)) return true; return false; };
 }
-module.exports = { relevantFn, ensure, rebuild, incremental, opinion, status, linkNames, trainingRows, attachXg, loadSnap, saveSnap, _state: () => st };
+module.exports = { relevantFn, ensure, rebuild, incremental, opinion, status, linkNames, trainingRows, attachXg, loadSnap, saveSnap, _state: () => st, _src: { srcFail, srcOk } };

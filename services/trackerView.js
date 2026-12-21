@@ -156,6 +156,8 @@ async function getHealth(pool, now = new Date(), env = process.env) {
   } catch (e) { /* tabella non ancora pronta */ }
   try { await pool.query(`SELECT 1 FROM league_schedule LIMIT 1`); }
   catch (e) { push('warn', 'Risparmio crediti non attivo', 'Manca la tabella league_schedule: riesegui tutto db/schema.sql su Supabase (SQL Editor).'); }
+  // 🤖 21/12: una fonte di IA Bet che smette di rispondere non resta piu' nascosta
+  try { const f = require('./iabet').status().fontiFerme; if (f.length) push('warn', 'IA Bet impara con meno dati', `Non riesce a leggere: ${f.join(', ')}. Il resto del CRM funziona: mandami questo avviso in chat.`); } catch (e) { /* facoltativo */ }
   const tg = !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID);
   // 8/12: dal 5/12 gli avvisi sono le notifiche del browser (Telegram non si usa): si dice quanti telefoni le ricevono
   let subs = null; if (!tg) { try { subs = Number(await require('./webpush').countSubs(pool)) || 0; } catch (e) { subs = null; } }
