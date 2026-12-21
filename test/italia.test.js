@@ -220,7 +220,10 @@ assert.ok(Math.abs(it.expectedEur([{ clv_pct: '3' }, { clv_pct: '-1' }, { clv_pc
   assert.strictEqual(it.choosePlay(alt, 2.5, { nowMs: after }), null);
   // 29/11: il tetto conta solo le giocate ancora in gioco
   { const nowT = Date.parse('2026-11-29T13:00:00Z'), its = [{ at: '2026-11-29T09:00:00Z', stake: 1, result: 'won', pnlEur: 1.2 }, { at: '2026-11-29T09:10:00Z', stake: 1.6, result: null, pnlEur: 0 }, { at: '2026-11-29T09:20:00Z', stake: 1, result: 'lost', pnlEur: -1 }];
-    assert.strictEqual(it.budgetOf({ items: its }, it.budgetCfg({}), nowT).stakedToday, 1.6); }
+    assert.strictEqual(it.budgetOf({ items: its }, it.budgetCfg({}), nowT).stakedToday, 1.6);
+    // 21/12: una giocata rinviata in attesa del rimborso non occupa il tetto (ma resta nei soldi in gioco)
+    const withR = its.concat([{ at: '2026-11-28T11:50:00Z', stake: 3, result: null, pnlEur: null, rinvio: '2026-12-01T22:59:59Z' }]), bR = it.budgetOf({ items: withR }, it.budgetCfg({}), nowT);
+    assert.strictEqual(bR.stakedToday, 1.6, 'la rinviata non conta nel tetto'); assert.ok(bR.open >= 3, 'ma resta in gioco nella cassa'); }
   // 26/11: budget sui soldi veri (versato -> sui siti), stop 60 €
   const rb = it.realBudget({ start: 100, stop: 60, balance: 130.2, pnl: 30.2, stopped: false, stopWhy: null }, { deposited: 80, realPnl: 1.66 }, {}, Date.parse('2026-12-21T10:00:00Z'));
   // 20/12 sera: stop = 45% del versato (80 € -> 36 €), freni al 7% e 10% della cassa

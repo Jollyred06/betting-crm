@@ -1363,7 +1363,7 @@ function verdictOf(r, { best = new Set(), budget = {}, bc = {}, nowMs = Date.now
   if (!r.play) return { play: 'no', text: `Non c'è sui tuoi siti a una quota buona${mine ? ` (${mine}, serve almeno ${n2(r.min_odd)})` : ''}` };
   if (budget.playedToday >= budget.maxPerDay) return { play: 'no', text: 'Hai già fatto le giocate di oggi' };
   // 29/11 (Christian: "perché non me ne fa giocare altre?"): il motivo vero, non una frase generica
-  if (budget.dayCap && Number(budget.dayCapLeft) < 1) return { play: 'no', text: `Tetto di oggi raggiunto: hai già in gioco ${n2(budget.stakedToday)} € su ${n2(budget.dayCap)} € (10% della cassa)` };
+  if (budget.dayCap && Number(budget.dayCapLeft) < 1) return { play: 'no', text: `Tetto di oggi raggiunto: hai già in gioco ${n2(budget.stakedToday)} € su ${n2(budget.dayCap)} € (${budget.dayCapPct || 10}% della cassa)` };
   if (CANON.planB.stopped && Number(r.edge_pct) < OCEANI.minEdge) return { play: 'no', text: `Vantaggio ${n2(r.edge_pct)}%: sotto il 5% non rende (161 partite: vince quanto dice Pinnacle, +0%)` };
   if (Number(r.edge_pct) < CANON.planB.minEdge) return { play: 'no', text: `Vantaggio troppo basso (${n2(r.edge_pct)}%): servono almeno il 5% per le ⭐ o il 3% per il piano B` };
   if (Number(r.edge_pct) < OCEANI.minEdge) return { play: 'no', text: `Vantaggio ${n2(r.edge_pct)}%: da piano B, ma oggi il piano B è già pieno (${CANON.planB.perDay} al giorno)` };
@@ -1458,7 +1458,8 @@ function budgetOf(played, c, nowMs = Date.now()) {
   const playedToday = items.filter(x => !x.svago && !x.sicura && !x.scalata && ROME_DAY.format(new Date(x.at)) === today).length;
   // 29/11 sera (Christian): il tetto conta solo i soldi ancora IN GIOCO (partite non finite); appena una finisce si liberano.
   // Le perdite del giorno le ferma gia' il freno da 10 €.
-  const stakedToday = Math.round(items.filter(x => !['won', 'lost', 'void'].includes(x.result)).reduce((a, x) => a + (Number(x.stake) || 0), 0) * 100) / 100;
+  // 21/12 (Christian: «prepara», bug trovati): le giocate rinviate in attesa del rimborso non sono a rischio: non occupano il tetto di oggi
+  const stakedToday = Math.round(items.filter(x => !['won', 'lost', 'void'].includes(x.result) && !x.rinvio).reduce((a, x) => a + (Number(x.stake) || 0), 0) * 100) / 100;
   const balance = c.start + pnl;
   // 5 novembre 2026: freni sulle perdite. Giorno: 3 perse oggi = basta per oggi. Settimana (da lunedi', ora italiana): -15 euro = pausa fino a lunedi'
   const lostToday = items.filter(x => !x.svago && !x.scalata && ROME_DAY.format(new Date(x.at)) === today && x.result === 'lost').length;
