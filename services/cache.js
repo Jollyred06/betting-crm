@@ -24,7 +24,7 @@ const clearMatching = re => { gen++; for (const k of [...store.keys()]) if (re.t
 // riceve subito la copia di prima (la scheda giocata l'app la mostra gia' da sola) e il server le rifa' dietro le quinte.
 // Prima /italia andava ricalcolata da zero (5 secondi sul server gratuito) e ogni tocco dopo un salvataggio aspettava.
 const staleMatching = re => { gen++; const old = Date.now() - 10 * 60000; for (const [k, v] of [...store.entries()]) if (re.test(k)) { v.at = Math.min(v.at, old); v.dirty = true; } };
-const stats = () => ({ voci: store.size, hits, misses, ripreparate: warmed, vecchieMandate: staleServed });
+const stats = () => ({ voci: store.size, hits, misses, ripreparate: warmed, vecchieMandate: staleServed, inFila: bgQueue.length });
 const wantsGzip = req => /\bgzip\b/.test(req.headers['accept-encoding'] || '');
 
 function send(req, res, entry, stale = false) {
@@ -42,11 +42,22 @@ function send(req, res, entry, stale = false) {
  *  e le scansioni continuano a cancellare le copie (dati sempre freschi dopo un cambiamento). */
 const STALE_MS = 6 * 3600000;   // la notte non ci sono scansioni: al mattino si vede subito la copia della sera, poi la nuova (l'app la richiede da sola)
 let staleServed = 0;
+// 21/12 (Christian: «quando lo apro si e' rallentato di nuovo»): al mattino ogni pagina aperta mandava la copia vecchia e faceva partire
+// il suo ricalcolo, TUTTI INSIEME (8-10 calcoli in parallelo sul server gratuito: blocchi fino a 1,8 s di fila, pagine a 5-30 s).
+// Ora i ricalcoli in sottofondo vanno in fila, uno alla volta, nell'ordine in cui l'app li chiede (prima Oggi): stesso lavoro,
+// ma il server resta libero di rispondere subito a chi tocca il CRM.
+const bgQueue = []; let bgBusy = false;
 function refreshInBackground(key) {
-  if (pending.has(key)) return;
-  const http = require('http');
-  const r = http.get({ host: '127.0.0.1', port: process.env.PORT || 3000, path: key, headers: { 'accept-encoding': 'gzip', 'x-refresh': '1' }, timeout: 60000 }, res => { res.resume(); });
-  r.on('error', () => {}); r.on('timeout', () => r.destroy());
+  if (pending.has(key) || bgQueue.includes(key)) return;
+  bgQueue.push(key); pumpBg();
+}
+function pumpBg() {
+  if (bgBusy || !bgQueue.length) return;
+  bgBusy = true;
+  const key = bgQueue.shift(), http = require('http');
+  let done = false; const next = () => { if (done) return; done = true; bgBusy = false; setImmediate(pumpBg); };
+  const r = http.get({ host: '127.0.0.1', port: process.env.PORT || 3000, path: key, headers: { 'accept-encoding': 'gzip', 'x-refresh': '1' }, timeout: 60000 }, res => { res.resume(); res.on('end', next); res.on('close', next); });
+  r.on('error', next); r.on('timeout', () => { r.destroy(); next(); });
 }
 function middleware(ttlMs = 5 * 60000) {
   return (req, res, next) => {

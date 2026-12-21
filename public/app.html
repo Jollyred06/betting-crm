@@ -668,6 +668,17 @@
     keepOpen($('pane-' + curPage));
     redrawTimer = setTimeout(() => { if (curPage === 'home') loadHome(); else if (curPage === 'signals') loadSignals(); else if (curPage === 'strategies') loadStrategies(); else if (curPage === 'bankroll') loadBankroll(); }, 150);
   }
+  // 21/12 (Christian: «quando lo apro si e' rallentato»): all'apertura i dati nuovi arrivano a pezzi e la pagina si ridisegnava a ogni
+  // pezzo (8 volte in 45 s, ognuna blocca il telefono mezzo secondo e i tocchi vanno persi). Ora un solo ridisegno quando i dati
+  // smettono di arrivare (2,5 s di calma), mai mentre stai toccando o scorrendo (al massimo si aspetta 15 s).
+  let rdLastTouch = 0, rdSoftTimer = null, rdSoftFirst = 0;
+  try { ['touchstart', 'pointerdown', 'scroll', 'keydown'].forEach(ev => window.addEventListener(ev, () => { rdLastTouch = Date.now(); }, { passive: true, capture: true })); } catch (e) { /* facoltativo */ }
+  function redrawSoft() {
+    if (!rdSoftFirst) rdSoftFirst = Date.now();
+    clearTimeout(rdSoftTimer);
+    const go = () => { const idle = Date.now() - rdLastTouch; if (idle < 1500 && Date.now() - rdSoftFirst < 15000) { rdSoftTimer = setTimeout(go, 1550 - idle); return; } rdSoftFirst = 0; redraw(); };
+    rdSoftTimer = setTimeout(go, 2500);
+  }
   // 22/11: se il server manda una copia vecchia (X-Stale) la sta gia' rifacendo: dopo qualche secondo si richiede e, se e' cambiata, si ridisegna
   const staleTry = new Map();
   // ⚡ 18/12 (Christian: "più veloce nei salvataggi"): subito dopo un salvataggio si chiede al server la pagina NUOVA (x-refresh), non la
@@ -687,7 +698,7 @@
     // (4, 6, 8... secondi: ~45 secondi in tutto). Prima 3 volte ogni 5 secondi: a volte la copia nuova arrivava dopo e restava quella vecchia
     if (stale && (staleTry.get(url) || 0) < 6) {
       staleTry.set(url, (staleTry.get(url) || 0) + 1);
-      setTimeout(() => fetchRaw(url).then(x => { if (x.raw !== raw) { swrPut(url, x.d, x.raw); lastOk.set(url, x.d); memo.set(url, { at: Date.now(), p: Promise.resolve(x.d) }); redraw(); } }).catch(() => {}), 2000 + 2000 * (staleTry.get(url) || 1));
+      setTimeout(() => fetchRaw(url).then(x => { if (x.raw !== raw) { swrPut(url, x.d, x.raw); lastOk.set(url, x.d); memo.set(url, { at: Date.now(), p: Promise.resolve(x.d) }); redrawSoft(); } }).catch(() => {}), 2000 + 2000 * (staleTry.get(url) || 1));
     } else if (!stale) staleTry.delete(url);
     return { d, raw };
   }
@@ -710,7 +721,7 @@
       // prima volta in questa visita: si mostra la copia del telefono, poi quella nuova (ridisegno solo se e' cambiata)
       swrServed.add(url);
       const od = seeData(url, JSON.parse(old.raw)), p = Promise.resolve(od); memo.set(url, { at: Date.now(), p }); if (!lastOk.has(url)) lastOk.set(url, od);
-      net.then(({ d, raw }) => { memo.set(url, { at: Date.now(), p: Promise.resolve(d) }); if (raw !== old.raw) redraw(); }).catch(() => {});
+      net.then(({ d, raw }) => { memo.set(url, { at: Date.now(), p: Promise.resolve(d) }); if (raw !== old.raw) redrawSoft(); }).catch(() => {});
       return p;
     }
     swrServed.add(url);
