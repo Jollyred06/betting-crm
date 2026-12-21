@@ -1,0 +1,47 @@
+// 🧭 21/12: quarto giudice in prova (OddsPapi) — funzioni pure e giro completo con server finto
+const assert = require('assert');
+const P = require('../services/oddspapi'), I = require('../services/italia');
+// vantaggio contro quote senza margine
+assert.strictEqual(P.edgeVs(2.2, 'home', [2.0, 3.6, 4.0]), Math.round((2.2 * ((1 / 2) / (1 / 2 + 1 / 3.6 + 1 / 4)) - 1) * 1000) / 10);
+assert.strictEqual(P.edgeVs(2.2, 'home', null), null);
+assert.strictEqual(P.edgeVs(2.2, 'home', [2.0, 0, 4.0]), null);
+// quote 1X2 dalla risposta (chiave con suffisso, giocatore «0»)
+const mk = (h, d, a) => ({ markets: { 101: { outcomes: { 101: { players: { 0: { price: h, active: true } } }, 102: { players: { 0: { price: d } } }, 103: { players: { 0: { price: a } } } } } } });
+const data = { bookmakerOdds: { singbet: mk(1.9, 3.5, 4.2), 'betfair-ex': mk(1.95, 3.6, 4.4) } };
+assert.deepStrictEqual(P.quotesOf(data, 'singbet'), [1.9, 3.5, 4.2]);
+assert.deepStrictEqual(P.quotesOf(data, 'betfair-ex'), [1.95, 3.6, 4.4]);
+assert.strictEqual(P.quotesOf({ bookmakerOdds: {} }, 'singbet'), null);
+// partita: stessi nomi e inizio entro 3 ore, una sola
+const list = [{ id: 'a', p1: 'Real Avila', p2: 'Talavera', t: Date.parse('2026-12-22T15:00:00Z') }, { id: 'b', p1: 'Real Avila', p2: 'Talavera', t: Date.parse('2026-12-29T15:00:00Z') }];
+assert.strictEqual(P.findFixture(list, { home: 'Real Ávila CF', away: 'CF Talavera', commence_time: '2026-12-22T15:00:00Z' }, I.sameTeam).id, 'a');
+assert.strictEqual(P.findFixture(list, { home: 'Gela', away: 'Nissa', commence_time: '2026-12-22T15:00:00Z' }, I.sameTeam), null);
+// giro completo: 1 lista + 1 quota per la ⭐ trovata, nessuna chiamata per quella non trovata; il tetto del mese ferma tutto
+(async () => {
+  const now = Date.parse('2026-12-22T09:00:00Z'), updates = [], reqs = [];
+  const stars = [{ event_id: 'e1', selection: 'home', home: 'Real Avila', away: 'Talavera', commence_time: new Date('2026-12-22T15:00:00Z'), odd: 2.1 },
+    { event_id: 'e2', selection: 'away', home: 'Gela', away: 'Nissa', commence_time: new Date('2026-12-22T16:00:00Z'), odd: 2.5 }];
+  let usedN = 0;
+  const pool = { query: async (sql, p) => {
+    if (/FROM ai_db\s+WHERE canon AND papi_at IS NULL/.test(sql)) return { rows: stars };
+    if (/COUNT\(\*\)::int AS n FROM papi_requests/.test(sql)) return { rows: [{ n: usedN }] };
+    if (/INSERT INTO papi_requests/.test(sql)) { reqs.push(p[0]); return { rows: [] }; }
+    if (/UPDATE ai_db/.test(sql)) { updates.push(p); return { rows: [] }; }
+    return { rows: [] }; } };
+  const calls = [];
+  const http = { get: async url => { calls.push(url.split('?')[0].split('/').pop());
+    if (/\/fixtures\?/.test(url)) return { status: 200, data: [{ fixtureId: 'fx1', participant1Name: 'Real Avila', participant2Name: 'Talavera', startTime: '2026-12-22T15:00:00Z' }] };
+    return { status: 200, data }; } };
+  const r = await P.check(pool, { env: { ODDSPAPI_KEY: 'k' }, nowMs: now, http, sameTeam: I.sameTeam });
+  assert.deepStrictEqual(calls, ['fixtures', 'odds'], 'una lista e una quota');
+  const u1 = updates.find(x => x[0] === 'e1'), u2 = updates.find(x => x[0] === 'e2');
+  assert.ok(u1 && u1[2] != null && u1[3] != null, 'Singbet e Betfair salvati per la ⭐ trovata');
+  assert.ok(u2 && /non trovata/.test(sql2note(u2)), 'la ⭐ non trovata e\' segnata senza spendere richieste');
+  // tetto del mese raggiunto: nessuna chiamata
+  usedN = P.MONTH_CAP; calls.length = 0;
+  const r2 = await P.check(pool, { env: { ODDSPAPI_KEY: 'k' }, nowMs: now, http, sameTeam: I.sameTeam });
+  assert.strictEqual(calls.length, 0); assert.ok(/finite/.test(r2.quartoGiudice));
+  // senza chiave: niente
+  assert.ok(/non impostata/.test((await P.check(pool, { env: {}, nowMs: now, http })).quartoGiudice));
+  console.log('oddspapi ok', r.quartoGiudice);
+})().catch(e => { console.error(e); process.exit(1); });
+function sql2note(u) { return u.length === 2 ? 'partita non trovata' : String(u[4] || ''); }
