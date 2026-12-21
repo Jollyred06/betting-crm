@@ -74,6 +74,9 @@ async function getCredits(pool, env = process.env, nowMs = Date.now()) {
       text: `${(size / MB).toFixed(1)} MB usati su 500 gratuiti (${pct.toFixed(1)}%).` });
   });
 
+  // 🚨 21/12: gli errori nascosti compaiono anche in alto nella pagina Oggi (che legge gli avvisi da qui)
+  await safe(async () => { for (const [i, a] of require('./errwatch').alerts(nowMs).entries()) out.push({ key: 'sentinella' + i, name: a.title, level: a.level, text: a.text }); });
+
   return { items: out, updatedAt: new Date(nowMs).toISOString() };
 }
 

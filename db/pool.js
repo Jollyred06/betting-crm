@@ -29,11 +29,11 @@ function sizeOf(rows) {
 const raw = pool.query.bind(pool);
 pool.query = function (text, params, cb) {
   const sql = typeof text === 'string' ? text : (text && text.text);
-  const t0 = Date.now(), p = raw(text, params, cb);
+  const t0 = Date.now(), at = new Error(), p = raw(text, params, cb);   // at: da dove parte la richiesta (per la sentinella)
   if (p && typeof p.then === 'function') p.then(r => { try {
     const b = sizeOf(r && r.rows), k = keyOf(sql), ms = Date.now() - t0; meter.total += b; meter.queries++; meter.ms += ms;
     const e = meter.by.get(k) || { n: 0, bytes: 0, ms: 0, max: 0 }; e.n++; e.bytes += b; e.ms += ms; if (ms > e.max) e.max = ms; meter.by.set(k, e);
-  } catch (e) { /* facoltativo */ } }, () => {});
+  } catch (e) { /* facoltativo */ } }, err => { try { require('../services/errwatch').record(err, sql, at.stack); } catch (e) { /* facoltativo */ } });   // 🚨 21/12: errori nascosti
   return p;
 };
 pool.traffic = () => {

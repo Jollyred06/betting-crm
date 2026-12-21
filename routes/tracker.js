@@ -212,7 +212,7 @@ router.post('/casse-siti', async (req, res) => {
   catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
 // 📶 traffico verso Supabase dall'ultimo avvio (22/11): chi legge quanti dati
-router.get('/perf', async (req, res) => { res.setHeader('Cache-Control', 'no-store'); try { res.json({ ...(await require('../services/perf').snapshot(pool)), copiePronte: require('../services/cache').stats ? require('../services/cache').stats() : null }); } catch (e) { res.status(500).json({ error: e.message }); } });
+router.get('/perf', async (req, res) => { res.setHeader('Cache-Control', 'no-store'); try { res.json({ ...(await require('../services/perf').snapshot(pool)), sentinella: require('../services/errwatch').snapshot(), copiePronte: require('../services/cache').stats ? require('../services/cache').stats() : null }); } catch (e) { res.status(500).json({ error: e.message }); } });
 router.get('/db-traffic', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ ...pool.traffic(), copie: require('../services/sigstore').stats() }); });
 // 🏀 sonda basket (1/12): al massimo 3 letture in tutto, poi restituisce il risultato salvato
 router.get('/sonda-basket', async (req, res) => {
