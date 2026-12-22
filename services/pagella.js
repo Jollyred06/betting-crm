@@ -64,13 +64,14 @@ function grade({ proposed, playedKeys, skipped, alerts, items, starsAll }) {
 }
 
 async function weekData(pool, w, played, alerts) {
-  const prop = (await pool.query(`SELECT event_id, selection, home, away, commence_time FROM ai_db WHERE source = 'live' AND best AND NOT COALESCE(plan_b, false)
-    AND commence_time >= to_timestamp($1::double precision / 1000) AND commence_time < to_timestamp($2::double precision / 1000)`, [w.from, w.to])).rows
-    .map(r => ({ ...r, key: `${r.event_id}|${r.selection}` }));
+  // 22/12: le tre letture della settimana partono insieme (prima una dopo l'altra, 6 viaggi in fila per due settimane)
+  const propP = pool.query(`SELECT event_id, selection, home, away, commence_time FROM ai_db WHERE source = 'live' AND best AND NOT COALESCE(plan_b, false)
+    AND commence_time >= to_timestamp($1::double precision / 1000) AND commence_time < to_timestamp($2::double precision / 1000)`, [w.from, w.to]);
   const keys = async table => new Map((await pool.query(`SELECT s.event_id, s.selection FROM ${table} b JOIN italia_signals s ON s.id = b.signal_id
     WHERE s.commence_time >= to_timestamp($1::double precision / 1000) AND s.commence_time < to_timestamp($2::double precision / 1000)`, [w.from, w.to]).catch(() => ({ rows: [] }))).rows
     .map(r => [`${r.event_id}|${r.selection}`, true]));
-  const playedKeys = await keys('played_bets'), skipped = await keys('skipped_bets');
+  const [propR, playedKeys, skipped] = await Promise.all([propP, keys('played_bets'), keys('skipped_bets')]);
+  const prop = propR.rows.map(r => ({ ...r, key: `${r.event_id}|${r.selection}` }));
   const items = played.items.filter(x => T(x.commence_time) >= w.from && T(x.commence_time) < w.to && String(x.at || '') >= REAL_SINCE);
   const starsAll = played.items.filter(x => x.list === 'stelle' && String(x.at || '') >= REAL_SINCE);
   return { label: w.label, ...grade({ proposed: prop, playedKeys, skipped, alerts, items, starsAll }) };
@@ -78,9 +79,9 @@ async function weekData(pool, w, played, alerts) {
 
 async function getPagella(pool, { nowMs = Date.now() } = {}) {
   const W = weeksOf(nowMs);
-  const played = await require('./played').getPlayed(pool);
-  const alerts = await require('./alerts').alertTimes(pool);
-  return { last: await weekData(pool, W.last, played, alerts), current: await weekData(pool, W.current, played, alerts) };
+  const [played, alerts] = await Promise.all([require('./played').getPlayed(pool), require('./alerts').alertTimes(pool)]);
+  const [last, current] = await Promise.all([weekData(pool, W.last, played, alerts), weekData(pool, W.current, played, alerts)]);
+  return { last, current };
 }
 
 module.exports = { weeksOf, grade, getPagella };

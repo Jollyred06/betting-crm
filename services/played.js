@@ -131,6 +131,9 @@ async function getPlayedCalc(pool) {
   // 17/12: le non giocate partono subito, in parallelo alla lista delle giocate (prima erano l'ultima lettura in fila)
   const skP = ensureSkipped(pool).then(() => pool.query(`SELECT k.*, s.home, s.away, s.selection, s.commence_time, s.clv_pct FROM skipped_bets k JOIN italia_signals s ON s.id = k.signal_id ORDER BY k.created_at DESC LIMIT 500`));
   skP.catch(() => {});
+  // 22/12: anche la copia dei segnali si aggiorna intanto (una lettura sola per i due usi sotto, prima due copie e un viaggio in fila)
+  const sigP = require('./sigstore').rows(pool, { strategy: 'I' }).then(all => ({ all, mo: require('./italia').markOceani(all) }));
+  sigP.catch(() => {});
   const { rows } = await pool.query(
     `SELECT p.*, s.home, s.away, s.selection, s.commence_time, s.odd AS signal_odd, s.book AS signal_book, s.fair_prob, s.result, s.result_score,
        s.event_id, s.league, s.edge_pct, s.pin_h, s.pin_d, s.pin_a, s.verify,
@@ -140,11 +143,11 @@ async function getPlayedCalc(pool) {
   const out = summarize(rows);
   // 🎯 IL TUO VALORE (8 novembre 2026): la quota che hai preso tu contro la chiusura di Pinnacle, con la forchetta e un giudizio
   try {
-    const I = require('./italia'), m = out.items.filter(x => x.clvPct !== null), n = m.length;
+    const m = out.items.filter(x => x.clvPct !== null), n = m.length;
     const mean = n ? m.reduce((a, x) => a + x.clvPct, 0) / n : null;
     const sd = n > 1 ? Math.sqrt(m.reduce((a, x) => a + (x.clvPct - mean) ** 2, 0) / (n - 1)) : null;
     const ci = n >= 5 && sd !== null ? [mean - 1.96 * sd / Math.sqrt(n), mean + 1.96 * sd / Math.sqrt(n)] : null;
-    const jlIds = new Set(); { const all = (await require('./sigstore').rows(pool, { strategy: 'I' })), mo = I.markOceani(all), key = r => r.event_id + '|' + r.selection;
+    const jlIds = new Set(); { const { all, mo } = await sigP, key = r => r.event_id + '|' + r.selection;
       const jlKeys = new Set(all.filter(r => (mo.get(r.id) || {}).final).map(key)); for (const r of rows) if (jlKeys.has(r.event_id + '|' + r.selection)) jlIds.add(r.id); }
     const part = list => { const k = list.filter(x => x.clvPct !== null); return { measured: k.length, avgClvPct: k.length ? k.reduce((a, x) => a + x.clvPct, 0) / k.length : null }; };
     const verdict = n < 20 ? 'wait' : ci && ci[0] > 0 ? 'good' : mean < 0 ? 'bad' : 'wait';
@@ -156,8 +159,7 @@ async function getPlayedCalc(pool) {
   // 18/11/2026: dove hai giocato. ⭐ = Justice League, Prova o Coppe; 🎈 Svago; ⚠️ fuori lista (nei dati perdono circa il 9%)
   try {
     const I = require('./italia');
-    const all = (await require('./sigstore').rows(pool, { strategy: 'I' })), mo = I.markOceani(all), key = r => r.event_id + '|' + r.selection;
-    const jlKeys = new Set(all.filter(r => (mo.get(r.id) || {}).final).map(key));
+    const key = r => r.event_id + '|' + r.selection;
     const byId = new Map(rows.map(r => [Number(r.id), r]));
     // 4/12 (Christian: "fai ordine"): ogni giocata va nel tipo che aveva nella banca dati (⭐ canone, 🅱️ piano B, 🎈 svago).
     // Il primo weekend dei soldi veri (21-22/11) era prima delle regole: riga a parte, non giudica le regole. Prima ⭐ mescolava
@@ -175,7 +177,6 @@ async function getPlayedCalc(pool) {
       if (f.canon) return 'stelle'; if (f.plan_b && f.best) return 'pianoB'; if (f.sicura) return 'sicure'; if (f.svago) return 'svago';   // 🎯 13/12: le Sicure prima dello Svago
       const sg = { strategy: 'I', league: r.league, selection: r.selection, odd: Number(r.signal_odd), edge_pct: r.edge_pct, pin_h: r.pin_h, pin_d: r.pin_d, pin_a: r.pin_a, commence_time: r.commence_time, play: { odd: Number(x.odd) } };
       return I.isSvago(sg) ? 'svago' : 'fuori'; };
-    void jlKeys;
     const acc = () => ({ n: 0, settled: 0, pnl: 0, staked: 0 }), lists = { stelle: acc(), pianoB: acc(), svago: acc(), sicure: acc(), primo: acc(), fuori: acc() };
     for (const x of out.items) { const g = lists[groupOf(x)]; x.list = Object.keys(lists).find(k => lists[k] === g); g.n++; if (x.pnlEur !== null) { g.settled++; g.pnl += x.pnlEur; g.staked += Number(x.stake) || 0; } }
     for (const g of Object.values(lists)) g.roiPct = g.staked ? 100 * g.pnl / g.staked : null;

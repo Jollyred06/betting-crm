@@ -8,7 +8,7 @@
  */
 const SINCE = '2026-11-25T00:00:00Z', STAKE = 1, MIN_ODD = 1.6;
 const PICK = { home: '1', draw: 'X', away: '2' };
-const T = x => Date.parse(x) || 0;
+const T = x => (x instanceof Date ? x.getTime() : Date.parse(x)) || 0;   // 22/12: Date.parse su un oggetto Date lo riscrive in testo e lo rilegge (lentissimo)
 
 let ensured = false;
 async function ensure(pool) {

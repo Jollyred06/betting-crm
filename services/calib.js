@@ -158,7 +158,25 @@ function report(cal) {
 const DAY = 24 * 3600000;
 // 16/11/2026: Render gratuito si riaddormenta spesso e la memoria si azzera. I modelli gia' calcolati si salvano in calib_state
 // (poche centinaia di KB) e si ricalcolano dalle 120.000 partite solo dopo l'aggiornamento dello storico (una volta al giorno).
-async function loadState(pool, key) { const r = (await pool.query(`SELECT val FROM calib_state WHERE key = $1`, [key])).rows[0]; return r ? JSON.parse(r.val) : null; }
+// 22/12: /italia chiede 6-8 chiavi nello stesso istante, ognuna con la sua richiesta (la query piu' ripetuta del CRM: 706 in 15 ore).
+// Quelle chieste insieme partono in una richiesta sola. La lettura parte sempre DOPO la domanda: niente copie, mai dati vecchi.
+const stateQ = new WeakMap();
+function loadState(pool, key) {
+  return new Promise((ok, ko) => {
+    let q = stateQ.get(pool);
+    if (!q) { q = []; stateQ.set(pool, q); setImmediate(() => { stateQ.delete(pool); flushState(pool, q); }); }
+    q.push({ key, ok, ko });
+  });
+}
+async function flushState(pool, q) {
+  try {
+    const keys = [...new Set(q.map(x => x.key))], got = new Map();
+    if (keys.length === 1) { const r = (await pool.query(`SELECT val FROM calib_state WHERE key = $1`, keys)).rows[0]; if (r) got.set(keys[0], r.val); }
+    else for (const r of (await pool.query(`SELECT key, val FROM calib_state WHERE key = ANY($1)`, [keys])).rows) got.set(r.key, r.val);
+    // ognuno riceve la sua copia (JSON.parse a testa); un valore rovinato fa fallire solo chi l'ha chiesto
+    for (const x of q) { try { x.ok(got.has(x.key) ? JSON.parse(got.get(x.key)) : null); } catch (e) { x.ko(e); } }
+  } catch (e) { for (const x of q) x.ko(e); }
+}
 async function saveState(pool, key, obj) { await pool.query(`INSERT INTO calib_state (key, val) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET val = EXCLUDED.val`, [key, JSON.stringify(obj)]); }
 async function buildCal(pool, all = null) {
   const rows = all ? all.filter(r => r.ph !== null && r.ph !== undefined) : (await pool.query(`SELECT league, hg, ag, ph, pd, pa FROM hist_pin WHERE ph IS NOT NULL`)).rows;

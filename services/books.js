@@ -21,11 +21,13 @@ function band(values) {
 const verdictOf = b => b.n < MIN_N || b.lo === null ? 'pochi' : b.lo > 0 ? 'ok' : b.hi < 0 ? 'no' : 'forse';
 const parseQ = q => { try { return typeof q === 'string' ? JSON.parse(q) : q; } catch (e) { return null; } };
 
+const ms = x => (x instanceof Date ? x.getTime() : Date.parse(x));   // 22/12: Date.parse su un oggetto Date lo riscrive in testo e lo rilegge: era meta' del lavoro degli avvisi in Oggi
+
 /** Parte pura (testata). rows = segnali I e T; my = chiavi dei siti dove si ha il conto; names = nomi leggibili. */
 function buildBooks(rows, { my = ['888sport_it', 'snai'], names = {}, nowMs = Date.now() } = {}) {
   // un'occasione per sito, partita, esito e lettura (la stessa occasione puo' comparire sia nella I sia nella T)
   const seen = new Set(), occ = [];
-  for (const r of [...rows].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
+  for (const r of [...rows].sort((a, b) => ms(a.created_at) - ms(b.created_at))) {
     const k = `${r.book}|${r.event_id}|${r.selection}|${r.phase || ''}`;
     if (seen.has(k)) continue;
     seen.add(k); occ.push(r);
@@ -33,13 +35,13 @@ function buildBooks(rows, { my = ['888sport_it', 'snai'], names = {}, nowMs = Da
   const byBook = new Map();
   for (const r of occ) { if (!byBook.has(r.book)) byBook.set(r.book, []); byBook.get(r.book).push(r); }
   const books = [...byBook.entries()].map(([key, list]) => {
-    const meas = list.filter(r => num(r.clv_pct) !== null).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    const meas = list.filter(r => num(r.clv_pct) !== null).sort((a, b) => ms(a.created_at) - ms(b.created_at));
     const b = band(meas.map(r => num(r.clv_pct)));
     const last30 = band(meas.slice(-30).map(r => num(r.clv_pct)));
     const done = list.filter(r => r.result === 'won' || r.result === 'lost');
     const won = done.filter(r => r.result === 'won').length, expected = done.reduce((a, r) => a + (num(r.fair_prob) || 0), 0);
     const pnl = done.reduce((a, r) => a + (r.result === 'won' ? STAKE * (num(r.odd) - 1) : -STAKE), 0);
-    return { key, name: names[key] || key, mine: my.includes(key), signals: list.length, recent14: list.filter(r => nowMs - Date.parse(r.created_at) <= 14 * DAY).length,
+    return { key, name: names[key] || key, mine: my.includes(key), signals: list.length, recent14: list.filter(r => nowMs - ms(r.created_at) <= 14 * DAY).length,
       clv: b, last30, verdict: verdictOf(b), settled: done.length, won, expected, pnlEur: pnl, avgEdge: list.reduce((a, r) => a + (num(r.edge_pct) || 0), 0) / list.length };
   }).sort((a, b) => (b.mine - a.mine) || (b.signals - a.signals));
 
@@ -47,7 +49,7 @@ function buildBooks(rows, { my = ['888sport_it', 'snai'], names = {}, nowMs = Da
   const withQ = rows.map(r => ({ r, q: parseQ(r.quotes) })).filter(x => x.q && Object.keys(x.q).length >= 5);
   const presence = key => {
     const has = x => { const v = x.q[key]; return Array.isArray(v) && Number(v[SEL_IDX[x.r.selection]]) > 1; };
-    const rec = withQ.filter(x => nowMs - Date.parse(x.r.created_at) <= 3 * DAY), old = withQ.filter(x => { const a = nowMs - Date.parse(x.r.created_at); return a > 3 * DAY && a <= 14 * DAY; });
+    const rec = withQ.filter(x => nowMs - ms(x.r.created_at) <= 3 * DAY), old = withQ.filter(x => { const a = nowMs - ms(x.r.created_at); return a > 3 * DAY && a <= 14 * DAY; });
     return { recent: rec.length ? rec.filter(has).length / rec.length : null, before: old.length ? old.filter(has).length / old.length : null, nRecent: rec.length, nBefore: old.length };
   };
 

@@ -10,7 +10,7 @@
 // 7/12: un solo nome per sito (il feed scrive la chiave, le schede il nome)
 const BOOK_KEYS = { snai: 'snai', '888sport': '888sport_it', '888sport_it': '888sport_it', eurobet: 'eurobet', goldbet: 'goldbet', netwin: 'netwin' };
 function bookKey(b) { const k = String(b || '').toLowerCase().trim(); return BOOK_KEYS[k] || k || null; }
-const T = x => Date.parse(x) || 0;
+const T = x => (x instanceof Date ? x.getTime() : Date.parse(x)) || 0;   // 22/12: Date.parse su un oggetto Date lo riscrive in testo e lo rilegge (lentissimo)
 const PICK = { home: '1', draw: 'X', away: '2' };
 const SEL = { 1: 'home', X: 'draw', 2: 'away' };
 

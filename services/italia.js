@@ -1668,6 +1668,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 18/12 (Christian: "più veloce nei salvataggi"): anche pacchetto e risultati scritti a mano partono subito (prima ~0,7 s in fila dopo le schede)
     pk: require('./pacchetto').forItalia(pool, { nowMs: Date.now() }).then(v => ({ v }), e => ({ e })),
     man: soft(Promise.all([require('./goals').manualIds(pool), require('./goals').recentCorrections(pool)])),
+    dcRows: soft(require('./doppia').readRows(pool)),   // 22/12: anche la doppia chance parte subito
     ten: soft(require('./tenuta').get(pool))   // ⚡ 19/12: tenuta delle quote per sito (ordine delle ⭐ e riserva su 888sport)
   } : {};
   if (isI) pre.plan = soft(pre.rem.then(remS => (remS !== null && remS !== undefined ? planOf(pool, c, remS) : null)));
@@ -1845,7 +1846,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 20/12 (Christian: «in doppia chance mi hai proposto una partita che avevo già giocato, perse entrambe»): mai sulle partite gia' giocate
     // o tra le ⭐, 🎯 e 🎈 possibili di oggi (Scanzorosciate: ⭐ 2 e doppia chance X2 = lo stesso rischio due volte)
     const nowX = Date.now(), takenEv = new Set((out.recent || []).filter(r => r.played || (T(r.commence_time) > nowX && (isCanon(r) || isSicura(r) || isSvago(r)))).map(r => r.event_id));
-    try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth, perDay: pkOn ? 2 : undefined, exclude: new Set([...pkEv, ...takenEv]) }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12  TM.b_doppie = Date.now() - T0;
+    try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { pre: pre.dcRows, svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth, perDay: pkOn ? 2 : undefined, exclude: new Set([...pkEv, ...takenEv]) }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12  TM.b_doppie = Date.now() - T0;
     try { const pl = await pre.plan; out.scanHours = pl && pl.hours ? pl.hours : c.scanHours; } catch (e) { out.scanHours = c.scanHours; }  TM.b_plan = Date.now() - T0;
     out.budget = budget;
     const bc = budgetCfg(env);

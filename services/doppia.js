@@ -112,10 +112,14 @@ const outOf = sc => { const m = /^(\d+)-(\d+)$/.exec(String(sc || '')); if (!m) 
 function resultOf(dc, score) { const o = outOf(score); return o ? (DC[dc].includes(o) ? 'won' : 'lost') : null; }
 
 /** Per Oggi: le proposte di oggi (max RULE.perDay, dal 16/12 una, dalla piu' probabile, una per partita), le giocate e il conto. */
-async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svagoPnlMonth = 0, perDay = RULE.perDay, exclude = null } = {}) {   // 17/12: nei feriali 2 (pacchetto), mai le partite del pacchetto
+/** Le righe della doppia chance (22/12: /italia le chiede subito, insieme alle altre letture, invece che in fila dopo le schede). */
+async function readRows(pool) {
   await ensure(pool);
-  const rows = (await pool.query(`SELECT d.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d
-    WHERE d.commence_time > NOW() - INTERVAL '40 days' ORDER BY d.commence_time DESC`).catch(() => pool.query(`SELECT d.*, NULL AS score FROM dc_paper d ORDER BY d.commence_time DESC LIMIT 300`))).rows
+  return (await pool.query(`SELECT d.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d
+    WHERE d.commence_time > NOW() - INTERVAL '40 days' ORDER BY d.commence_time DESC`).catch(() => pool.query(`SELECT d.*, NULL AS score FROM dc_paper d ORDER BY d.commence_time DESC LIMIT 300`))).rows;
+}
+async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svagoPnlMonth = 0, perDay = RULE.perDay, exclude = null, pre = null } = {}) {   // 17/12: nei feriali 2 (pacchetto), mai le partite del pacchetto
+  const rows = ((pre && await pre) || await readRows(pool))
     .map(r => ({ ...r, est: Number(r.est), prob: Number(r.prob), edge: Number(r.edge), played_odd: r.played_odd == null ? null : Number(r.played_odd), played_stake: r.played_stake == null ? null : Number(r.played_stake), result: r.manual_result === 'void' ? 'void' : resultOf(r.dc, r.score) || (r.manual_result === 'won' || r.manual_result === 'lost' ? r.manual_result : null) }));
   const month = new Date(nowMs).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }).slice(0, 7);
   const played = rows.filter(r => r.played_stake > 0), done = played.filter(r => r.result && r.result !== 'void');
@@ -159,4 +163,4 @@ async function markResult(pool, id, result) {
   return q.rowCount === 1 ? { ok: true } : { error: 'Non ancora finita o non giocata' };
 }
 
-module.exports = { minOddOf, markResult, ambiguous, RULE, DC, fairOf, estDc, candidates, resultOf, record, forItalia, markPlayed, markSkipped };
+module.exports = { readRows, minOddOf, markResult, ambiguous, RULE, DC, fairOf, estDc, candidates, resultOf, record, forItalia, markPlayed, markSkipped };

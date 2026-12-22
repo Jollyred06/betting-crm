@@ -8,7 +8,11 @@ require('dotenv').config();
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_URL?.includes('supabase') ? { rejectUnauthorized: false } : false,
-  max: Number(process.env.PG_POOL_MAX) || 10, idleTimeoutMillis: 60000, connectionTimeoutMillis: 10000, keepAlive: true,
+  max: Number(process.env.PG_POOL_MAX) || 10, idleTimeoutMillis: 60000,
+  // 22/12 (Christian: «le Analisi ci mettono 5 secondi»): aprire una connessione costa ~0,7 s (contro 0,12 s di una richiesta) e dopo un
+  // minuto di calma si chiudevano tutte: chi riapriva il CRM ne aspettava dieci insieme. Quattro restano sempre pronte
+  // (non di piu': durante una pubblicazione il server vecchio e il nuovo convivono e Supabase gratuito ne accetta 15).
+  min: 4, connectionTimeoutMillis: 10000, keepAlive: true,
   query_timeout: 90000
 });
 // una connessione caduta (Supabase che chiude le inattive) non deve far cadere il server

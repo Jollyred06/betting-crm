@@ -243,13 +243,14 @@ function ladder(rows, { base = BASE, stop = STOP, cassa = null, withdrawn = 0, l
     steps: keepAll ? steps : steps.slice(-15).reverse() };   // keepAll: tutti i gradini, in ordine (per le casse dei siti)
 }
 async function getScalata(pool, { nowMs = Date.now() } = {}) {
+  const cassaP = getScalataCassa(pool);   // 22/12: parte subito, insieme al resto (non fallisce mai: al peggio null)
   await ensure(pool);
   try { await autoSkip(pool, nowMs); } catch (e) { /* facoltativo */ }
   const BN = require('./italia').BOOK_NAMES || {};
   const rows = (await pool.query(`SELECT id, day, event_id, selection, league, home, away, commence_time, prob, book, odd, edge_pct, reasons, quotes, result, result_score, manual, played_odd, played_at, auto_skip FROM scalata_picks ORDER BY commence_time, id`)).rows
     .map(r => ({ ...r, prob: Number(r.prob), odd: Number(r.odd), edgePct: Number(r.edge_pct), pick: PICK[r.selection], bookKey: r.book, book: BN[r.book] || r.book,
       quotes: Object.entries(r.quotes || {}).map(([k, q]) => ({ key: k, book: BN[k] || k, odd: Number(q), edgePct: (Number(q) * Number(r.prob) - 1) * 100 })).sort((a, b) => b.odd - a.odd) }));
-  const C = await getScalataCassa(pool), L = ladder(rows, { ...(C || {}), nowMs }), next = rows.find(r => !['won', 'lost', 'skip', 'void'].includes(r.result));   // la giocata in corso (una alla volta)
+  const C = await cassaP, L = ladder(rows, { ...(C || {}), nowMs }), next = rows.find(r => !['won', 'lost', 'skip', 'void'].includes(r.result));   // la giocata in corso (una alla volta)
   // 22/11: le partite segnate da sole come non giocate oggi (per scrivere la quota se invece l'avevi giocata)
   const dayR = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), today = dayR(nowMs);
   const autoSkipped = rows.filter(r => r.auto_skip && r.result === 'skip' && dayR(T(r.commence_time)) === today).map(r => ({ id: r.id, home: r.home, away: r.away, pick: r.pick, odd: r.odd, commence_time: r.commence_time }));
@@ -284,8 +285,8 @@ function kellyNowOf(declared, at, items) {
   return { value: declared, now: declared + pnl, pnl, n };
 }
 async function getKelly(pool) {
-  try { const v = await require('./calib').loadState(pool, 'kelly_cassa'); if (!(v && Number(v.value) > 0)) return null;
-    const P = await require('./played').getPlayed(pool).catch(() => null); return { ...kellyNowOf(Number(v.value), v.at, P && P.items), at: v.at }; } catch (e) { return null; }
+  try { const [v, P] = await Promise.all([require('./calib').loadState(pool, 'kelly_cassa'), require('./played').getPlayed(pool).catch(() => null)]); if (!(v && Number(v.value) > 0)) return null;
+    return { ...kellyNowOf(Number(v.value), v.at, P && P.items), at: v.at }; } catch (e) { return null; }
 }
 async function setKellyCassa(pool, value) {
   const v = Number(value); if (!(v >= 10 && v <= 1e6)) throw new Error('Cassa non valida (da 10 a 1.000.000 euro)');
