@@ -489,17 +489,17 @@ router.get('/backup.json', async (req, res) => {
     const b = await require('../services/backup').buildBackup(pool);
     // 8 novembre 2026: nel nome anche l'ora di Roma (piu' copie nello stesso giorno non si confondono) e mai dalla cache del telefono
     const hm = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(b.creato)).replace(':', '-');
-    const name = `backup_betting_crm_${b.creato.slice(0, 10)}_${hm}.json`, body = Buffer.from(JSON.stringify(b));
+    const name = `backup_betting_crm_${b.creato.slice(0, 10)}_${hm}.json`;
     res.setHeader('Cache-Control', 'no-store');
     // compressa di base (circa un decimo del peso); ?plain=1 per il file normale
     if (req.query.plain === '1') {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
-      return res.send(body);
+      return res.send(Buffer.from(JSON.stringify(b)));
     }
     res.setHeader('Content-Type', 'application/gzip');
     res.setHeader('Content-Disposition', `attachment; filename="${name}.gz"`);
-    res.send(require('zlib').gzipSync(body, { level: 9 }));
+    res.send(await require('../services/backup').gzipJson(b, { pauseMs: 2 }));   // 22/12: a pezzi, il CRM intanto risponde
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

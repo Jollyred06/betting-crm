@@ -75,6 +75,40 @@ async function buildBackup(pool, now = new Date(), { withSummary = true } = {}) 
  */
 const KEEP = 14;
 const ROME_PARTS = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false });
+/**
+ * 22/12/2026 (Christian: «Prepara»): la copia si scriveva e si comprimeva in un colpo solo, e per tutto quel tempo il server non rispondeva
+ * a nessuno. Ora si scrive a pezzi (poche righe alla volta, con una pausa tra un pezzo e l'altro) e si comprime fuori dal giro
+ * principale. Il file che ne esce contiene lo stesso identico testo di JSON.stringify.
+ */
+const SLICE = 150, PAUSE_MS = 15;
+function* jsonParts(b) {
+  let sep = '{';
+  for (const [k, v] of Object.entries(b)) {
+    if (v === undefined) continue;   // come JSON.stringify: le voci undefined non si scrivono
+    yield `${sep}${JSON.stringify(k)}:`; sep = ',';
+    if (k !== 'tabelle' || !v) { yield JSON.stringify(v); continue; }
+    let s2 = '{';
+    for (const [t, rows] of Object.entries(v)) {
+      yield `${s2}${JSON.stringify(t)}:`; s2 = ',';
+      if (!Array.isArray(rows) || !rows.length) { yield JSON.stringify(rows); continue; }
+      for (let i = 0; i < rows.length; i += SLICE) yield (i ? ',' : '[') + JSON.stringify(rows.slice(i, i + SLICE)).slice(1, -1);
+      yield ']';
+    }
+    yield s2 === '{' ? '{}' : '}';
+  }
+  yield sep === '{' ? '{}' : '}';
+}
+async function gzipJson(b, { pauseMs = PAUSE_MS } = {}) {
+  const gz = require('zlib').createGzip({ level: 6 }), out = [];
+  const end = new Promise((ok, ko) => { gz.on('data', c => out.push(c)); gz.on('end', () => ok(Buffer.concat(out))); gz.on('error', ko); });
+  end.catch(() => {});
+  let buf = '';
+  const flush = () => new Promise((ok, ko) => gz.write(buf, e => (e ? ko(e) : setTimeout(ok, pauseMs))));
+  for (const p of jsonParts(b)) { buf += p; if (buf.length > 60000) { await flush(); buf = ''; } }
+  if (buf) await flush();
+  gz.end();
+  return end;
+}
 async function ensureBackups(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS backups (id SERIAL PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), day TEXT, bytes INT, righe JSONB, data BYTEA)`);
 }
@@ -85,7 +119,7 @@ async function saveDaily(pool, { nowMs = Date.now(), force = false } = {}) {
   if (!force && hour < 3) return { copia: 'non ancora' };
   if (!force && (await pool.query(`SELECT 1 FROM backups WHERE day = $1`, [day])).rows.length) return { copia: 'gia\' fatta oggi' };
   const b = await buildBackup(pool, new Date(nowMs));
-  const gz = require('zlib').gzipSync(Buffer.from(JSON.stringify(b)), { level: 9 });
+  const gz = await gzipJson(b);
   await pool.query(`INSERT INTO backups (day, bytes, righe, data) VALUES ($1, $2, $3, $4)`, [day, gz.length, JSON.stringify(b.righe), gz]);
   await pool.query(`DELETE FROM backups WHERE id NOT IN (SELECT id FROM backups ORDER BY id DESC LIMIT ${KEEP})`);
   return { copia: 'salvata', giorno: day, kb: Math.round(gz.length / 1024) };
@@ -100,4 +134,4 @@ async function getBackupFile(pool, id = null) {
   return r || null;
 }
 
-module.exports = { buildBackup, listTables, movements, SKIP, saveDaily, listBackups, getBackupFile, KEEP };
+module.exports = { jsonParts, gzipJson, buildBackup, listTables, movements, SKIP, saveDaily, listBackups, getBackupFile, KEEP };

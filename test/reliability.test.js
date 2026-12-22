@@ -118,6 +118,13 @@ process.env.RUN_SECRET_KEY = 'k';
   // movimenti: saldo dopo ogni giocata, in ordine di tempo
   const mv = require('../services/backup').movements([{ at: '2026-10-02T10:00:00Z', pnlEur: -2, home: 'A', away: 'B' }, { at: '2026-10-01T10:00:00Z', pnlEur: 2.6, home: 'C', away: 'D' }, { at: '2026-10-03T10:00:00Z', pnlEur: null, home: 'E', away: 'F' }], 100);
   assert.deepStrictEqual(mv.map(x => x.saldoDopo), [102.6, 100.6, 100.6]); assert.strictEqual(mv[0].partita, 'C – D');
+  // 22/12: la copia scritta a pezzi e' lo stesso testo di prima, anche con date, vuoti, null, accenti e tabelle piu' lunghe di un pezzo
+  { const { jsonParts, gzipJson } = require('../services/backup'), z = require('zlib');
+    const big = Array.from({ length: 451 }, (_, i) => ({ id: i, at: new Date(1e12 + i), home: 'Forlì "B" 🎯', x: i % 3 ? null : undefined, q: { a: [1, i] } }));
+    for (const c of [b, { a: 1, no: undefined, tabelle: { big, vuota: [], manca: null, una: [{ id: 1 }], esatta: big.slice(0, 300) }, z: 'é' }, { tabelle: {} }, { tabelle: null }, {}]) {
+      assert.strictEqual([...jsonParts(c)].join(''), JSON.stringify(c)); assert.strictEqual(z.gunzipSync(await gzipJson(c, { pauseMs: 0 })).toString(), JSON.stringify(c)); }
+    // mentre scrive, il server continua a rispondere
+    let giri = 0; const t = setInterval(() => giri++, 1); await gzipJson({ tabelle: { big: [].concat(...Array(20).fill(big)) } }); clearInterval(t); assert.ok(giri > 10, `giri ${giri}`); }
   console.log('copia di sicurezza: ok');
 
   // ---------- chiave nell'intestazione
