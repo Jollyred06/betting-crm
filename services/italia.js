@@ -574,10 +574,13 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   try { golOut.scalata = await require('./scalata').record(pool, mergedAll, c.myBooks, nowMs); } catch (e) { golOut.erroreScalata = e.message; }
   // 🛡️ 7/12: svago doppia chance (stimata dalle quote 1X2 dei 4 siti): nessun credito in piu', usa questa lettura
   try { Object.assign(golOut, await require('./doppia').record(pool, mergedAll.filter(ev => !isNoise(ev)), nowMs)); } catch (e) { golOut.erroreDoppie = e.message; }
+  const found = findSignals(records, c, nowMs), diagI = lastDiag;
+  // 23/12: le partite del pacchetto che escono anche come segnale (⭐ 🎯 🎈) si avvisano una volta sola, con la notifica del segnale
+  const sigNow = new Set(found.map(s => ({ ...s, strategy: 'I', pin_h: s.pin[0], pin_d: s.pin[1], pin_a: s.pin[2], created_at: new Date(nowMs).toISOString() }))
+    .filter(r => { try { return isCanon(r) || isSicura(r) || isSvago(r); } catch (e) { return false; } }).map(r => `${r.event_id}|${r.selection}`));
   // 📦 17/12: pacchetto dei feriali (2 Svago migliori dell'ora; doppie chance e doppietta nei loro moduli). Stessa lettura, zero crediti
   try { const D = require('./doppia'), amb = D.ambiguous(mergedAll), k = ev => String(ev.home_team || '').toLowerCase().trim() + '|' + String(ev.away_team || '').toLowerCase().trim();
-    Object.assign(golOut, await require('./pacchetto').record(pool, mergedAll.filter(ev => !isNoise(ev) && !amb.has(k(ev))), nowMs)); } catch (e) { golOut.errorePacchetto = e.message; }
-  const found = findSignals(records, c, nowMs), diagI = lastDiag;
+    Object.assign(golOut, await require('./pacchetto').record(pool, mergedAll.filter(ev => !isNoise(ev) && !amb.has(k(ev))), nowMs, { already: x => sigNow.has(`${x.event_id}|${x.selection}`) })); } catch (e) { golOut.errorePacchetto = e.message; }
   const foundB = c.bEnabled ? findSignals(records, cfgFor(c, 'B'), nowMs) : [];
   const foundT = c.tEnabled ? findSignals(records, cfgFor(c, 'T'), nowMs) : [];
   const fresh = [];
@@ -1879,13 +1882,15 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     for (const r of out.recent) r.verdict = verdictOf(r, { best: bestSet, budget, bc, nowMs: nowV, toHour: c.toHour });
     for (const r of out.recent) if (r.inScalata && !r.played) r.verdict = { play: 'scalata', text: r.scalPlayed ? `già giocata a ${String(r.scalPlayed.odd.toFixed(2)).replace('.', ',')}` : 'segnala la quota dalla pagina Oggi, nella scheda della scalata' };   // 29/11 (Christian): non "NON GIOCARE" in rosso
     // 🎈 Svago: le prossime partite (al massimo 5 in lista), solo se giocabili sui tuoi siti e non gia' nelle ⭐
-    const svagoOk = r => r.svago && !r.sicura && !bestSet.has(r.id) && r.play && !r.played && !r.skipped && T(r.commence_time) > nowV && !(r.market && r.market.dir === 'contro') && !budget.stopped;
+    // 23/12: se l'hai gia' giocata dal pacchetto, la stessa partita con lo stesso esito non si ripropone come 🎈
+    const pkDone = new Set([...((out.pacchetto || {}).today || []), ...((out.pacchetto || {}).mine || [])].filter(x => x.played_stake > 0).map(x => `${x.event_id}|${x.selection}`));
+    const svagoOk = r => r.svago && !r.sicura && !pkDone.has(`${r.event_id}|${r.selection}`) && !bestSet.has(r.id) && r.play && !r.played && !r.skipped && T(r.commence_time) > nowV && !(r.market && r.market.dir === 'contro') && !budget.stopped;
     // 22/11/2026 (Christian: "lo Svago sembra instabile"): una partita entrata nella lista ci RESTA finche' non la giochi, la scarti o
     // inizia. Prima spariva e ricompariva quando la quota si muoveva (fuori dallo Svago se il sito pagava un po' meno o il favorito cambiava).
     // Se non va piu' bene resta con l'avviso "non giocarla". Le partite gia' mostrate si salvano (calib_state 'svago_shown').
     let shown = new Map(); try { shown = new Map(((await pre.svShown) || []).map(x => [Number(x.id), x.t])); } catch (e) { /* facoltativo */ }
     const alive = r => !r.played && !r.skipped && T(r.commence_time) > nowV && !bestSet.has(r.id);
-    const sticky = sb.stopped ? [] : out.recent.filter(r => shown.has(Number(r.id)) && alive(r));
+    const sticky = sb.stopped ? [] : out.recent.filter(r => shown.has(Number(r.id)) && alive(r) && !pkDone.has(`${r.event_id}|${r.selection}`));
     for (const r of sticky) if (!svagoOk(r)) r.svagoWarn = !r.play ? 'la quota è scesa sotto la minima sui tuoi siti' : !r.svago ? 'non è più il risultato più probabile o la quota è cambiata' : (r.market && r.market.dir === 'contro') ? 'il mercato si è girato contro' : 'non va più bene';
     const freshS = sb.stopped ? [] : out.recent.filter(r => svagoOk(r) && !shown.has(Number(r.id))).sort((a, b) => T(a.commence_time) - T(b.commence_time));
     const listS = [...sticky.sort((a, b) => T(a.commence_time) - T(b.commence_time)), ...freshS.slice(0, Math.max(0, 5 - sticky.length))].sort((a, b) => T(a.commence_time) - T(b.commence_time));
@@ -1904,6 +1909,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     const freshF = sfb.stopped ? [] : out.recent.filter(r => sicOk(r) && !shownF.has(Number(r.id))).sort((a, b) => T(a.commence_time) - T(b.commence_time));
     const listF = [...stickyF, ...freshF.slice(0, Math.max(0, sfb.left - stickyF.length))].sort((a, b) => T(a.commence_time) - T(b.commence_time));
     out.sicList = listF.map(r => r.id);
+    out.pacchetto = require('./pacchetto').mergeSignals(out.pacchetto, out.recent, [...out.best, ...out.svagoList, ...out.sicList]);   // 23/12: una partita, una scheda
     try {
       const keep = new Map([...shownF].filter(([, t]) => t > nowV - 6 * 3600000)); let changed = keep.size !== shownF.size;
       for (const r of listF) if (!keep.has(Number(r.id))) { keep.set(Number(r.id), T(r.commence_time)); changed = true; }
