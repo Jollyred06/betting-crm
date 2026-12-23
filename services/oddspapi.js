@@ -43,16 +43,24 @@ function edgeVs(odd, sel, q) {
   return Math.round((Number(odd) * (p / s) - 1) * 1000) / 10;
 }
 
-/** Puro: le quote 1X2 [1, X, 2] di un bookmaker dalla risposta di /odds (chiave «singbet» o «singbet+qualcosa»), o null. */
-function quotesOf(data, book) {
+/**
+ * Puro: le quote 1X2 di un bookmaker dalla risposta di /odds, con il motivo quando non ci sono (23/12: di Singbet arrivava la voce ma
+ * non le quote, e non si capiva perche'). Un sito sospeso o un mercato chiuso non vale: sarebbe un prezzo vecchio.
+ */
+function readBook(data, book) {
   const B = (data && data.bookmakerOdds) || {};
-  const k = Object.keys(B).find(x => x === book || x.startsWith(book + '+'));
-  const m = k && B[k] && B[k].markets && B[k].markets[MARKET_1X2];
-  if (!m || !m.outcomes) return null;
+  const k = Object.keys(B).find(x => x === book) || Object.keys(B).find(x => x.startsWith(book + '+'));
+  const b = k && B[k]; if (!b) return { q: null, why: 'non presente' };
+  const ms = b.markets || {}, ids = Object.keys(ms), m = ms[MARKET_1X2], no = why => ({ q: null, why, mercati: ids.length, ids: ids.slice(0, 8) });
+  if (b.suspended === true || b.bookmakerIsActive === false) return no('sospeso');
+  if (!ids.length) return no('nessun mercato');
+  if (!m || !m.outcomes) return no('senza 1X2');
+  if (m.marketActive === false) return no('1X2 chiuso');
   const px = id => { const o = m.outcomes[id]; const pl = o && o.players && (o.players['0'] || Object.values(o.players)[0]); return pl && pl.active !== false ? Number(pl.price) : NaN; };
   const q = [px(OUT.home), px(OUT.draw), px(OUT.away)];
-  return q.every(x => x > 1) ? q : null;
+  return q.every(x => x > 1) ? { q, why: 'ok', mercati: ids.length } : no('quote 1X2 non attive');
 }
+const quotesOf = (data, book) => readBook(data, book).q;
 
 /** Puro: la partita di OddsPapi che corrisponde alla nostra (stessi nomi, inizio entro 3 ore), o null se nessuna o piu' d'una. */
 function findFixture(list, row, sameTeam) {
@@ -116,6 +124,39 @@ async function probe(pool, { key, nowMs = Date.now(), http = axios, sameTeam } =
   return done();
 }
 
+/**
+ * 🧪 23/12 (Christian: «Prepara»): perche' Singbet non si legge? Una volta sola, le quote di 3 partite nostre lontane fra loro, e per
+ * ognuna il motivo. 3 richieste (piu' la lista, se non e' gia' in memoria). Parte solo dopo la prova della chiave riuscita.
+ */
+const SING_KEY = 'papi_prova_sing';
+async function probeSing(pool, { key, nowMs = Date.now(), http = axios, sameTeam } = {}) {
+  const C = require('./calib'), [old, prova] = await Promise.all([C.loadState(pool, SING_KEY), C.loadState(pool, PROVA_KEY)]);
+  if (!prova || !prova.ok) return null;   // prima la chiave deve funzionare
+  if (old && (old.list.length || old.n >= PROVA_MAX || nowMs - Date.parse(old.at) < FIX_EVERY_MS)) return null;
+  if ((await used(pool)) + 4 > MONTH_CAP) return null;
+  const out = { at: new Date(nowMs).toISOString(), n: ((old && old.n) || 0) + 1, list: [] };
+  let L = fixCache && nowMs - fixCache.at < FIX_EVERY_MS ? fixCache.list : null;
+  if (!L) { const F = await readFixtures(pool, key, nowMs, http); L = F.list; await wait(600); }
+  if (L && L.length) {
+    const ours = (await pool.query(`SELECT event_id, home, away, league, commence_time FROM goal_watch WHERE commence_time > $1 AND commence_time < $2 ORDER BY commence_time LIMIT 60`,
+      [new Date(nowMs + 1200000), new Date(nowMs + 46 * 3600000)])).rows;
+    const ST = sameTeam || require('./italia').sameTeam, hits = [];
+    for (const m of ours) { const f = findFixture(L, m, ST); if (f) hits.push({ f, m }); await new Promise(r => setImmediate(r)); }
+    const pick = [...new Set([0, Math.floor(hits.length / 2), hits.length - 1])].filter(i => hits[i]).map(i => hits[i]);
+    for (const { f, m } of pick) {
+      try {
+        const r = await http.get(`${BASE}/odds?fixtureId=${encodeURIComponent(f.id)}&bookmakers=${BOOKS.join(',')}&oddsFormat=decimal&apiKey=${encodeURIComponent(key)}`, { timeout: 30000 });
+        await logReq(pool, 'odds', r.status, 'prova singbet ' + f.id);
+        const s = readBook(r.data, 'singbet'), b = readBook(r.data, 'betfair-ex');
+        out.list.push({ partita: `${f.p1} – ${f.p2}`, lega: m.league || null, inizio: new Date(f.t).toISOString(), sing: s.why, singMercati: s.mercati || 0, singIds: s.ids || null, bf: b.why });
+      } catch (e) { const st = e.response ? e.response.status : null; await logReq(pool, 'odds', st, e.message); if (st === 429 || st === 401 || st === 403) break; }
+      await wait(600);
+    }
+  }
+  await C.saveState(pool, SING_KEY, out);
+  return out;
+}
+
 async function check(pool, { env = process.env, nowMs = Date.now(), http = axios, sameTeam } = {}) {
   const key = env.ODDSPAPI_KEY;
   if (!key) return { quartoGiudice: 'chiave non impostata' };
@@ -126,6 +167,7 @@ async function check(pool, { env = process.env, nowMs = Date.now(), http = axios
   [new Date(nowMs), new Date(nowMs + AHEAD_H * 3600000)])).rows;
   if (!stars.length) {
     const p = await probe(pool, { key, nowMs, http, sameTeam });
+    if (!p) { const s = await probeSing(pool, { key, nowMs, http, sameTeam }); if (s) return { quartoGiudice: `prova Singbet: letto su ${s.list.filter(x => x.sing === 'ok').length} di ${s.list.length}` }; }
     return { quartoGiudice: p ? `prova della chiave: ${p.ok ? 'riuscita' : 'non riuscita (' + (p.status || 'rete') + ')'}` : 'niente da controllare' };
   }
   let n = await used(pool);
@@ -150,11 +192,11 @@ async function check(pool, { env = process.env, nowMs = Date.now(), http = axios
     try {
       const r = await http.get(`${BASE}/odds?fixtureId=${encodeURIComponent(f.id)}&bookmakers=${BOOKS.join(',')}&oddsFormat=decimal&apiKey=${encodeURIComponent(key)}`, { timeout: 30000 });
       n++; await logReq(pool, 'odds', r.status, f.id);
-      const sq = quotesOf(r.data, 'singbet'), bq = quotesOf(r.data, 'betfair-ex');
+      const sr = readBook(r.data, 'singbet'), br = readBook(r.data, 'betfair-ex'), sq = sr.q, bq = br.q;
       const se = edgeVs(s.odd, s.selection, sq), be = edgeVs(s.odd, s.selection, bq);
       if (se != null || be != null) priced++;
       await pool.query(`UPDATE ai_db SET papi_at = NOW(), sing_edge = $3, bf_edge = $4, papi_note = $5 WHERE event_id = $1 AND selection = $2`,
-        [s.event_id, s.selection, se, be, se == null && be == null ? 'senza quote' : 'ok']);
+        [s.event_id, s.selection, se, be, `Singbet ${sr.why} · Betfair ${br.why}`]);
     } catch (e) {
       const st = e.response ? e.response.status : null; await logReq(pool, 'odds', st, e.message);
       if (st === 429) break;   // troppe richieste: si riprova al giro dopo
@@ -175,7 +217,8 @@ async function stats(pool, { env = process.env } = {}) {
       MIN(papi_at) AS since FROM ai_db WHERE canon`)).rows[0];
   const last = (await pool.query(`SELECT at, kind, status, note FROM papi_requests ORDER BY id DESC LIMIT 1`)).rows[0] || null;
   const prova = await require('./calib').loadState(pool, PROVA_KEY).catch(() => null);
-  return { attivo: true, prova, ...r, used: await used(pool), cap: MONTH_CAP, last };
+  const provaSing = await require('./calib').loadState(pool, SING_KEY).catch(() => null);
+  return { attivo: true, provaSing, prova, ...r, used: await used(pool), cap: MONTH_CAP, last };
 }
 
-module.exports = { probe, check, stats, edgeVs, quotesOf, findFixture, MONTH_CAP, BOOKS };
+module.exports = { probe, probeSing, readBook, check, stats, edgeVs, quotesOf, findFixture, MONTH_CAP, BOOKS };

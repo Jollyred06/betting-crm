@@ -11,6 +11,12 @@ const data = { bookmakerOdds: { singbet: mk(1.9, 3.5, 4.2), 'betfair-ex': mk(1.9
 assert.deepStrictEqual(P.quotesOf(data, 'singbet'), [1.9, 3.5, 4.2]);
 assert.deepStrictEqual(P.quotesOf(data, 'betfair-ex'), [1.95, 3.6, 4.4]);
 assert.strictEqual(P.quotesOf({ bookmakerOdds: {} }, 'singbet'), null);
+// 23/12: il motivo quando le quote non si leggono; sospeso e mercato chiuso = niente quota (sarebbe vecchia)
+const why = b => P.readBook({ bookmakerOdds: { singbet: b } }, 'singbet').why, okM = mk(1.9, 3.5, 4.2).markets[101];
+assert.strictEqual(P.readBook({}, 'singbet').why, 'non presente'); assert.strictEqual(why({ markets: {} }), 'nessun mercato');
+assert.strictEqual(why({ markets: { 1010: {} } }), 'senza 1X2'); assert.strictEqual(why({ suspended: true, markets: { 101: okM } }), 'sospeso');
+assert.strictEqual(why({ markets: { 101: { ...okM, marketActive: false } } }), '1X2 chiuso'); assert.strictEqual(why({ suspended: false, markets: { 101: { ...okM, marketActive: true } } }), 'ok');
+assert.strictEqual(why(mk(1, 3.5, 4.2)), 'quote 1X2 non attive');
 // partita: stessi nomi e inizio entro 3 ore, una sola
 const list = [{ id: 'a', p1: 'Real Avila', p2: 'Talavera', t: Date.parse('2026-12-22T15:00:00Z') }, { id: 'b', p1: 'Real Avila', p2: 'Talavera', t: Date.parse('2026-12-29T15:00:00Z') }];
 assert.strictEqual(P.findFixture(list, { home: 'Real Ávila CF', away: 'CF Talavera', commence_time: '2026-12-22T15:00:00Z' }, I.sameTeam).id, 'a');
@@ -51,6 +57,7 @@ assert.strictEqual(P.findFixture(list, { home: 'Gela', away: 'Nissa', commence_t
   // 🧪 23/12 prova della chiave senza ⭐: due richieste, una volta sola; se fallisce aspetta 6 ore e si ferma a 3
   { const st = {}, log = []; let bad = null, c = 0;
     const pp = { query: async (sql, p) => {
+      if (/FROM calib_state WHERE key = ANY/.test(sql)) return { rows: p[0].filter(k => st[k]).map(k => ({ key: k, val: st[k] })) };
       if (/FROM calib_state/.test(sql)) return { rows: st[p[0]] ? [{ val: st[p[0]] }] : [] };
       if (/INSERT INTO calib_state/.test(sql)) { st[p[0]] = p[1]; return { rows: [] }; }
       if (/COUNT\(\*\)::int AS n FROM papi_requests/.test(sql)) return { rows: [{ n: 0 }] };
@@ -63,6 +70,8 @@ assert.strictEqual(P.findFixture(list, { home: 'Gela', away: 'Nissa', commence_t
     await go(now + 3600000); assert.strictEqual(c, 1, 'aspetta 6 ore');
     bad = null; assert.ok(/chiave: riuscita/.test((await go(now + 6 * 3600000 + 1)).quartoGiudice));
     const v = JSON.parse(st.papi_prova); assert.ok(v.ok && v.sing && v.bf && v.n === 2, JSON.stringify(v)); assert.strictEqual(v.partite, 1);
+    // poi, una volta sola, la prova di Singbet (qui una partita nostra trovata = una richiesta)
+    const cS = c; await go(now + 1000); const vs = JSON.parse(st.papi_prova_sing); assert.strictEqual(vs.list.length, 1); assert.strictEqual(vs.list[0].sing, 'ok'); assert.ok(c - cS <= 2);
     const c0 = c; await go(now + 48 * 3600000); assert.strictEqual(c, c0, 'riuscita: non si ripete');
     assert.ok(!JSON.stringify([st, log]).includes('segreta'), 'la chiave non si salva mai');
     st.papi_prova = JSON.stringify({ at: new Date(now).toISOString(), n: 3, ok: false }); await go(now + 48 * 3600000); assert.strictEqual(c, c0, 'dopo 3 volte si ferma'); }
