@@ -48,6 +48,24 @@ assert.strictEqual(P.findFixture(list, { home: 'Gela', away: 'Nissa', commence_t
   assert.strictEqual(calls.length, 0); assert.ok(/finite/.test(r2.quartoGiudice));
   // senza chiave: niente
   assert.ok(/non impostata/.test((await P.check(pool, { env: {}, nowMs: now, http })).quartoGiudice));
+  // 🧪 23/12 prova della chiave senza ⭐: due richieste, una volta sola; se fallisce aspetta 6 ore e si ferma a 3
+  { const st = {}, log = []; let bad = null, c = 0;
+    const pp = { query: async (sql, p) => {
+      if (/FROM calib_state/.test(sql)) return { rows: st[p[0]] ? [{ val: st[p[0]] }] : [] };
+      if (/INSERT INTO calib_state/.test(sql)) { st[p[0]] = p[1]; return { rows: [] }; }
+      if (/COUNT\(\*\)::int AS n FROM papi_requests/.test(sql)) return { rows: [{ n: 0 }] };
+      if (/INSERT INTO papi_requests/.test(sql)) { log.push(p); return { rows: [] }; }
+      if (/FROM goal_watch/.test(sql)) return { rows: [{ event_id: 'e1', home: 'Real Avila', away: 'Talavera', commence_time: '2026-12-22T15:00:00Z' }, { event_id: 'e2', home: 'Gela', away: 'Nissa', commence_time: '2026-12-22T16:00:00Z' }] };
+      return { rows: [] }; } };
+    const h2 = { get: async u => { c++; if (bad) { const e = new Error('Request failed with status code ' + bad); e.response = { status: bad }; throw e; } return http.get(u); } };
+    const go = t => P.check(pp, { env: { ODDSPAPI_KEY: 'segreta' }, nowMs: t, http: h2, sameTeam: I.sameTeam });
+    bad = 401; assert.ok(/non riuscita \(401\)/.test((await go(now)).quartoGiudice)); assert.strictEqual(c, 1);
+    await go(now + 3600000); assert.strictEqual(c, 1, 'aspetta 6 ore');
+    bad = null; assert.ok(/chiave: riuscita/.test((await go(now + 6 * 3600000 + 1)).quartoGiudice));
+    const v = JSON.parse(st.papi_prova); assert.ok(v.ok && v.sing && v.bf && v.n === 2, JSON.stringify(v)); assert.strictEqual(v.partite, 1);
+    const c0 = c; await go(now + 48 * 3600000); assert.strictEqual(c, c0, 'riuscita: non si ripete');
+    assert.ok(!JSON.stringify([st, log]).includes('segreta'), 'la chiave non si salva mai');
+    st.papi_prova = JSON.stringify({ at: new Date(now).toISOString(), n: 3, ok: false }); await go(now + 48 * 3600000); assert.strictEqual(c, c0, 'dopo 3 volte si ferma'); }
   console.log('oddspapi ok', r.quartoGiudice);
 })().catch(e => { console.error(e); process.exit(1); });
 function sql2note(u) { return u.length === 2 ? 'partita non trovata' : String(u[4] || ''); }

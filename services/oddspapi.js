@@ -69,6 +69,53 @@ async function logReq(pool, kind, status, note) {
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+/** La lista delle partite di OddsPapi (1 richiesta), tenuta in memoria 6 ore. Rende { list } oppure { st, msg } se non si legge. */
+async function readFixtures(pool, key, nowMs, http) {
+  const from = new Date(nowMs - 3600000).toISOString().slice(0, 19) + 'Z', to = new Date(nowMs + 46 * 3600000).toISOString().slice(0, 19) + 'Z';
+  try {
+    const r = await http.get(`${BASE}/fixtures?sportId=10&hasOdds=true&from=${from}&to=${to}&apiKey=${encodeURIComponent(key)}`, { timeout: 30000 });
+    await logReq(pool, 'fixtures', r.status, null);
+    const arr = Array.isArray(r.data) ? r.data : (r.data && r.data.data) || [];
+    const list = arr.map(f => ({ id: f.fixtureId, p1: f.participant1Name, p2: f.participant2Name, t: Date.parse(f.startTime) })).filter(f => f.id && f.p1 && f.p2 && Number.isFinite(f.t));
+    // lista vuota = qualcosa non va dall'altra parte: non si segna niente, si riprova fra 6 ore
+    fixCache = { at: nowMs, to: nowMs + 46 * 3600000, list };
+    return { list, st: r.status };
+  } catch (e) { const st = e.response ? e.response.status : null; await logReq(pool, 'fixtures', st, e.message); return { list: null, st, msg: e.message }; }
+}
+
+/**
+ * 🧪 23/12 (Christian: «Prepara»): prova della chiave senza aspettare la prima ⭐. Due richieste in tutto: la lista delle partite e le quote
+ * di UNA partita nostra. Dice se la chiave va, quante delle nostre partite OddsPapi conosce e se Singbet e Betfair si leggono.
+ * Riuscita una volta, non si ripete piu'; se fallisce riprova dopo 6 ore, al massimo 3 volte. Non tocca ⭐, puntate o regole.
+ */
+const PROVA_KEY = 'papi_prova', PROVA_MAX = 3;
+async function probe(pool, { key, nowMs = Date.now(), http = axios, sameTeam } = {}) {
+  const C = require('./calib'), old = await C.loadState(pool, PROVA_KEY);
+  if (old && (old.ok || old.n >= PROVA_MAX || nowMs - Date.parse(old.at) < FIX_EVERY_MS)) return null;
+  if ((await used(pool)) + 2 > MONTH_CAP) return null;
+  const out = { at: new Date(nowMs).toISOString(), n: ((old && old.n) || 0) + 1, ok: false };
+  const done = async () => { await C.saveState(pool, PROVA_KEY, out); return out; };
+  const F = await readFixtures(pool, key, nowMs, http); out.status = F.st;
+  if (!F.list) return done();
+  out.partite = F.list.length;
+  if (!F.list.length) return done();
+  const ours = (await pool.query(`SELECT event_id, home, away, commence_time FROM goal_watch WHERE commence_time > $1 AND commence_time < $2 ORDER BY commence_time LIMIT 60`,
+    [new Date(nowMs + 600000), new Date(nowMs + AHEAD_H * 3600000)])).rows;
+  const ST = sameTeam || require('./italia').sameTeam; let hit = null; out.nostre = ours.length; out.trovate = 0;
+  for (const m of ours) { const f = findFixture(F.list, m, ST); if (f) { out.trovate++; hit = hit || f; } await new Promise(r => setImmediate(r)); }
+  const f = hit || F.list.find(x => x.t > nowMs + 600000) || F.list[0];
+  out.partita = `${f.p1} – ${f.p2}`;
+  await wait(600);
+  try {
+    const r = await http.get(`${BASE}/odds?fixtureId=${encodeURIComponent(f.id)}&bookmakers=${BOOKS.join(',')}&oddsFormat=decimal&apiKey=${encodeURIComponent(key)}`, { timeout: 30000 });
+    await logReq(pool, 'odds', r.status, 'prova ' + f.id); out.status = r.status;
+    out.sing = !!quotesOf(r.data, 'singbet'); out.bf = !!quotesOf(r.data, 'betfair-ex');
+    out.siti = Object.keys((r.data && r.data.bookmakerOdds) || {}).slice(0, 5);   // solo i nomi: serve se il formato e' diverso dal previsto
+    out.ok = out.sing || out.bf;
+  } catch (e) { out.status = e.response ? e.response.status : null; await logReq(pool, 'odds', out.status, e.message); }
+  return done();
+}
+
 async function check(pool, { env = process.env, nowMs = Date.now(), http = axios, sameTeam } = {}) {
   const key = env.ODDSPAPI_KEY;
   if (!key) return { quartoGiudice: 'chiave non impostata' };
@@ -77,26 +124,19 @@ async function check(pool, { env = process.env, nowMs = Date.now(), http = axios
   const stars = (await pool.query(`SELECT event_id, selection, home, away, commence_time, odd FROM ai_db
     WHERE canon AND papi_at IS NULL AND commence_time > $1 AND commence_time < $2 ORDER BY commence_time LIMIT ${LOOK}`,
   [new Date(nowMs), new Date(nowMs + AHEAD_H * 3600000)])).rows;
-  if (!stars.length) return { quartoGiudice: 'niente da controllare' };
+  if (!stars.length) {
+    const p = await probe(pool, { key, nowMs, http, sameTeam });
+    return { quartoGiudice: p ? `prova della chiave: ${p.ok ? 'riuscita' : 'non riuscita (' + (p.status || 'rete') + ')'}` : 'niente da controllare' };
+  }
   let n = await used(pool);
   if (n >= MONTH_CAP) return { quartoGiudice: `richieste del mese finite (${n})` };
   const ST = sameTeam || require('./italia').sameTeam;
   // lista delle partite (solo quelle dove Singbet o Betfair hanno quote), al massimo ogni 6 ore
   const maxT = Math.max(...stars.map(s => Date.parse(s.commence_time)));
   if (!fixCache || nowMs - fixCache.at > FIX_EVERY_MS || fixCache.to < maxT) {
-    const from = new Date(nowMs - 3600000).toISOString().slice(0, 19) + 'Z', to = new Date(nowMs + 46 * 3600000).toISOString().slice(0, 19) + 'Z';
-    try {
-      const r = await http.get(`${BASE}/fixtures?sportId=10&hasOdds=true&from=${from}&to=${to}&apiKey=${encodeURIComponent(key)}`, { timeout: 30000 });
-      n++; await logReq(pool, 'fixtures', r.status, null);
-      const arr = Array.isArray(r.data) ? r.data : (r.data && r.data.data) || [];
-      const list = arr.map(f => ({ id: f.fixtureId, p1: f.participant1Name, p2: f.participant2Name, t: Date.parse(f.startTime) })).filter(f => f.id && f.p1 && f.p2 && Number.isFinite(f.t));
-      // lista vuota = qualcosa non va dall'altra parte: non si segna niente, si riprova fra 6 ore
-      fixCache = { at: nowMs, to: nowMs + 46 * 3600000, list };
-      if (!list.length) return { quartoGiudice: 'lista partite vuota: riprovo piu\' tardi' };
-    } catch (e) {
-      const st = e.response ? e.response.status : null; await logReq(pool, 'fixtures', st, e.message);
-      return { quartoGiudice: `lista partite non letta (${st || 'rete'})` };
-    }
+    const F = await readFixtures(pool, key, nowMs, http); n++;
+    if (!F.list) return { quartoGiudice: `lista partite non letta (${F.st || 'rete'})` };
+    if (!F.list.length) return { quartoGiudice: 'lista partite vuota: riprovo piu\' tardi' };
     await wait(600);
   }
   let found = 0, priced = 0, asked = 0;
@@ -134,7 +174,8 @@ async function stats(pool, { env = process.env } = {}) {
       COUNT(*) FILTER (WHERE sing_edge IS NOT NULL)::int AS sing, COUNT(*) FILTER (WHERE bf_edge IS NOT NULL)::int AS bf,
       MIN(papi_at) AS since FROM ai_db WHERE canon`)).rows[0];
   const last = (await pool.query(`SELECT at, kind, status, note FROM papi_requests ORDER BY id DESC LIMIT 1`)).rows[0] || null;
-  return { attivo: true, ...r, used: await used(pool), cap: MONTH_CAP, last };
+  const prova = await require('./calib').loadState(pool, PROVA_KEY).catch(() => null);
+  return { attivo: true, prova, ...r, used: await used(pool), cap: MONTH_CAP, last };
 }
 
-module.exports = { check, stats, edgeVs, quotesOf, findFixture, MONTH_CAP, BOOKS };
+module.exports = { probe, check, stats, edgeVs, quotesOf, findFixture, MONTH_CAP, BOOKS };
