@@ -22,3 +22,12 @@ console.log('casse per sito: ok', b);
   assert.strictEqual(r.saldo, 17.17); assert.strictEqual(r.open, 2);
   assert.strictEqual(B.scalPlacedAt({ commence_time: '2026-11-29T22:30:00Z' }), Date.parse('2026-11-29T22:00:00Z'), 'senza played_at: mezz\'ora prima');
   console.log('scalata segnata prima del saldo: ok'); }
+
+// 💶 24/12: i soldi veri di ogni giorno, tutte le giocate insieme
+{ const assert2 = require('assert'), B2 = require('../services/bookcash');
+  const m = B2.dayMoney([{ kind: 'giocata', stake: 1, odd: 2, result: 'lost', kickoff: '2026-12-24T14:00:00Z' }, { kind: 'doppia', stake: 1, odd: 1.9, result: 'won', kickoff: '2026-12-24T18:00:00Z' },
+    { kind: 'scalata', stake: 2, odd: 1.75, result: 'won', kickoff: '2026-12-24T23:30:00Z' }, { kind: 'scalata', stake: 2, odd: 1.7, result: null, kickoff: '2026-12-24T18:00:00Z' },
+    { kind: 'giocata', stake: 3, odd: 2, result: 'void', kickoff: '2026-12-23T14:00:00Z' }, { kind: 'colpaccio', stake: 1, odd: 3, result: 'lost', kickoff: '2026-12-23T14:00:00Z' }]);
+  assert2.deepStrictEqual(m.get('2026-12-24'), { tot: -0.1, settled: 2, open: 1, parts: { segnali: -1, doppie: 0.9 } });
+  assert2.deepStrictEqual(m.get('2026-12-25'), { tot: 1.5, settled: 1, open: 0, parts: { scalata: 1.5 } }, 'dopo mezzanotte in Italia = giorno dopo');
+}

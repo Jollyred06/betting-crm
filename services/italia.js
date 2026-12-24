@@ -1529,6 +1529,7 @@ function stats(list) {
 async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } = {}) {
   await ensureTables(pool);
   try { await require('./results').ensureResults(pool); } catch (e) { /* risultati facoltativi */ }
+  const moneyP = require('./bookcash').moneyByDay(pool).catch(() => null);   // 💶 24/12: i soldi veri di ogni giorno (tutte le giocate)
   const all = (await require('./sigstore').rows(pool, { strategy: 'I', order: 'startDesc' }));
   const prim = primaryRows(all), fin = markFinal(prim), fin3 = markFinal3(prim), fin2 = markFinal2(all), fin4 = markFinal4(all), fin5 = markFinal5(all), fin6 = markFinal6(all);
   const firstOf = new Map(prim.map(r => [sigKey(r), r.id]));
@@ -1579,6 +1580,14 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
         return { count: j.length, won: rs.won, settled: rs.settled, pnlEur: rs.pnlEur, top: t.length, topWon: rt.won, topSettled: rt.settled }; })(), items };
   });
   const oldest = dayList[dayList.length - 1];
+  // 💶 24/12: totale vero della giornata; i giorni senza segnali ma con altre giocate (scalata, doppia chance…) entrano lo stesso
+  const money = await moneyP, nowDay = romeDay(nowMs);
+  if (money) {
+    for (const g of out) g.money = money.get(g.day) || null;
+    const have = new Set(dayList);
+    for (const [day, v] of money) if (oldest && day > oldest && day <= nowDay && (!before || day < before) && !have.has(day)) out.push({ day, count: 0, items: [], groups: {}, results: null, avgClvPct: null, money: v });
+    out.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+  }
   return { days: out, more: !!oldest && past.some(r => romeDay(T(r.commence_time)) < oldest), next: oldest || null, totalPast: past.length };
 }
 

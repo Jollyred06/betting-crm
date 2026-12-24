@@ -49,25 +49,48 @@ function colpBetsFrom(rows) {
 
 async function loadSets(pool) { try { return (await require('./calib').loadState(pool, 'book_cash')) || { books: {}, log: [] }; } catch (e) { return { books: {}, log: [] }; } }
 
-async function betsOf(pool) {
+async function betsOf(pool, failed = null) {   // failed: elenco in cui segnare le letture non riuscite (chi mostra un totale deve saperlo)
+  const none = k => e => { if (failed && !/does not exist/.test(String(e && e.message))) failed.push(k); return []; };
   // 17/12 (Christian: "più fluido"): le quattro letture partono insieme (prima una dopo l'altra: ~8 viaggi verso il database in fila).
   // L'ordine della lista resta lo stesso: giocate, scalata, doppie, colpaccio.
   const parts = await Promise.all([
     (async () => { const P = await require('./played').getPlayed(pool);
-      return (P.items || []).map(x => ({ book: norm(x.book), stake: x.stake, odd: x.odd, result: x.result, placedAt: x.at, kickoff: x.commence_time, kind: 'giocata' })); })().catch(() => []),
+      return (P.items || []).map(x => ({ book: norm(x.book), stake: x.stake, odd: x.odd, result: x.result, placedAt: x.at, kickoff: x.commence_time, kind: 'giocata' })); })().catch(none('segnali')),
     (async () => { const S = require('./scalata'), [rows, C] = await Promise.all([pool.query(`SELECT id, day, commence_time, book, odd, played_odd, played_at, result FROM scalata_picks ORDER BY commence_time, id`).then(x => x.rows), S.getScalataCassa(pool)]);
       const L = S.ladder(rows, { ...(C || {}), keepAll: true });
-      return (L.steps || []).map(x => ({ book: norm(x.book), stake: x.stake, odd: Number(x.played_odd) > 1 ? x.played_odd : x.odd, result: x.open ? null : x.result, placedAt: scalPlacedAt(x), kickoff: x.commence_time, kind: 'scalata' })); })().catch(() => []),
+      return (L.steps || []).map(x => ({ book: norm(x.book), stake: x.stake, odd: Number(x.played_odd) > 1 ? x.played_odd : x.odd, result: x.open ? null : x.result, placedAt: scalPlacedAt(x), kickoff: x.commence_time, kind: 'scalata' })); })().catch(none('scalata')),
     (async () => { const rows = (await pool.query(`SELECT d.book, d.dc, d.played_odd, d.played_stake, d.played_at, d.commence_time, d.manual_result,
       ${require('./samematch').scoreSql('d')} AS score FROM dc_paper d WHERE d.played_stake > 0`)).rows;
-      return dcBetsFrom(rows); })().catch(() => []),   // tabella non ancora creata
+      return dcBetsFrom(rows); })().catch(none('doppie')),   // tabella non ancora creata
     (async () => { const C = require('./colpaccio'), rows = (await pool.query('SELECT * FROM colpaccio WHERE played_stake > 0')).rows;
-      return colpBetsFrom(await C.withResults(pool, rows)); })().catch(() => []),
+      return colpBetsFrom(await C.withResults(pool, rows)); })().catch(none('colpaccio')),
     // 📦 17/12: le Svago del pacchetto dei feriali
-    (async () => (await require('./pacchetto').playedRows(pool)).map(r => ({ book: norm(r.book), stake: r.played_stake, odd: r.played_odd, result: r.result, placedAt: r.played_at, kickoff: r.commence_time, kind: 'pacchetto' })))().catch(() => [])
+    (async () => (await require('./pacchetto').playedRows(pool)).map(r => ({ book: norm(r.book), stake: r.played_stake, odd: r.played_odd, result: r.result, placedAt: r.played_at, kickoff: r.commence_time, kind: 'pacchetto' })))().catch(none('pacchetto'))
   ]);
   return parts.flat();
 }
+
+/**
+ * 💶 24/12 (Christian: «non è meglio che metti la vincita e la perdita della giornata?»): i soldi veri di ogni giorno, con TUTTE le
+ * giocate (segnali, pacchetto, doppie chance, scalata, doppietta/colpaccio). Vale il giorno della partita (per le multiple l'ultima);
+ * le aperte non contano, le rimborsate valgono 0. Puro: bets come da betsOf → Map giorno → { tot, settled, open, parts }.
+ */
+const DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
+const PART = { giocata: 'segnali', pacchetto: 'pacchetto', doppia: 'doppie', scalata: 'scalata', colpaccio: 'doppietta' };
+function dayMoney(bets) {
+  const m = new Map(), r2 = x => Math.round(x * 100) / 100;
+  for (const b of bets || []) {
+    const t = Date.parse(b.kickoff), st = Number(b.stake), odd = Number(b.odd); if (!Number.isFinite(t) || !(st > 0)) continue;
+    const day = DAY_FMT.format(new Date(t)), g = m.get(day) || { tot: 0, settled: 0, open: 0, parts: {} }; m.set(day, g);
+    if (!['won', 'lost', 'void'].includes(b.result)) { g.open++; continue; }
+    const pnl = b.result === 'won' ? (odd - 1) * st : b.result === 'lost' ? -st : 0, k = PART[b.kind] || 'segnali';
+    g.settled++; g.tot += pnl; g.parts[k] = (g.parts[k] || 0) + pnl;
+  }
+  for (const g of m.values()) { g.tot = r2(g.tot); for (const k of Object.keys(g.parts)) g.parts[k] = r2(g.parts[k]); }
+  return m;
+}
+/** Tutti i giorni, o null se una lettura non e' riuscita (meglio nessun totale che un totale sbagliato). */
+async function moneyByDay(pool) { const failed = [], bets = await betsOf(pool, failed); return failed.length ? null : dayMoney(bets); }
 
 async function getBookCash(pool, { nowMs = Date.now() } = {}) {
   // 17/12: saldi scritti, giocate e massimo della cassa letti insieme
@@ -140,4 +163,4 @@ async function setBookCash(pool, book, saldo, versato = 0) {
   return { book: k, saldo: v, at, versato: dep };
 }
 
-module.exports = { targetOf, movesOf, peakOf, colpBetsFrom, dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
+module.exports = { dayMoney, moneyByDay, targetOf, movesOf, peakOf, colpBetsFrom, dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };

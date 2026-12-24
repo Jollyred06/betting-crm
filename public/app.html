@@ -3164,7 +3164,13 @@
       const sel = r => (!sixOnly || r.six) && (!todoOnly || (needsResult(r) && todoKey(r)));
       const dayName = s => { const t = new Date(s + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }); return t.charAt(0).toUpperCase() + t.slice(1); };
       const html = d.days.map((g, i) => {
-        const items = g.items.filter(sel).sort((x, y) => todoOnly ? ((!!y.played - !!x.played) || (y.final4 - x.final4)) : 0); if (!items.length) return '';
+        const items = g.items.filter(sel).sort((x, y) => todoOnly ? ((!!y.played - !!x.played) || (y.final4 - x.final4)) : 0);
+        // 💶 24/12 (Christian: «la vincita e la perdita della giornata»): tutte le giocate vere del giorno, divise per tipo
+        const MV = g.money, PN = { segnali: 'segnali', pacchetto: 'pacchetto', doppie: 'doppia chance', scalata: 'scalata', doppietta: 'doppietta' };
+        const mvData = MV && MV.settled ? MV.tot : g.money === undefined && g.groups && g.groups.mine && g.groups.mine.settled ? Number(g.groups.mine.pnlEur) : '';
+        const mvParts = MV && MV.settled ? Object.keys(PN).filter(k => MV.parts[k] !== undefined) : [], mvOnlySig = mvParts.length === 1 && mvParts[0] === 'segnali';
+        const mvLine = mvParts.length && !mvOnlySig ? `<span class="mineline">💶 Giornata: <b class="${cls(MV.tot)}" style="white-space:nowrap">${signedMoney(MV.tot)}</b></span><small class="muted allline">${mvParts.map(k => `<span style="white-space:nowrap">${PN[k]} <span class="${cls(MV.parts[k])}">${signedMoney(MV.parts[k])}</span></span>`).join(' · ')}</small>` : '';
+        if (!items.length) return !g.items.length && MV && !sixOnly && !todoOnly ? `<details class="aday" data-day="${esc(g.day)}" data-mine="${mvData}"><summary><b>${esc(dayName(g.day))}</b><span class="kline"><span class="kc knone">nessun segnale</span></span>${mvLine || '<span class="mineline">✍️ Giocate ancora aperte</span>'}</summary><p class="muted" style="margin:8px 0 4px;font-size:13.5px">Quel giorno nessun segnale: il dettaglio di queste giocate è nella pagina Giocate.</p></details>` : '';
         // 24/11 (Christian: "a prima vista non e' chiaro"): a destra solo l'esito della puntata; sotto: cosa si puntava, chi aveva ragione, il valore
         const KC = { stella: ['st', '⭐ STELLA'], pianoB: ['pb', '🅱️ PIANO B'], svago: ['sv', '🎈 SVAGO'], sicura: ['st', '🎯 SICURA'] };
         const chipOf = r => { const c = r.kind ? KC[r.kind] : r.played ? ['fr', '⚠️ FUORI REGOLA'] : null; return c ? `<span class="kchip ${c[0]}">${c[1]}</span>` : ''; };
@@ -3202,10 +3208,10 @@
         const chip = (k, cl, ic) => { const c = G[k] || { count: 0 }; return c.count ? `<span class="kc ${cl}">${ic} <b>${c.count}</b>${c.settled ? ` · ${c.won}/${c.settled} <span class="${cls(c.pnlEur)}">${signedMoney(c.pnlEur)}</span>` : ''}</span>` : ''; };
         const chips = chip('stella', 'st', '⭐') + (pbOn ? chip('pianoB', 'pb', '🅱️') : '') + chip('sicura', 'sf', '🎯') + chip('svago', 'sv', '🎈');
         const sumNew = `<span class="kline">${chips || '<span class="kc knone">nessuna ⭐, 🎯 o 🎈 proposta</span>'}</span>
-          <span class="mineline">${M.count ? `✍️ Le tue giocate: <b>${M.count}</b>${M.settled ? ` · vinte ${M.won} su ${M.settled} · <b class="${cls(M.pnlEur)}">${signedMoney(M.pnlEur)}</b>` : ''}` : '✍️ Nessuna giocata'}</span>`;
+          <span class="mineline">${M.count ? `✍️ ${mvLine ? 'Dai segnali' : 'Le tue giocate'}: <b>${M.count}</b>${M.settled ? ` · vinte ${M.won} su ${M.settled}${mvLine ? '' : ` · <b class="${cls(M.pnlEur)}" style="white-space:nowrap">${signedMoney(M.pnlEur)}</b>`}` : ''}` : mvLine ? '✍️ Nessuna dai segnali' : '✍️ Nessuna giocata'}</span>`;
         const sumOld = `${(() => { const j = g.jl; if (!j) return ''; if (!j.count) return '<span class="jlline">🗂️ Regola di allora (Justice League): nessuna partita</span>';
             return `<span class="jlline old">🗂️ Regola di allora (Justice League): <b>${j.count} ${j.count === 1 ? 'partita' : 'partite'}</b>${j.settled ? ` · <b>${j.won} ${j.won === 1 ? 'vinta' : 'vinte'} su ${j.settled}</b> · <span class="${cls(j.pnlEur)}">${signedMoney(j.pnlEur)}</span>` : ''} · 💎 ${j.top ? `${j.top}${j.topSettled ? ` (${j.topWon} su ${j.topSettled})` : ''}` : '0'}</span>`; })()}`;
-        return `<details class="aday" data-day="${esc(g.day)}" data-mine="${G.mine && G.mine.settled ? Number(G.mine.pnlEur) : ''}"${reset && i === 0 ? ' open' : ''}><summary><b>${esc(dayName(g.day))}</b>${g.tracked ? sumNew : sumOld}<small class="muted allline">tutti i segnali: ${items.length}${g.avgClvPct !== null ? ` · <span class="${cls(g.avgClvPct)}">${pct(g.avgClvPct, 1)}</span> vs chiusura` : ''}${res}</small></summary>
+        return `<details class="aday" data-day="${esc(g.day)}" data-mine="${mvData}"${reset && i === 0 ? ' open' : ''}><summary><b>${esc(dayName(g.day))}</b>${g.tracked ? sumNew.replace('<span class="mineline">', mvLine + '<span class="mineline">') : sumOld + mvLine}<small class="muted allline">tutti i segnali: ${items.length}${g.avgClvPct !== null ? ` · <span class="${cls(g.avgClvPct)}">${pct(g.avgClvPct, 1)}</span> vs chiusura` : ''}${res}</small></summary>
           ${top.map(rowOf).join('')}${rest.length ? `<details class="pmore aother"><summary>Altri segnali, non proposti (${rest.length})</summary>${rest.map(rowOf).join('')}</details>` : ''}</details>`;
       }).join('');
       const todoN = d.days.reduce((n, g) => n + g.items.filter(r => needsResult(r) && (r.final4 || r.played)).length, 0);
