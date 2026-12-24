@@ -162,7 +162,7 @@ async function settleFromHighlightly(pool, { env = process.env, http = axios, no
       const m = findMatch(s, matches, I.sameTeam), sc = m && finalScore(m);
       if (!sc) continue;
       const [h, a] = sc.split('-').map(Number);
-      const all = (await pool.query(`SELECT id, selection FROM italia_signals WHERE event_id = $1`, [s.event_id])).rows;
+      const all = (await pool.query(`SELECT id, selection, commence_time FROM italia_signals WHERE event_id = $1`, [s.event_id])).rows.filter(r => require('./samematch').near(r.commence_time, s.commence_time));   // 24/12: mai la rivincita
       for (const r of all) await pool.query(`UPDATE italia_signals SET result = $2, result_score = $3, settled_at = NOW(), result_src = 'hl' WHERE id = $1 AND (result IS NULL OR result = 'notfound')`, [r.id, R.outcome(r.selection, h, a), sc]);
       n++;
     }
@@ -175,7 +175,7 @@ async function settleFromHighlightly(pool, { env = process.env, http = axios, no
     for (const w of checkRows.filter(r => dayOf(r) === day)) {
       const m = findMatch(w, matches, I.sameTeam), sc = m && finalScore(m), st = R.verifyStatus(w.result_score, sc);
       if (!st) continue;
-      await pool.query(`UPDATE italia_signals SET verify = $2 WHERE event_id = $1`, [w.event_id, JSON.stringify({ status: st, mine: w.result_score, official: sc, src: 'Highlightly', at: new Date(nowMs).toISOString() })]);
+      await pool.query(`UPDATE italia_signals SET verify = $2 WHERE event_id = $1 AND ${require('./samematch').nearSql('commence_time', '$3::timestamptz')}`, [w.event_id, JSON.stringify({ status: st, mine: w.result_score, official: sc, src: 'Highlightly', at: new Date(nowMs).toISOString() }), w.commence_time]);
       nc++;
     }
     // ⏸️ recuperata entro i 3 giorni: vale il risultato vero (vinta o persa), non piu' «rimborsata»
@@ -184,7 +184,7 @@ async function settleFromHighlightly(pool, { env = process.env, http = axios, no
       const both = matches.filter(x => I.sameTeam(w.home, nameOf(x.homeTeam)) && I.sameTeam(w.away, nameOf(x.awayTeam))), sc = both.length === 1 && finalScore(both[0]);
       if (!sc) continue;
       const [h, a] = sc.split('-').map(Number);
-      for (const r of (await pool.query(`SELECT id, selection FROM italia_signals WHERE event_id = $1 AND result = 'void'`, [w.event_id])).rows)
+      for (const r of (await pool.query(`SELECT id, selection, commence_time FROM italia_signals WHERE event_id = $1 AND result = 'void'`, [w.event_id])).rows.filter(x => require('./samematch').near(x.commence_time, w.commence_time)))
         await pool.query(`UPDATE italia_signals SET result = $2, result_score = $3, settled_at = NOW(), result_src = 'hl', verify = $4 WHERE id = $1`,
           [r.id, R.outcome(r.selection, h, a), sc, JSON.stringify({ status: 'recuperata', day, src: 'Highlightly' })]);
       nr++;
@@ -211,13 +211,13 @@ const ARCH_RETRY_MS = 6 * 3600000;
 async function verifyFromArchive(pool, { limit = 400, nowMs = Date.now() } = {}) {
   await ensureAll(pool);
   const I = require('./italia'), R = require('./results');
-  const all = (await pool.query(`SELECT DISTINCT ON (s.event_id) s.id, s.event_id, s.home, s.away, s.commence_time, s.result_score FROM italia_signals s
+  const all = (await pool.query(`SELECT DISTINCT ON (s.event_id, s.commence_time) s.id, s.event_id, s.home, s.away, s.commence_time, s.result_score FROM italia_signals s
     WHERE s.result_src = 'mano' AND s.result_score ~ '^[0-9]+-[0-9]+$' AND s.verify IS NULL
       AND EXISTS (SELECT 1 FROM iab_days d WHERE d.day = (s.commence_time AT TIME ZONE 'UTC')::date)
-    ORDER BY s.event_id, s.id`)).rows;
-  const rows = all.filter(r => !(nowMs - (archTried.get(r.event_id) || 0) < ARCH_RETRY_MS)).slice(0, limit);
+    ORDER BY s.event_id, s.commence_time, s.id`)).rows;
+  const rows = all.filter(r => !(nowMs - (archTried.get(r.event_id + r.commence_time) || 0) < ARCH_RETRY_MS)).slice(0, limit);
   if (!rows.length) return { controllate: 0 };
-  for (const r of rows) archTried.set(r.event_id, nowMs);
+  for (const r of rows) archTried.set(r.event_id + r.commence_time, nowMs);
   if (archTried.size > 5000) for (const [k, v] of archTried) if (nowMs - v > ARCH_RETRY_MS) archTried.delete(k);
   const days = [...new Set(rows.map(r => new Date(r.commence_time).toISOString().slice(0, 10)))];
   const arch = (await pool.query(`SELECT day, home, away, hg, ag, kickoff FROM iab_results WHERE day = ANY($1::date[]) OR day = ANY($2::date[])`,
@@ -231,7 +231,7 @@ async function verifyFromArchive(pool, { limit = 400, nowMs = Date.now() } = {})
     if (c.length !== 1) continue;
     const sc = `${c[0].hg}-${c[0].ag}`, st = R.verifyStatus(r.result_score, sc);
     if (!st) continue;
-    await pool.query(`UPDATE italia_signals SET verify = $2 WHERE event_id = $1 AND verify IS NULL`, [r.event_id, JSON.stringify({ status: st, mine: r.result_score, official: sc, src: 'Highlightly (archivio)', at: new Date().toISOString() })]);
+    await pool.query(`UPDATE italia_signals SET verify = $2 WHERE event_id = $1 AND verify IS NULL AND ${require('./samematch').nearSql('commence_time', '$3::timestamptz')}`, [r.event_id, JSON.stringify({ status: st, mine: r.result_score, official: sc, src: 'Highlightly (archivio)', at: new Date().toISOString() }), r.commence_time]);
     if (st === 'ok') ok++; else diff++;
   }
   return { controllate: ok + diff, giuste: ok, diverse: diff };

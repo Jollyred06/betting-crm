@@ -85,7 +85,7 @@ function choose(cands, need, used = [], { book = null } = {}) {
  * vale quella del segnale (misurata alla chiusura). Se risulta segnata da tutte e due le parti sullo stesso sito e con la stessa
  * puntata, conta una volta sola in giocate, saldi e conto del mese. Nel database non si cancella niente.
  */
-const SIG_COL = `(SELECT json_agg(json_build_object('book', b.book, 'stake', b.stake)) FROM played_bets b JOIN italia_signals s ON s.id = b.signal_id WHERE s.event_id = p.event_id AND s.selection = p.selection) AS sig_bets`;
+const SIG_COL = `(SELECT json_agg(json_build_object('book', b.book, 'stake', b.stake)) FROM played_bets b JOIN italia_signals s ON s.id = b.signal_id WHERE s.event_id = p.event_id AND s.selection = p.selection AND ${require('./samematch').nearSql('s.commence_time', 'p.commence_time')}) AS sig_bets`;
 const bk = x => { const k = String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return k === '888sportit' ? '888sport' : k; };
 /** Puro: la riga del pacchetto e' la stessa giocata gia' segnata sul segnale? */
 const isDup = r => Number(r.played_stake) > 0 && (r.sig_bets || []).some(b => bk(b.book) === bk(r.book) && Math.abs(Number(b.stake) - Number(r.played_stake)) < 0.005);
@@ -115,8 +115,8 @@ async function monthPnl(pool, nowMs = Date.now()) {
   const month = romeDay(nowMs).slice(0, 7), pnl = (res, odd, st) => (res === 'won' ? (Number(odd) - 1) * Number(st) : res === 'lost' ? -Number(st) : 0);
   // 18/12 (Christian: "più veloce nei salvataggi"): le tre letture partono insieme (prima una dopo l'altra: ~0,5 s in più a ogni calcolo di Oggi)
   const [pk, dc, cp] = await Promise.all([
-    pool.query(`SELECT p.*, ${SIG_COL}, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = p.event_id) AS score FROM pacchetto p WHERE p.played_stake > 0 AND p.day LIKE $1`, [month + '%']).then(x => x.rows).catch(() => []),
-    pool.query(`SELECT d.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d WHERE d.played_stake > 0 AND d.played_at >= date_trunc('month', NOW())`).then(x => x.rows).catch(() => []),
+    pool.query(`SELECT p.*, ${SIG_COL}, ${require('./samematch').scoreSql('p')} AS score FROM pacchetto p WHERE p.played_stake > 0 AND p.day LIKE $1`, [month + '%']).then(x => x.rows).catch(() => []),
+    pool.query(`SELECT d.*, ${require('./samematch').scoreSql('d')} AS score FROM dc_paper d WHERE d.played_stake > 0 AND d.played_at >= date_trunc('month', NOW())`).then(x => x.rows).catch(() => []),
     pool.query(`SELECT * FROM colpaccio WHERE played_stake > 0 AND day LIKE $1`, [month + '%']).then(x => require('./colpaccio').withResults(pool, x.rows)).catch(() => [])]);
   let tot = 0;
   for (const r of pk) if (!isDup(r)) tot += pnl(r.manual_result || resultOf(r.selection, r.score), r.played_odd, r.played_stake);
@@ -170,7 +170,7 @@ async function forItalia(pool, { nowMs = Date.now() } = {}) {
   await ensure(pool);
   // 18/12: le righe, il conto del mese e la scelta del sito partono insieme
   const [rowsRaw, mp, cand] = await Promise.all([
-    pool.query(`SELECT p.*, ${SIG_COL}, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = p.event_id) AS score FROM pacchetto p WHERE p.day >= $1 ORDER BY p.commence_time`, [romeDay(nowMs - 40 * 86400000)]),
+    pool.query(`SELECT p.*, ${SIG_COL}, ${require('./samematch').scoreSql('p')} AS score FROM pacchetto p WHERE p.day >= $1 ORDER BY p.commence_time`, [romeDay(nowMs - 40 * 86400000)]),
     monthPnl(pool, nowMs), require('./calib').loadState(pool, 'pacchetto_cand').catch(() => null)]);
   const rows = rowsRaw.rows.map(fix);
   const day = romeDay(nowMs), month = day.slice(0, 7), played = rows.filter(r => r.played_stake > 0 && !r.dup), done = played.filter(r => r.result === 'won' || r.result === 'lost');
@@ -207,7 +207,7 @@ async function markResult(pool, id, res) {
 /** Per i saldi dei siti e per Giocate: le giocate del pacchetto. */
 async function playedRows(pool) {
   await ensure(pool);
-  return (await pool.query(`SELECT p.*, ${SIG_COL}, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = p.event_id) AS score FROM pacchetto p WHERE p.played_stake > 0 ORDER BY p.commence_time DESC`)).rows.map(fix).filter(r => !r.dup);
+  return (await pool.query(`SELECT p.*, ${SIG_COL}, ${require('./samematch').scoreSql('p')} AS score FROM pacchetto p WHERE p.played_stake > 0 ORDER BY p.commence_time DESC`)).rows.map(fix).filter(r => !r.dup);
 }
 
 module.exports = { isDup, mergeSignals, RULE, MY, isWeekday, candidates, rank, bookOf, choose, record, forItalia, markPlayed, markSkipped, markResult, playedRows, monthPnl, resultOf, ensure };

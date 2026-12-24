@@ -59,7 +59,7 @@ async function betsOf(pool) {
       const L = S.ladder(rows, { ...(C || {}), keepAll: true });
       return (L.steps || []).map(x => ({ book: norm(x.book), stake: x.stake, odd: Number(x.played_odd) > 1 ? x.played_odd : x.odd, result: x.open ? null : x.result, placedAt: scalPlacedAt(x), kickoff: x.commence_time, kind: 'scalata' })); })().catch(() => []),
     (async () => { const rows = (await pool.query(`SELECT d.book, d.dc, d.played_odd, d.played_stake, d.played_at, d.commence_time, d.manual_result,
-      (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d WHERE d.played_stake > 0`)).rows;
+      ${require('./samematch').scoreSql('d')} AS score FROM dc_paper d WHERE d.played_stake > 0`)).rows;
       return dcBetsFrom(rows); })().catch(() => []),   // tabella non ancora creata
     (async () => { const C = require('./colpaccio'), rows = (await pool.query('SELECT * FROM colpaccio WHERE played_stake > 0')).rows;
       return colpBetsFrom(await C.withResults(pool, rows)); })().catch(() => []),

@@ -55,7 +55,7 @@ function summarize(rows, nowMs = Date.now()) {
 async function getConcordi(pool, { nowMs = Date.now() } = {}) {
   await ensure(pool);
   // risultati: dalla lista partite viste (come il Bivio)
-  const open = (await pool.query(`SELECT c.id, c.selection, g.result_score FROM concordi_paper c JOIN goal_watch g ON g.event_id = c.event_id WHERE c.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$' AND (g.result_src IS DISTINCT FROM 'mano' OR g.verify IS NOT NULL)`)).rows;
+  const open = (await pool.query(`SELECT c.id, c.selection, g.result_score FROM concordi_paper c JOIN goal_watch g ON g.event_id = c.event_id AND ${require('./samematch').nearSql('g.commence_time', 'c.commence_time')} WHERE c.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$' AND (g.result_src IS DISTINCT FROM 'mano' OR g.verify IS NOT NULL)`)).rows;
   for (const r of open) await pool.query(`UPDATE concordi_paper SET result = $2, result_score = $3, settled_at = NOW() WHERE id = $1`, [r.id, resultOf(r.selection, r.result_score), r.result_score]);
   const rows = (await pool.query(`SELECT c.*, s.clv_pct FROM concordi_paper c LEFT JOIN italia_signals s ON s.id = c.signal_id ORDER BY c.commence_time DESC LIMIT 3000`)).rows;
   return summarize(rows, nowMs);

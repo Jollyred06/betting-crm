@@ -222,7 +222,7 @@ async function settleItaliaManual(pool, id, homeGoals, awayGoals, { voided = fal
   const s = (await pool.query(`SELECT id, event_id, commence_time FROM italia_signals WHERE id = $1`, [id])).rows[0];
   if (!s) { const e = new Error('Segnale non trovato.'); e.status = 404; throw e; }
   if (Date.parse(s.commence_time) > Date.now()) { const e = new Error('La partita non è ancora iniziata.'); e.status = 400; throw e; }
-  const rows = (await pool.query(`SELECT id, selection, commence_time FROM italia_signals WHERE event_id = $1`, [s.event_id])).rows;
+  const rows = (await pool.query(`SELECT id, selection, commence_time FROM italia_signals WHERE event_id = $1`, [s.event_id])).rows.filter(r => require('./samematch').near(r.commence_time, s.commence_time));   // 24/12: solo questa partita, non la rivincita con lo stesso codice
   // partita rinviata o annullata: la giocata viene rimborsata dal bookmaker, quindi non conta (ne' vinta ne' persa)
   if (voided) {
     // 22/11: solo le righe con lo stesso orario (entro 12 ore): se la partita e' stata spostata, le giocate sul nuovo orario restano aperte
@@ -265,9 +265,9 @@ function pendingVoid(r, nowMs = Date.now()) {
 /** Il sito ha gia' restituito la puntata: la rinviata si chiude subito. */
 async function refundArrived(pool, id) {
   await ensureResults(pool);
-  const s = (await pool.query(`SELECT event_id FROM italia_signals WHERE id = $1`, [id])).rows[0];
+  const s = (await pool.query(`SELECT event_id, commence_time FROM italia_signals WHERE id = $1`, [id])).rows[0];
   if (!s) { const e = new Error('Segnale non trovato.'); e.status = 404; throw e; }
-  await pool.query(`UPDATE italia_signals SET verify = jsonb_build_object('status', 'rimborsata', 'at', NOW()) WHERE event_id = $1 AND result = 'void'`, [s.event_id]);
+  await pool.query(`UPDATE italia_signals SET verify = jsonb_build_object('status', 'rimborsata', 'at', NOW()) WHERE event_id = $1 AND result = 'void' AND ${require('./samematch').nearSql('commence_time', '$2::timestamptz')}`, [s.event_id, s.commence_time]);
   return { refunded: true };
 }
 
@@ -278,16 +278,16 @@ function verifyStatus(mine, official) {
 /** Il punteggio scritto a mano era giusto: si tiene e non si ricontrolla piu'. */
 async function keepManual(pool, id) {
   await ensureResults(pool);
-  const s = (await pool.query(`SELECT event_id FROM italia_signals WHERE id = $1`, [id])).rows[0];
+  const s = (await pool.query(`SELECT event_id, commence_time FROM italia_signals WHERE id = $1`, [id])).rows[0];
   if (!s) { const e = new Error('Segnale non trovato.'); e.status = 404; throw e; }
-  await pool.query(`UPDATE italia_signals SET verify = COALESCE(verify, '{}'::jsonb) || jsonb_build_object('status', 'kept', 'keptAt', NOW()) WHERE event_id = $1`, [s.event_id]);
+  await pool.query(`UPDATE italia_signals SET verify = COALESCE(verify, '{}'::jsonb) || jsonb_build_object('status', 'kept', 'keptAt', NOW()) WHERE event_id = $1 AND ${require('./samematch').nearSql('commence_time', '$2::timestamptz')}`, [s.event_id, s.commence_time]);
   return { kept: true };
 }
 /** Partite con il risultato scritto diverso da quello ufficiale, ancora da decidere. */
 async function pendingChecks(pool) {
   await ensureResults(pool);
-  const { rows } = await pool.query(`SELECT DISTINCT ON (event_id) id, event_id, home, away, league, commence_time, result_score, verify FROM italia_signals
-    WHERE verify->>'status' = 'diff' AND result_score = verify->>'mine' ORDER BY event_id, id`);
+  const { rows } = await pool.query(`SELECT DISTINCT ON (event_id, commence_time) id, event_id, home, away, league, commence_time, result_score, verify FROM italia_signals
+    WHERE verify->>'status' = 'diff' AND result_score = verify->>'mine' ORDER BY event_id, commence_time, id`);
   return rows.map(r => ({ id: r.id, match: `${r.home} – ${r.away}`, home: r.home, away: r.away, league: r.league, commence_time: r.commence_time, mine: r.result_score, official: r.verify.official, src: r.verify.src }));
 }
 

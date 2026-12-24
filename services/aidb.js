@@ -246,16 +246,16 @@ async function getAidb(pool0) {
   await Promise.all([
     (async () => {
       // risultati: dalle partite viste (goal_watch), come Bivio e Tutti d'accordo; poi quelli già scritti nei segnali
-      const open = (await pool.query(`SELECT a.id, a.selection, g.result_score FROM ai_db a JOIN goal_watch g ON g.event_id = a.event_id WHERE a.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$' AND (g.result_src IS DISTINCT FROM 'mano' OR g.verify IS NOT NULL)`)).rows;
+      const open = (await pool.query(`SELECT a.id, a.selection, g.result_score FROM ai_db a JOIN goal_watch g ON g.event_id = a.event_id AND ${require('./samematch').nearSql('g.commence_time', 'a.commence_time')} WHERE a.result IS NULL AND g.result_score ~ '^[0-9]+-[0-9]+$' AND (g.result_src IS DISTINCT FROM 'mano' OR g.verify IS NOT NULL)`)).rows;
       if (open.length) await setMany(pool, [['result', 'text'], ['result_score', 'text']], open.map(r => [r.id, resultOf(r.selection, r.result_score), r.result_score]), ', settled_at = NOW()');
       await pool.query(`UPDATE ai_db a SET result = s.result, result_score = s.result_score, settled_at = NOW() FROM italia_signals s
         WHERE a.result IS NULL AND s.id = a.signal_id AND s.result IN ('won','lost','void')`).catch(() => null);
       // 1/12 (Christian: Odense-Nordsjaelland corretto da 0-1 a 2-1 nei segnali, ma qui restava 0-1): se un risultato viene CORRETTO
       // nei segnali, la banca dati IA (e quindi Osservatorio e In osservazione) si allinea. Vale l'ultimo risultato scritto per quella partita.
       await pool.query(`UPDATE ai_db a SET result = s.result, result_score = s.result_score, settled_at = NOW()
-        FROM (SELECT DISTINCT ON (event_id, selection) event_id, selection, result, result_score FROM italia_signals
-              WHERE result IN ('won','lost','void') AND result_score IS NOT NULL ORDER BY event_id, selection, updated_at DESC NULLS LAST, settled_at DESC NULLS LAST, id DESC) s
-        WHERE s.event_id = a.event_id AND s.selection = a.selection AND a.result IS NOT NULL AND s.result_score IS DISTINCT FROM a.result_score`).catch(e => console.warn('aidb correzioni:', e.message));
+        FROM (SELECT DISTINCT ON (d.id) d.id AS aid, i.result, i.result_score FROM ai_db d JOIN italia_signals i ON i.event_id = d.event_id AND i.selection = d.selection AND ${require('./samematch').nearSql('i.commence_time', 'd.commence_time')}
+              WHERE i.result IN ('won','lost','void') AND i.result_score IS NOT NULL ORDER BY d.id, i.updated_at DESC NULLS LAST, i.settled_at DESC NULLS LAST, i.id DESC) s
+        WHERE s.aid = a.id AND a.result IS NOT NULL AND s.result_score IS DISTINCT FROM a.result_score`).catch(e => console.warn('aidb correzioni:', e.message));
     })().catch(e => console.warn('aidb risultati:', e.message)),
     // 29/11: "siti sopra Pinnacle" per le schede che non l'hanno ancora (dalla prima lettura del segnale con le quote), una volta sola
     (async () => {

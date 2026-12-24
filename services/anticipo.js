@@ -91,7 +91,7 @@ function summarize(rows) {
 async function getAnticipo(pool) {
   await ensure(pool);
   const rows = (await pool.query(`SELECT a.*, (SELECT row_to_json(p) FROM (SELECT pin_h, pin_d, pin_a, at FROM pin_history h WHERE h.event_id = a.event_id AND h.at > a.seen_at AND h.at < a.commence_time ORDER BY h.at DESC LIMIT 1) p) AS close,
-    (SELECT w.result_score FROM goal_watch w WHERE w.event_id = a.event_id) AS score FROM anticipo_paper a ORDER BY a.commence_time DESC LIMIT 300`).catch(async () =>
+    ${require('./samematch').scoreSql('a')} AS score FROM anticipo_paper a ORDER BY a.commence_time DESC LIMIT 300`).catch(async () =>
     (await pool.query(`SELECT a.*, NULL::json AS close, NULL AS score FROM anticipo_paper a ORDER BY a.commence_time DESC LIMIT 300`)))).rows;
   const s = summarize(rows.map(r => ({ ...r, odd: Number(r.odd), edge_pct: Number(r.edge_pct), fair_prob: Number(r.fair_prob) })));
   return { ...s, list: s.list.slice(0, 40), rule: RULE, since: '2026-12-07' };

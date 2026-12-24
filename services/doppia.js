@@ -115,7 +115,7 @@ function resultOf(dc, score) { const o = outOf(score); return o ? (DC[dc].includ
 /** Le righe della doppia chance (22/12: /italia le chiede subito, insieme alle altre letture, invece che in fila dopo le schede). */
 async function readRows(pool) {
   await ensure(pool);
-  return (await pool.query(`SELECT d.*, (SELECT w.result_score FROM goal_watch w WHERE w.event_id = d.event_id) AS score FROM dc_paper d
+  return (await pool.query(`SELECT d.*, ${require('./samematch').scoreSql('d')} AS score FROM dc_paper d
     WHERE d.commence_time > NOW() - INTERVAL '40 days' ORDER BY d.commence_time DESC`).catch(() => pool.query(`SELECT d.*, NULL AS score FROM dc_paper d ORDER BY d.commence_time DESC LIMIT 300`))).rows;
 }
 async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svagoPnlMonth = 0, perDay = RULE.perDay, exclude = null, pre = null } = {}) {   // 17/12: nei feriali 2 (pacchetto), mai le partite del pacchetto

@@ -178,6 +178,7 @@ async function ensureGoals(pool) {
 async function watch(pool, merged, trio, nowMs = Date.now()) {
   await ensureGoals(pool);
   let n = 0;
+  const done = new Map(((await pool.query(`SELECT event_id, commence_time FROM goal_watch WHERE event_id = ANY($1::text[]) AND result_score IS NOT NULL`, [(merged || []).map(r => r.event_id)])).rows || []).map(x => [x.event_id, x.commence_time]));
   for (const r of merged || []) {
     if (!(Date.parse(r.commence_time) > nowMs)) continue;
     const b = (r.bookmakers || []).find(x => x.key === 'pinnacle'), q = b && trio(b.outcomes), f = q && fair1x2(q.home, q.draw, q.away);
@@ -187,6 +188,10 @@ async function watch(pool, merged, trio, nowMs = Date.now()) {
       if (!last || Number(last.pin_h) !== Number(q.home) || Number(last.pin_d) !== Number(q.draw) || Number(last.pin_a) !== Number(q.away))
         await pool.query(`INSERT INTO pin_history (event_id, at, pin_h, pin_d, pin_a) VALUES ($1, to_timestamp($2::double precision / 1000), $3, $4, $5)`, [r.event_id, nowMs, q.home, q.draw, q.away]);
     } catch (e) { /* la storia e' facoltativa */ }
+    // 24/12: stesso codice ma un'altra partita (rivincita dopo giorni): la vecchia si conserva con la sua data, la nuova parte senza risultato
+    if (done.has(r.event_id) && !require('./samematch').near(done.get(r.event_id), r.commence_time) && Date.parse(r.commence_time) > Date.parse(done.get(r.event_id)))
+      await pool.query(`UPDATE goal_watch g SET event_id = ${require('./samematch').oldId('g')} WHERE g.event_id = $1 AND g.result_score IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM goal_watch o WHERE o.event_id = ${require('./samematch').oldId('g')})`, [r.event_id]);
     await pool.query(`INSERT INTO goal_watch (event_id, league, home, away, commence_time, pin_h, pin_d, pin_a, margin_pct, draw_prob, exp_goals, valanga)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
       ON CONFLICT (event_id) DO UPDATE SET league=$2, home=$3, away=$4, commence_time=$5, pin_h=$6, pin_d=$7, pin_a=$8, margin_pct=$9, draw_prob=$10, exp_goals=$11, valanga=$12, updated_at=NOW()
@@ -201,10 +206,10 @@ async function watch(pool, merged, trio, nowMs = Date.now()) {
 async function settleGoals(pool) {
   await ensureGoals(pool);
   await pool.query(`UPDATE goal_watch g SET result_score = s.result_score, goals = split_part(s.result_score, '-', 1)::int + split_part(s.result_score, '-', 2)::int, settled_at = NOW()
-    FROM italia_signals s WHERE s.event_id = g.event_id AND g.result_score IS NULL AND s.result_score ~ '^[0-9]+-[0-9]+$'`);
+    FROM italia_signals s WHERE s.event_id = g.event_id AND ${require('./samematch').nearSql('s.commence_time', 'g.commence_time')} AND g.result_score IS NULL AND s.result_score ~ '^[0-9]+-[0-9]+$'`);
   await pool.query(`UPDATE goal_signals x SET goals = g.goals, settled_at = NOW(),
       result = CASE WHEN (x.side = 'over' AND g.goals > x.line) OR (x.side = 'under' AND g.goals < x.line) THEN 'won' ELSE 'lost' END
-    FROM goal_watch g WHERE g.event_id = x.event_id AND x.result IS NULL AND g.goals IS NOT NULL AND (g.result_src IS DISTINCT FROM 'mano' OR g.verify IS NOT NULL)`);
+    FROM goal_watch g WHERE g.event_id = x.event_id AND ${require('./samematch').nearSql('g.commence_time', 'x.commence_time')} AND x.result IS NULL AND g.goals IS NOT NULL AND (g.result_src IS DISTINCT FROM 'mano' OR g.verify IS NOT NULL)`);
 }
 
 /** Partite viste e ancora senza risultato (per Highlightly, che legge comunque tutto il giorno). */
