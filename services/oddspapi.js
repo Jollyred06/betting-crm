@@ -30,6 +30,7 @@ async function ensure(pool) {
   await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS bf_edge NUMERIC');     // ... contro Betfair Exchange
   await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS papi_at TIMESTAMPTZ');
   await pool.query('ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS papi_note TEXT');
+  await pool.query(`ALTER TABLE ai_db ADD COLUMN IF NOT EXISTS papi_tries INT`);
   ensured = true;
 }
 
@@ -157,14 +158,17 @@ async function probeSing(pool, { key, nowMs = Date.now(), http = axios, sameTeam
   return out;
 }
 
+// 🔁 24/12 (Christian: «Prepara»): una ⭐ senza nessun parere (quota chiusa in quel momento, errore) si richiede UNA seconda volta, alla lettura dopo
+const MAX_TRIES = 2, RETRY_MS = 45 * 60000, TRIES = 'COALESCE(papi_tries, CASE WHEN papi_at IS NULL THEN 0 ELSE 1 END)';
 async function check(pool, { env = process.env, nowMs = Date.now(), http = axios, sameTeam } = {}) {
   const key = env.ODDSPAPI_KEY;
   if (!key) return { quartoGiudice: 'chiave non impostata' };
   if (env.ODDSPAPI_ENABLED === 'false') return { quartoGiudice: 'spento' };
   await ensure(pool);
   const stars = (await pool.query(`SELECT event_id, selection, home, away, commence_time, odd FROM ai_db
-    WHERE canon AND papi_at IS NULL AND commence_time > $1 AND commence_time < $2 ORDER BY commence_time LIMIT ${LOOK}`,
-  [new Date(nowMs), new Date(nowMs + AHEAD_H * 3600000)])).rows;
+    WHERE canon AND commence_time > $1 AND commence_time < $2 AND (papi_at IS NULL OR (sing_edge IS NULL AND bf_edge IS NULL AND ${TRIES} < ${MAX_TRIES} AND papi_at < $3))
+    ORDER BY commence_time LIMIT ${LOOK}`,
+  [new Date(nowMs), new Date(nowMs + AHEAD_H * 3600000), new Date(nowMs - RETRY_MS)])).rows;
   if (!stars.length) {
     const p = await probe(pool, { key, nowMs, http, sameTeam });
     if (!p) { const s = await probeSing(pool, { key, nowMs, http, sameTeam }); if (s) return { quartoGiudice: `prova Singbet: letto su ${s.list.filter(x => x.sing === 'ok').length} di ${s.list.length}` }; }
@@ -195,12 +199,12 @@ async function check(pool, { env = process.env, nowMs = Date.now(), http = axios
       const sr = readBook(r.data, 'singbet'), br = readBook(r.data, 'betfair-ex'), sq = sr.q, bq = br.q;
       const se = edgeVs(s.odd, s.selection, sq), be = edgeVs(s.odd, s.selection, bq);
       if (se != null || be != null) priced++;
-      await pool.query(`UPDATE ai_db SET papi_at = NOW(), sing_edge = $3, bf_edge = $4, papi_note = $5 WHERE event_id = $1 AND selection = $2`,
+      await pool.query(`UPDATE ai_db SET papi_tries = ${TRIES} + 1, papi_at = NOW(), sing_edge = $3, bf_edge = $4, papi_note = $5 WHERE event_id = $1 AND selection = $2`,
         [s.event_id, s.selection, se, be, `Singbet ${sr.why} · Betfair ${br.why}`]);
     } catch (e) {
       const st = e.response ? e.response.status : null; await logReq(pool, 'odds', st, e.message);
       if (st === 429) break;   // troppe richieste: si riprova al giro dopo
-      await pool.query(`UPDATE ai_db SET papi_at = NOW(), papi_note = $3 WHERE event_id = $1 AND selection = $2`, [s.event_id, s.selection, `errore ${st || 'rete'}`]);
+      await pool.query(`UPDATE ai_db SET papi_tries = ${TRIES} + 1, papi_at = NOW(), papi_note = $3 WHERE event_id = $1 AND selection = $2`, [s.event_id, s.selection, `errore ${st || 'rete'}`]);
     }
     await wait(400);
   }
@@ -216,9 +220,11 @@ async function stats(pool, { env = process.env } = {}) {
       COUNT(*) FILTER (WHERE sing_edge IS NOT NULL)::int AS sing, COUNT(*) FILTER (WHERE bf_edge IS NOT NULL)::int AS bf,
       MIN(papi_at) AS since FROM ai_db WHERE canon`)).rows[0];
   const last = (await pool.query(`SELECT at, kind, status, note FROM papi_requests ORDER BY id DESC LIMIT 1`)).rows[0] || null;
+  // perche' mancano (senza nomi di partite: questa pagina si legge anche senza chiave)
+  const vuote = (await pool.query(`SELECT papi_note AS note, papi_at AS at, ${TRIES} AS tries FROM ai_db WHERE canon AND papi_at IS NOT NULL AND sing_edge IS NULL AND bf_edge IS NULL ORDER BY papi_at DESC LIMIT 3`).catch(() => ({ rows: [] }))).rows;
   const prova = await require('./calib').loadState(pool, PROVA_KEY).catch(() => null);
   const provaSing = await require('./calib').loadState(pool, SING_KEY).catch(() => null);
-  return { attivo: true, provaSing, prova, ...r, used: await used(pool), cap: MONTH_CAP, last };
+  return { attivo: true, provaSing, prova, vuote, ...r, used: await used(pool), cap: MONTH_CAP, last };
 }
 
 module.exports = { probe, probeSing, readBook, check, stats, edgeVs, quotesOf, findFixture, MONTH_CAP, BOOKS };

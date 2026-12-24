@@ -374,9 +374,9 @@
 .rings{display:flex;align-items:center;justify-content:flex-start;gap:10px;margin:8px 0 6px}.ring{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}.ring small{font-size:13px;line-height:1.2}
 .ringgap{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:64px}.ringgap b{font-family:var(--display);font-size:24px}.ringgap small{font-size:13px;color:var(--muted);line-height:1.15}
 .daystrip{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:8px 2px;margin:0 0 4px;background:var(--bg,#0d1a14);scrollbar-width:none}.daystrip::-webkit-scrollbar{display:none}
-.dchip{flex:none;display:flex;flex-direction:column;align-items:center;min-width:48px;padding:6px 8px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.dchip{flex:none;display:flex;flex-direction:column;align-items:center;min-width:46px;padding:6px 4px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
 .dchip small{font-size:13px;color:var(--muted);text-transform:none}.dchip b{font-family:var(--display);font-size:22px;line-height:1.05;color:var(--ink)}.dchip.on{border-color:var(--ink);background:var(--ink)}.dchip.on b,.dchip.on small{color:var(--bg,#0d1a14)}
-.dchip .dot{width:9px;height:9px;border-radius:50%;margin-top:3px;background:transparent}.dchip .dot.pos{background:var(--ok)}.dchip .dot.neg{background:var(--bad,#e5675b)}.dchip .dot.zero{background:var(--muted)}
+.dchip .dv{font-size:13px;font-weight:700;line-height:1.2;margin-top:3px;font-variant-numeric:tabular-nums;color:var(--muted)}.dchip .dv.pos{color:var(--ok)}.dchip .dv.neg{color:var(--bad,#e5675b)}.dchip.on .dv{color:var(--bg,#0d1a14);opacity:.75}.dchip.on .dv.pos{color:#157a45;opacity:1}.dchip.on .dv.neg{color:#b3352a;opacity:1}.dchip.vuoto{cursor:default;opacity:.55}
 .dcard{padding:10px 0;border-top:1px solid var(--line)}.dtop{display:flex;gap:10px;align-items:center}.dtop small{display:block}
 .dcsign{flex:none;display:inline-grid;place-items:center;min-width:46px;height:40px;padding:0 6px;border-radius:10px;background:#8fb3ff;color:#0d1a14;font-family:var(--display);font-size:22px}
 .dcodd{display:flex;flex-direction:column;font-size:13.5px;color:var(--muted);gap:2px}.dcodd input{font-size:17px;padding:8px 10px;border-radius:10px;width:110px}
@@ -1229,7 +1229,7 @@
         ? `<p style="margin:6px 0 0;font-size:13.5px">✅ <b>Chiave provata, funziona</b> · Betfair ${PV.bf ? 'si legge' : 'senza quote'}, Singbet ${PV.sing ? 'si legge' : (PP.provaSing && PP.provaSing.list.length) ? `letto su ${PP.provaSing.list.filter(x => x.sing === 'ok').length} di ${PP.provaSing.list.length}` : 'senza quote sulla partita provata'}${PV.nostre ? ` · conosce ${PV.trovate} delle nostre ${PV.nostre} partite` : ''}</p>`
         : `<p style="margin:6px 0 0;font-size:13.5px">⚠️ <b>Prova non riuscita</b> · ${PV.status === 401 || PV.status === 403 ? 'la chiave non è accettata' : PV.status === 429 ? 'troppe richieste' : PV.status === 200 ? (PV.partite ? 'risponde, ma senza le quote che servono' : 'risponde, ma l\'elenco delle partite è vuoto') : 'il servizio non ha risposto'}</p>`;
       const papiBox = PP && PP.attivo ? `<h4 style="margin:12px 0 2px">🧭 Quarto giudice in prova: Singbet e Betfair</h4>
-        <p class="muted" style="margin:0;font-size:13.5px">${PP.checked ? `${PP.checked} ⭐ controllate${PP.since ? ` dal ${new Date(PP.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })}` : ''}: Singbet c'era su ${PP.sing}, Betfair su ${PP.bf}${PP.notfound ? `, partita non trovata ${PP.notfound}` : ''}.` : 'Parte con le prossime ⭐: per ognuna il CRM chiede una volta le quote di Singbet e Betfair Exchange.'} Richieste usate questo mese: ${PP.used} su ${PP.cap} (gratis fino a 250). Solo misura: non cambia niente finché i numeri non lo dimostrano.</p>${provaHtml}` : '';
+        <p class="muted" style="margin:0;font-size:13.5px">${PP.checked ? `${PP.checked} ⭐ controllate${PP.since ? ` dal ${new Date(PP.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })}` : ''}: Singbet c'era su ${PP.sing}, Betfair su ${PP.bf}${PP.notfound ? `, partita non trovata ${PP.notfound}` : ''}.` : 'Parte con le prossime ⭐: per ognuna il CRM chiede una volta le quote di Singbet e Betfair Exchange.'} Richieste usate questo mese: ${PP.used} su ${PP.cap} (gratis fino a 250). Solo misura: non cambia niente finché i numeri non lo dimostrano.</p>${(PP.vuote || []).length ? `<p class="muted" style="margin:6px 0 0;font-size:13.5px"><b>Ultime ⭐ senza pareri</b><br>${PP.vuote.map(v => `${new Date(v.at).toLocaleString('it-IT', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${esc(v.note || '')} · ${Number(v.tries) >= 2 ? 'provata 2 volte' : 'provata 1 volta'}`).join('<br>')}</p>` : ''}${provaHtml}` : '';
       box.innerHTML = `<section class="block"><h3>⚖️ I tre giudici</h3><div class="card3">${head}
         ${rows ? `<h4 style="margin:12px 0 2px">Le ⭐ secondo i giudici</h4>${rows}` : ''}${sboBox}${papiBox}
         <p class="muted" style="margin:8px 0 0;font-size:12.5px">Pinnacle è il mercato dei professionisti, SBOBet il secondo sito «furbo», IA Bet guarda solo il campo (gol, tiri in porta, xG, forza, classifica e motivazione, forma, testa a testa, coppa o campionato, riposo), mai le quote. Le puntate non cambiano finché una ⚡ Decisione non lo dimostra e la applichi tu.</p></div></section>`;
@@ -3205,7 +3205,7 @@
           <span class="mineline">${M.count ? `✍️ Le tue giocate: <b>${M.count}</b>${M.settled ? ` · vinte ${M.won} su ${M.settled} · <b class="${cls(M.pnlEur)}">${signedMoney(M.pnlEur)}</b>` : ''}` : '✍️ Nessuna giocata'}</span>`;
         const sumOld = `${(() => { const j = g.jl; if (!j) return ''; if (!j.count) return '<span class="jlline">🗂️ Regola di allora (Justice League): nessuna partita</span>';
             return `<span class="jlline old">🗂️ Regola di allora (Justice League): <b>${j.count} ${j.count === 1 ? 'partita' : 'partite'}</b>${j.settled ? ` · <b>${j.won} ${j.won === 1 ? 'vinta' : 'vinte'} su ${j.settled}</b> · <span class="${cls(j.pnlEur)}">${signedMoney(j.pnlEur)}</span>` : ''} · 💎 ${j.top ? `${j.top}${j.topSettled ? ` (${j.topWon} su ${j.topSettled})` : ''}` : '0'}</span>`; })()}`;
-        return `<details class="aday" data-day="${esc(g.day)}" data-mine="${G.mine && G.mine.settled ? (G.mine.pnlEur > 0 ? 'pos' : G.mine.pnlEur < 0 ? 'neg' : 'zero') : ''}"${reset && i === 0 ? ' open' : ''}><summary><b>${esc(dayName(g.day))}</b>${g.tracked ? sumNew : sumOld}<small class="muted allline">tutti i segnali: ${items.length}${g.avgClvPct !== null ? ` · <span class="${cls(g.avgClvPct)}">${pct(g.avgClvPct, 1)}</span> vs chiusura` : ''}${res}</small></summary>
+        return `<details class="aday" data-day="${esc(g.day)}" data-mine="${G.mine && G.mine.settled ? Number(G.mine.pnlEur) : ''}"${reset && i === 0 ? ' open' : ''}><summary><b>${esc(dayName(g.day))}</b>${g.tracked ? sumNew : sumOld}<small class="muted allline">tutti i segnali: ${items.length}${g.avgClvPct !== null ? ` · <span class="${cls(g.avgClvPct)}">${pct(g.avgClvPct, 1)}</span> vs chiusura` : ''}${res}</small></summary>
           ${top.map(rowOf).join('')}${rest.length ? `<details class="pmore aother"><summary>Altri segnali, non proposti (${rest.length})</summary>${rest.map(rowOf).join('')}</details>` : ''}</details>`;
       }).join('');
       const todoN = d.days.reduce((n, g) => n + g.items.filter(r => needsResult(r) && (r.final4 || r.played)).length, 0);
@@ -3220,7 +3220,7 @@
     } catch (e) { el.innerHTML = '<div class="empty">Non riesco a caricare l\'archivio: ' + esc(e.message) + '</div>'; }
   }
   // 7/12 (Christian: idea presa da un'app, "si"): la striscia dei giorni in cima all'Archivio. Un tocco apre quel giorno (e chiude
-  // gli altri); il pallino dice com'e' andata con i tuoi soldi (verde in attivo, rosso in perdita).
+  // gli altri); sotto la data quanto hai vinto o perso con i tuoi soldi.
   function paintDayStrip(el) {
     const bar = el.querySelector('#dayStrip'); if (!bar) return;
     const ds = [...el.querySelectorAll('details.aday')];
@@ -3229,9 +3229,17 @@
     ds.forEach(d => { if (!d.__ds) { d.__ds = 1; d.addEventListener('toggle', () => { clearTimeout(window.__dsT); window.__dsT = setTimeout(() => paintDayStrip(el), 50); }); } });
     // 7/12 (Christian: "inverti i numeri da sinistra a destra"): dal piu' vecchio a sinistra a oggi a destra, come un calendario;
     // la striscia parte gia' scorsa in fondo, su oggi
-    bar.innerHTML = ds.map((d, i) => { const day = d.dataset.day || '', dt0 = new Date(day + 'T12:00:00Z');
+    // 24/12 (Christian: «come aggiusteresti quei pallini?»): al posto del pallino quanto hai vinto o perso quel giorno con le tue giocate;
+    // i giorni senza segnali (prima sparivano, e sembrava mancasse qualcosa) si vedono spenti
+    const list = []; ds.forEach((d, i) => { const day = d.dataset.day || ''; const prev = list[list.length - 1];
+      if (prev && !todoOnly && !sixOnly) for (let t = Date.parse(prev.day + 'T12:00:00Z') - 86400000, k = 0; k < 14 && new Date(t).toISOString().slice(0, 10) > day; t -= 86400000, k++) list.push({ day: new Date(t).toISOString().slice(0, 10) });
+      list.push({ day, d, i }); });
+    const val = d => { const v = d.dataset.mine; if (v === '' || v === undefined) return '<span class="dv">–</span>'; const x = Math.round(Number(v) * 10) / 10, a = Math.abs(x);
+      return `<span class="dv ${x > 0 ? 'pos' : x < 0 ? 'neg' : ''}">${x > 0 ? '+' : x < 0 ? '−' : ''}${num(a, a >= 100 ? 0 : 1)}</span>`; };
+    bar.innerHTML = list.map(({ day, d, i }) => { const dt0 = new Date(day + 'T12:00:00Z');
       const wd = dt0.toLocaleDateString('it-IT', { weekday: 'short', timeZone: 'Europe/Rome' }).replace('.', ''), n = dt0.getUTCDate();
-      return `<button class="dchip${d.open ? ' on' : ''}" onclick="jumpDay(${i})"><small>${esc(wd)}</small><b>${n}</b><i class="dot ${d.dataset.mine || ''}"></i></button>`; }).reverse().join('');
+      if (!d) return `<span class="dchip vuoto" title="nessun segnale"><small>${esc(wd)}</small><b>${n}</b><span class="dv">–</span></span>`;
+      return `<button class="dchip${d.open ? ' on' : ''}" onclick="jumpDay(${i})"><small>${esc(wd)}</small><b>${n}</b>${val(d)}</button>`; }).reverse().join('');
     const on = bar.querySelector('.dchip.on');
     requestAnimationFrame(() => { try { if (on) bar.scrollLeft = on.offsetLeft - bar.clientWidth + on.offsetWidth + 8; else bar.scrollLeft = bar.scrollWidth; } catch (e) { /* facoltativo */ } });
   }

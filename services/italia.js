@@ -1635,6 +1635,18 @@ function judgesOf(r, f) {
   return { pin: pin ? { pick: pin.pick, prob: pin.prob } : null, sbo: sbo ? { pick: sbo.pick, prob: sbo.prob } : null,
     iab: ia ? { pick: SIGN[ia.pick], prob: ia[{ home: 'h', draw: 'd', away: 'a' }[ia.pick]], sel: ia[{ home: 'h', draw: 'd', away: 'a' }[r.selection]], known: !!ia.known, games: ia.games == null ? null : ia.games } : null };
 }
+/**
+ * ⚡ 24/12 (Christian: «Prepara», Oggi piu' leggera): le regole vecchie in archivio (F, F2… Liquidi, Oceani, gruppi sulla carta) si
+ * ricontavano su tutti i segnali a ogni apertura, e il server intanto non rispondeva. Dipendono solo dai segnali: finche' la copia in
+ * memoria non cambia versione, il conto e' lo stesso e si riusa. Senza versione (test, lettura diretta) si ricalcola sempre.
+ */
+const memoAll = new Map();
+function memoVer(name, ver, fn) {
+  if (ver === undefined || ver === null) return fn();
+  const m = memoAll.get(name); if (m && m.ver === ver) return m.val;
+  const val = fn(); memoAll.set(name, { ver, val }); return val;
+}
+const breath = () => new Promise(r => setImmediate(r));   // tra un conto e l'altro il server risponde agli altri
 async function getItalia(pool, env = process.env, strategy = 'I') {
   try { require('./iabet').ensure(pool); } catch (e) { /* 🤖 IA Bet si prepara dietro le quinte */ }
   const T0 = Date.now(), TM = {};   // tempi in millisecondi (out.timing): per capire dove si aspetta
@@ -1652,7 +1664,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     tm('segnali', require('./sigstore').rows(pool, { strategy, order: 'startDesc' }).then(rows => ({ rows }))),
     tm('crediti', usedThisMonth(pool)),
     tm('ultima', pool.query(`SELECT at, ok, kind, records, quota_remaining, note FROM italia_requests ORDER BY id DESC LIMIT 1`))]);
-  const all = allRes.rows;
+  const all = allRes.rows, V = all.ver === undefined ? undefined : `${strategy}|${all.ver}`, mk = (name, fn) => memoVer(name, V, fn);
   TM.lista = Date.now() - T0;
   // 21/11/2026 (velocita', "quando metto che ho giocato e' lento"): le letture che dipendono solo dalla lista partono tutte
   // insieme, subito, invece che una dopo l'altra (erano ~10 viaggi in fila verso Supabase: 6-9 secondi il sabato)
@@ -1661,7 +1673,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   const pre = isI ? {
     played: soft(PL.playedSignalIds(pool)), skipped: soft(PL.skippedSignalIds(pool)), checks: soft(R.pendingChecks(pool)),
     // 22/11: dalla copia in memoria (era la lettura piu' pesante rimasta: ~0,5 MB a ogni calcolo della pagina)
-    tq: soft(evsAll.length ? require('./sigstore').rows(pool, { strategy: 'T' }).then(rs => { const want = new Set(evsAll); return { rows: rs.filter(r => want.has(r.event_id)).map(r => ({ event_id: r.event_id, phase: r.phase, quotes: r.quotes, created_at: r.created_at })) }; }) : { rows: [] }),
+    tq: soft(evsAll.length ? require('./sigstore').rows(pool, { strategy: 'T' }).then(rs => { const want = new Set(evsAll); return { ver: rs.ver, rows: rs.filter(r => want.has(r.event_id)).map(r => ({ event_id: r.event_id, phase: r.phase, quotes: r.quotes, created_at: r.created_at })) }; }) : { rows: [] }),
     pin: soft(top30.length ? pool.query(`SELECT event_id, pin_h, pin_d, pin_a, updated_at FROM goal_watch WHERE event_id = ANY($1)`, [top30]) : { rows: [] }),
     hist: soft(top30.length ? pinHistory(pool, top30) : null), alerts: soft(require('./alerts').alertTimes(pool)), playedSum: soft(PL.getPlayed(pool)), team: soft(require('./team').stateOf(pool)), rem: soft(lastRemaining(pool)),
     // 17/12 (Christian: "più fluido"): anche queste letture partono subito, insieme alle altre (prima 6 viaggi in fila verso Supabase)
@@ -1680,32 +1692,33 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   const rows = primaryRows(all);   // le misure restano sulla prima uscita; la F2 guarda anche le riletture
   const last = lastRes.rows[0] || null;
   const byBook = [...new Set(rows.map(r => r.book))].map(b => ({ book: BOOK_NAMES[b] || b, ...stats(rows.filter(r => r.book === b)) })).sort((a, b) => b.signals - a.signals);
-  const fin = strategy === 'I' ? markFinal(rows) : new Map();
+  const fin = strategy === 'I' ? mk('f', () => markFinal(rows)) : new Map();
   const finRows = rows.filter(r => fin.get(r.id) && fin.get(r.id).final);
-  const fin2 = strategy === 'I' ? markFinal2(all) : new Map();
+  const fin2 = strategy === 'I' ? mk('f2', () => markFinal2(all)) : new Map();
   const fin2Rows = all.filter(r => fin2.get(r.id) && fin2.get(r.id).final);
-  const fin4 = strategy === 'I' ? markFinal4(all) : new Map();
+  const fin4 = strategy === 'I' ? mk('f4', () => markFinal4(all)) : new Map();
   const fin4Rows = all.filter(r => fin4.get(r.id) && fin4.get(r.id).final);
-  const retro4 = strategy === 'I' ? markFinal4(all, { ignoreSince: true }) : new Map();
+  const retro4 = strategy === 'I' ? mk('r4', () => markFinal4(all, { ignoreSince: true })) : new Map();
   const retro4Rows = all.filter(r => retro4.get(r.id) && retro4.get(r.id).final);
-  const fin5 = strategy === 'I' ? markFinal5(all) : new Map();
+  const fin5 = strategy === 'I' ? mk('f5', () => markFinal5(all)) : new Map();
   const fin5Rows = all.filter(r => fin5.get(r.id) && fin5.get(r.id).final);
-  const retro5 = strategy === 'I' ? markFinal5(all, { ignoreSince: true }) : new Map();
+  const retro5 = strategy === 'I' ? mk('r5', () => markFinal5(all, { ignoreSince: true })) : new Map();
   const retro5Rows = all.filter(r => retro5.get(r.id) && retro5.get(r.id).final);
-  const fin6 = strategy === 'I' ? markFinal6(all) : new Map();
-  const drawMap = strategy === 'I' ? markDraw(all) : new Map();
-  const earlyMap = strategy === 'I' ? markLiquidEarly(all) : new Map();
-  const liqMap = strategy === 'I' ? markLiquid(all) : new Map(), liqRows = all.filter(r => (liqMap.get(r.id) || {}).final);
-  const liqRetro = strategy === 'I' ? (() => { const m = markLiquid(all, { ignoreSince: true }); return all.filter(r => (m.get(r.id) || {}).final); })() : [];
+  const fin6 = strategy === 'I' ? mk('f6', () => markFinal6(all)) : new Map();
+  const drawMap = strategy === 'I' ? mk('draw', () => markDraw(all)) : new Map();
+  const earlyMap = strategy === 'I' ? mk('early', () => markLiquidEarly(all)) : new Map();
+  const liqMap = strategy === 'I' ? mk('liq', () => markLiquid(all)) : new Map(), liqRows = all.filter(r => (liqMap.get(r.id) || {}).final);
+  const liqRetro = strategy === 'I' ? (() => { const m = mk('liqR', () => markLiquid(all, { ignoreSince: true })); return all.filter(r => (m.get(r.id) || {}).final); })() : [];
   const fin6Rows = all.filter(r => fin6.get(r.id) && fin6.get(r.id).final);
-  const retro6 = strategy === 'I' ? markFinal6(all, { ignoreSince: true }) : new Map();
+  const retro6 = strategy === 'I' ? mk('r6', () => markFinal6(all, { ignoreSince: true })) : new Map();
   const retro6Rows = all.filter(r => retro6.get(r.id) && retro6.get(r.id).final);
-  const paper = (mark) => { const f = strategy === 'I' ? mark(all) : new Map(), rt = strategy === 'I' ? mark(all, { ignoreSince: true }) : new Map();
+  const paper = (mark, nm) => { const f = strategy === 'I' ? mk(nm, () => mark(all)) : new Map(), rt = strategy === 'I' ? mk(nm + 'R', () => mark(all, { ignoreSince: true })) : new Map();
     return { map: f, rows: all.filter(r => f.get(r.id) && f.get(r.id).final), retro: all.filter(r => rt.get(r.id) && rt.get(r.id).final) }; };
-  const p8 = paper(markFinal8), p9 = paper(markFinal9);
+  const p8 = paper(markFinal8, 'p8'), p9 = paper(markFinal9, 'p9');
+  await breath();
   // la rilettura eredita l'etichetta F e F3 della prima uscita (stessa partita, stesso esito)
   const firstOf = new Map(rows.map(r => [sigKey(r), r.id]));
-  const fin3 = strategy === 'I' ? markFinal3(rows) : new Map();
+  const fin3 = strategy === 'I' ? mk('f3', () => markFinal3(rows)) : new Map();
   const fin3Rows = rows.filter(r => fin3.get(r.id) && fin3.get(r.id).final);
   const nwRows = rows.filter(r => r.netwin_clv_pct !== null).map(r => ({ clv_pct: r.netwin_clv_pct }));
   const played = isI ? ((await pre.played) || new Map()) : new Map();
@@ -1732,8 +1745,10 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   const checks = isI ? ((await pre.checks) || []) : [];
   // 👥 consenso dei siti italiani (1° novembre 2026): sulle 296 I con chiusura, 4+ siti sopra il giusto = CLV +6,6%;
   // quota oltre l'8% sopra la mediana degli altri siti ("isolata") = vinte sotto le attese. Si mostra e si misura, non filtra.
+  const V2 = V !== undefined && isI && (await pre.tq) && (await pre.tq).ver !== undefined ? `${V}|${(await pre.tq).ver}` : undefined;
   const consOf = r => consensusOf(Number(r.odd), Number(r.fair_prob), r.selection, quotesOf(r));
-  const f2c = strategy === 'I' ? all.filter(r => fin4.get(r.id) && fin4.get(r.id).final && Number(r.odd) <= 3.5).map(r => ({ r, k: consOf(r) })).filter(x => x.k) : [];
+  await breath();
+  const f2c = strategy === 'I' ? memoVer('f2c', V2, () => all.filter(r => fin4.get(r.id) && fin4.get(r.id).final && Number(r.odd) <= 3.5).map(r => ({ r, k: consOf(r) })).filter(x => x.k)) : [];
   const since = T(CONSENSUS.since), consGroup = test => { const l = f2c.filter(x => test(x.k)); const now = l.filter(x => T(x.r.created_at) >= since).map(x => x.r), all2 = l.map(x => x.r);
     return { ...oddsStats(now), results: R.resultStats(now), retro: { ...oddsStats(all2), results: R.resultStats(all2) } }; };
   // ultima lettura di Pinnacle di ogni partita (goal_watch si aggiorna a ogni giro, anche quando il vantaggio e' sparito e non nasce una riga nuova)
@@ -1750,6 +1765,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   try { const ga = require('./guess').peekGuess(pool).ai; wAi = { weights: ga.weights, byContext: ga.byContext, own: ga.own }; } catch (e) { /* senza risultati: pesi uguali */ }
   let eloAi = null; try { const E = require('./elo').peekElo(pool); eloAi = E ? E.of : null; } catch (e) { /* senza storico */ }
   const firstRowOf = new Map(); for (const r of [...all].sort((x, y) => T(x.created_at) - T(y.created_at))) if (!firstRowOf.has(sigKey(r))) firstRowOf.set(sigKey(r), r);
+  await breath();
   const out = {
     ...base, checks, total: stats(rows), netwin: stats(nwRows), byBook, results: R.resultStats(rows), resultsStatus,
     final: strategy === 'I' ? { ...oddsStats(finRows), rules: FINAL, stake: STAKE, expectedEur: expectedEur(finRows), results: R.resultStats(finRows),
@@ -1822,7 +1838,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     try {
       const its = (playedSum && playedSum.items) || [], ids = its.map(x => Number(x.signalId)).filter(Boolean);
       // 17/12: dalla copia in memoria dei segnali (gia' letta per la pagina) invece di un altro viaggio verso il database
-      const want = new Set(ids), sg = ids.length ? new Map((await require('./sigstore').all(pool)).filter(r => want.has(Number(r.id))).map(r => [Number(r.id), r])) : new Map();  TM.b_sg = Date.now() - T0;
+      const want = new Set(ids), sg = ids.length ? new Map((await require('./sigstore').all(pool, r => want.has(Number(r.id)))).map(r => [Number(r.id), r])) : new Map();  TM.b_sg = Date.now() - T0;
       for (const x of its) { const r = sg.get(Number(x.signalId)); x.svago = !!(r && T(x.at) >= T(SVAGO.since) && isSvago({ ...r, play: { odd: Number(x.odd) } }));
         // 🎯 13/12: una Sicura giocata (da quando c'e' il gruppo): la regola sulla quota giocata (il vantaggio puo' essere sceso un po', fino all'1%)
         x.sicura = !!(r && T(x.at) >= T(SIC.since) && isSicura({ ...r, fair_prob: Number(r.fair_prob) * 1.02, play: { odd: Number(x.odd) } }));
@@ -1932,25 +1948,28 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     if (team && team.oceani) { const mo = markOceani(all), t0 = T(OCEANI.since); ruleRows = all.filter(r => (mo.get(r.id) || {}).final && T(r.created_at) >= t0); }
     if (team && team.oceani) out.ruleStats = { ...oddsStats(ruleRows), since: OCEANI.since };
     // 📈 Justice League per movimento del mercato (prima lettura -> chiusura di Pinnacle): quanto valgono quelle che la regola fa saltare
-    { const mo = markOceani(all), part = l => { const res = R.resultStats(l), d = l.filter(r => r.result === 'won' || r.result === 'lost'); return { ...oddsStats(l), results: { ...res, expected: d.reduce((a, r) => a + Number(r.fair_prob || 0), 0) } }; };
+    await breath();
+    out.marketStats = mk('marketStats', () => { const mo = markOceani(all), part = l => { const res = R.resultStats(l), d = l.filter(r => r.result === 'won' || r.result === 'lost'); return { ...oddsStats(l), results: { ...res, expected: d.reduce((a, r) => a + Number(r.fair_prob || 0), 0) } }; };
       const jl = all.filter(r => (mo.get(r.id) || {}).final), mvOf = r => { if (!r.close_pin_h) return null; const p1 = selProb(r), p2 = selProb({ pin_h: r.close_pin_h, pin_d: r.close_pin_d, pin_a: r.close_pin_a }, r.selection); return p1 === null || p2 === null ? null : 100 * (p2 - p1); };
       const withMv = jl.map(r => ({ r, mv: mvOf(r) })).filter(x => x.mv !== null);
-      out.marketStats = { rules: MARKET, against: part(withMv.filter(x => x.mv <= -MARKET.againstPts).map(x => x.r)), other: part(withMv.filter(x => x.mv > -MARKET.againstPts).map(x => x.r)) }; }
+      return { rules: MARKET, against: part(withMv.filter(x => x.mv <= -MARKET.againstPts).map(x => x.r)), other: part(withMv.filter(x => x.mv > -MARKET.againstPts).map(x => x.r)) }; });
     // 🧪 sulla carta (14 novembre): i gruppi fuori dalle ⭐, misurati a parte (da oggi e all'indietro)
     // 14 novembre: qui si leggono TUTTI i segnali, non solo gli ultimi 600 (solo le colonne che servono, senza le quote complete)
-    { const t0 = T(PAPER.since), part = l => { const res = R.resultStats(l), d = l.filter(r => r.result === 'won' || r.result === 'lost'); return { ...oddsStats(l), results: { ...res, expected: d.reduce((a, r) => a + Number(r.fair_prob || 0), 0) } }; };
+    out.paperGroups = mk('paperGroups', () => { const t0 = T(PAPER.since), part = l => { const res = R.resultStats(l), d = l.filter(r => r.result === 'won' || r.result === 'lost'); return { ...oddsStats(l), results: { ...res, expected: d.reduce((a, r) => a + Number(r.fair_prob || 0), 0) } }; };
       const every = all;   // 21/11: la lista legge gia' TUTTI i segnali (niente limite): una seconda lettura era doppia
-      out.paperGroups = PAPER.groups.map(g => { const m = markPaperGroup(every, g), l = every.filter(r => (m.get(r.id) || {}).final);
-        return { key: g.key, name: g.name, rule: g.rule, since: PAPER.since, ...part(l.filter(r => T(r.created_at) >= t0)), retro: part(l) }; }); }
+      return PAPER.groups.map(g => { const m = markPaperGroup(every, g), l = every.filter(r => (m.get(r.id) || {}).final);
+        return { key: g.key, name: g.name, rule: g.rule, since: PAPER.since, ...part(l.filter(r => T(r.created_at) >= t0)), retro: part(l) }; }); });
+    await breath();
     // 💎 Top contro le altre Justice League: su tutte (regole applicate all'indietro, prima lettura) e da quando c'e' il segno
-    { const mo = markOceani(all), jl = all.filter(r => (mo.get(r.id) || {}).final), t0 = T(TOP.since);
+    out.topStats = mk('topStats', () => { const mo = markOceani(all), jl = all.filter(r => (mo.get(r.id) || {}).final), t0 = T(TOP.since);
       const part = l => { const res = R.resultStats(l), d = l.filter(r => r.result === 'won' || r.result === 'lost'); return { ...oddsStats(l), results: { ...res, expected: d.reduce((a, r) => a + Number(r.fair_prob || 0), 0) } }; };
-      out.topStats = { rules: TOP, top: part(jl.filter(isTop)), rest: part(jl.filter(r => !isTop(r))),
-        sinceTop: part(jl.filter(r => isTop(r) && T(r.created_at) >= t0)), sinceRest: part(jl.filter(r => !isTop(r) && T(r.created_at) >= t0)) }; }
+      return { rules: TOP, top: part(jl.filter(isTop)), rest: part(jl.filter(r => !isTop(r))),
+        sinceTop: part(jl.filter(r => isTop(r) && T(r.created_at) >= t0)), sinceRest: part(jl.filter(r => !isTop(r) && T(r.created_at) >= t0)) }; });
     // 🧮 il voto si misura: da quando c'e' (4 novembre, 8:00) per fasce, sui segnali I (ultima lettura)
-    { const t0 = T('2026-11-04T07:00:00Z'), lr = latestRows(all).filter(r => T(r.created_at) >= t0).map(r => ({ r, v: (scoreOf(r, consOf(r)) || {}).vote })).filter(x => x.v !== undefined);
+    out.scoreBands = memoVer('scoreBands', V2, () => { const t0 = T('2026-11-04T07:00:00Z'), lr = latestRows(all).filter(r => T(r.created_at) >= t0).map(r => ({ r, v: (scoreOf(r, consOf(r)) || {}).vote })).filter(x => x.v !== undefined);
       const band = (lo, hi) => { const l = lr.filter(x => x.v >= lo && x.v < hi).map(x => x.r); return { lo, hi, ...oddsStats(l), results: R.resultStats(l) }; };
-      out.scoreBands = [band(65, 101), band(40, 65), band(0, 40)]; }
+      return [band(65, 101), band(40, 65), band(0, 40)]; });
+    await breath();
     out.liquidStar = { rules: LIQUID, ...oddsStats(liqRows.filter(r => Number(r.odd) <= bc.maxOdd)), results: R.resultStats(liqRows.filter(r => Number(r.odd) <= bc.maxOdd)),
       retro: { ...oddsStats(liqRetro.filter(r => Number(r.odd) <= bc.maxOdd)), results: R.resultStats(liqRetro.filter(r => Number(r.odd) <= bc.maxOdd)) } };
     out.bestCheck = winCheck(ruleRows.filter(r => !isCup(r.league) && Number(r.odd) <= bc.maxOdd && !(bc.noAwayThin && isAwayThin(r))));
