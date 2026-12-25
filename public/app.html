@@ -2900,6 +2900,14 @@
     const L = [...LOC, ...OBX]; if (!L.length) return { d, P };
     d = d ? JSON.parse(JSON.stringify(d)) : d; P = P ? JSON.parse(JSON.stringify(P)) : P;
     const K = d && d.pacchetto, D = d && d.doppie, C = d && d.colpaccio && d.colpaccio.today;
+    // ✏️ 25/12: il risultato scritto una volta vale per tutte le giocate sulla stessa partita (stesse squadre, inizio entro 3 giorni e mezzo)
+    const sameM = (a, b) => a && b && a.home === b.home && a.away === b.away && Math.abs(Date.parse(a.commence_time) - Date.parse(b.commence_time)) < 84 * 3600000;
+    const spread = (m, sc, pend) => { const s = signOf(sc); if (!m || !s) return;
+      for (const x of (P && P.items) || []) if (!x.result && sameM(x, m)) { x.score = sc; x.result = SELSIGN[x.selection] === s ? 'won' : 'lost'; x.__pend = pend; x.pnlEur = x.result === 'won' ? (Number(x.odd) - 1) * Number(x.stake) : -Number(x.stake); }
+      for (const x of [...((K && K.mine) || []), ...((K && K.today) || [])]) if (!x.result && sameM(x, m)) { x.score = sc; x.result = SELSIGN[x.selection] === s ? 'won' : 'lost'; x.__pend = pend; }
+      for (const x of (D && D.mine) || []) if (!x.result && sameM(x, m)) { x.score = sc; x.result = String(x.dc).includes(s) ? 'won' : 'lost'; x.__pend = pend; }
+      if (C && Array.isArray(C.legs) && C.legs.some(l => sameM(l, m))) { for (const l of C.legs) if (!l.result && sameM(l, m)) { l.score = sc; l.result = SELSIGN[l.selection] === s ? 'won' : 'lost'; }
+        const r = C.legs.map(l => l.result); C.result = r.includes('lost') ? 'lost' : r.every(x => x === 'won') ? 'won' : null; } };
     for (const o of L) {
       const pend = !o.done;
       if (o.kind === 'pk-played' || o.kind === 'pk-skip') {
@@ -2920,10 +2928,12 @@
         for (const x of (D && D.mine) || []) put(x, s && (String(x.dc).includes(s) ? 'won' : 'lost'));
         if (C && Array.isArray(C.legs)) { for (const l of C.legs) if (l.id == null) put(l, s && (SELSIGN[l.selection] === s ? 'won' : 'lost'));
           const r = C.legs.map(l => l.result); C.result = r.includes('lost') ? 'lost' : r.every(x => x === 'won') ? 'won' : null; }
+        if (!o.patch.clear) spread([...((K && K.mine) || []), ...((K && K.today) || []), ...((D && D.mine) || []), ...((C && C.legs) || [])].find(x => String(x.event_id) === ev), sc, pend);
       } else if (o.kind === 'man-sig') {
         const x = P && (P.items || []).find(y => Number(y.signalId) === Number(o.ref)); if (!x || x.result) continue;
         const s = signOf(o.patch.sc); x.score = o.patch.sc; x.result = SELSIGN[x.selection] === s ? 'won' : 'lost'; x.__pend = pend;
         x.pnlEur = x.result === 'won' ? (Number(x.odd) - 1) * Number(x.stake) : -Number(x.stake);
+        spread(x, o.patch.sc, pend);
       }
     }
     return { d, P };

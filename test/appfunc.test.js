@@ -23,3 +23,11 @@ console.log('app: nessuna funzione doppia: ok');
   assert.strictEqual(mk({ cash: 40, dec: {} }).stakeFor(r({ edge_pct: 6, fair_prob: 0.6, pkStake: 1 }), 'Goldbet', 2), 0, 'gia\' coperta: niente da aggiungere');
   assert.strictEqual(mk({ cash: 145, dec: { vant56: true } }).boostOf(r({ edge_pct: 5.5 }), 2), 0.5, 'la riduzione resta');
   console.log('puntate: un solo aumento e differenza dal pacchetto: ok'); }
+// ✏️ 25/12: risultato scritto una volta sola = tutte le giocate della partita si chiudono subito a schermo (Kouba), la rivincita no
+{ const i = script.indexOf('  function applyLocal('), fn = script.slice(script.indexOf('  const signOf = sc =>'), script.indexOf('  function obxBadge()', i));
+  const run = (o, d, P) => new Function('OBX', 'd', 'P', `let LOC = []; ${fn}; return applyLocal(d, P);`)([o], d, P);
+  const m = { home: 'Benali', away: 'Kouba', commence_time: '2026-12-25T14:00:00Z', selection: 'away', result: null };
+  const D0 = () => ({ manuali: [], pacchetto: { mine: [{ ...m, event_id: 'k', id: 1 }], today: [] }, doppie: { mine: [{ ...m, event_id: 'k', dc: 'X2' }] } }), P0 = () => ({ items: [{ ...m, signalId: 7, odd: 2.5, stake: 5 }, { ...m, signalId: 8, odd: 2, stake: 1, commence_time: '2026-11-20T14:00:00Z' }] });
+  for (const o of [{ kind: 'man-sig', ref: 7, patch: { sc: '0-1' } }, { kind: 'man-ev', ref: 'k', patch: { sc: '0-1' } }]) { const r = run(o, D0(), P0());
+    assert.deepStrictEqual([r.P.items[0].result, r.P.items[0].pnlEur, r.d.pacchetto.mine[0].result, r.d.doppie.mine[0].result, r.P.items[1].result], ['won', 7.5, 'won', 'won', null], o.kind); }
+  console.log('un risultato, tutte le giocate: ok'); }

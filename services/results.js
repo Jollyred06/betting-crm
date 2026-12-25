@@ -233,6 +233,7 @@ async function settleItaliaManual(pool, id, homeGoals, awayGoals, { voided = fal
   for (const r of rows) {
     await pool.query(`UPDATE italia_signals SET result = $2, result_score = $3, settled_at = NOW(), result_src = 'mano', verify = NULL WHERE id = $1`, [r.id, outcome(r.selection, h, a), `${h}-${a}`]);
   }
+  try { await require('./goals').copyFromSignal(pool, s.event_id, s.commence_time, h, a); } catch (e) { /* le altre giocate si chiudono alla prossima lettura */ }
   const mine = rows.find(r => Number(r.id) === Number(id));
   return { updated: rows.length, result: mine ? outcome(mine.selection, h, a) : null, score: `${h}-${a}` };
 }

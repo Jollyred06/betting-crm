@@ -11,6 +11,7 @@ function fakePool(rows) {
     if (/UPDATE goal_watch SET verify = \$2 WHERE/.test(sql)) { W.get(p[0]).verify = JSON.parse(p[1]); return { rowCount: 1 }; }
     if (/UPDATE goal_watch SET result_score = \$2, goals = \$3, result_src = \$4, verify = \$5/.test(sql)) { Object.assign(W.get(p[0]), { result_score: p[1], goals: p[2], result_src: p[3], verify: JSON.parse(p[4]) }); return { rowCount: 1 }; }
     if (/UPDATE goal_watch SET result_score = \$2, goals = \$3, settled_at = NOW\(\), result_src = \$4 WHERE event_id = \$1 AND result_score IS NULL/.test(sql)) { const w = W.get(p[0]); if (w && w.result_score === null) Object.assign(w, { result_score: p[1], goals: p[2], result_src: p[3] }); return { rowCount: 1 }; }
+    if (/SELECT commence_time FROM goal_watch|FROM italia_signals WHERE event_id|UPDATE italia_signals s SET result = NULL/.test(sql)) return { rows: [], rowCount: 0 };   // 25/12: copia sui segnali (provata sotto sul testo delle regole)
     if (/SET result_score = NULL/.test(sql)) { const w = W.get(p[0]); if (w && w.result_src === 'mano') Object.assign(w, { result_score: null, goals: null, result_src: null, verify: null }); return { rowCount: 1 }; }
     throw new Error('query non prevista: ' + sql.slice(0, 80));
   } };

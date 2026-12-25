@@ -205,7 +205,8 @@ async function watch(pool, merged, trio, nowMs = Date.now()) {
 /** Risultati: dai segnali gia' chiusi (stessa partita) e poi le righe Over/Under sulla carta. */
 async function settleGoals(pool) {
   await ensureGoals(pool);
-  await pool.query(`UPDATE goal_watch g SET result_score = s.result_score, goals = split_part(s.result_score, '-', 1)::int + split_part(s.result_score, '-', 2)::int, settled_at = NOW()
+  await pool.query(`UPDATE goal_watch g SET result_score = s.result_score, goals = split_part(s.result_score, '-', 1)::int + split_part(s.result_score, '-', 2)::int, settled_at = NOW(),
+      result_src = CASE WHEN s.result_src = 'mano' THEN 'mano' ELSE g.result_src END   -- 25/12: scritto a mano resta «a mano», finche' non lo conferma quello ufficiale
     FROM italia_signals s WHERE s.event_id = g.event_id AND ${require('./samematch').nearSql('s.commence_time', 'g.commence_time')} AND g.result_score IS NULL AND s.result_score ~ '^[0-9]+-[0-9]+$'`);
   await pool.query(`UPDATE goal_signals x SET goals = g.goals, settled_at = NOW(),
       result = CASE WHEN (x.side = 'over' AND g.goals > x.line) OR (x.side = 'under' AND g.goals < x.line) THEN 'won' ELSE 'lost' END
@@ -233,12 +234,35 @@ async function setManualScore(pool, eventId, homeGoals, awayGoals) {
     const x = (await pool.query(`SELECT result_score FROM goal_watch WHERE event_id = $1`, [String(eventId)])).rows[0];
     const e = new Error(x ? `C'è già il risultato ufficiale: ${x.result_score}` : 'Partita non trovata'); e.status = x ? 409 : 404; throw e;
   }
+  await copyToSignals(pool, eventId, Number(homeGoals), Number(awayGoals));
   return { score: sc };
+}
+/**
+ * ✏️ 25/12 (Christian, Kouba: «il risultato l'ho già scritto!»): un risultato scritto a mano vale per TUTTE le giocate sulla stessa partita,
+ * da qualunque scheda lo scrivi. Qui dal pacchetto (o doppia chance) ai segnali; il contrario lo fa results.settleItaliaManual.
+ * Non tocca mai un risultato ufficiale, ne' la rivincita con lo stesso codice.
+ */
+async function copyToSignals(pool, eventId, h, a) {
+  const w = (await pool.query(`SELECT commence_time FROM goal_watch WHERE event_id = $1`, [String(eventId)])).rows[0]; if (!w) return 0;
+  const M = require('./samematch'), R = require('./results'); await R.ensureResults(pool);
+  const rows = (await pool.query(`SELECT id, selection, commence_time FROM italia_signals WHERE event_id = $1 AND (result IS NULL OR result_src = 'mano') AND commence_time < NOW()`, [String(eventId)])).rows.filter(r => M.near(r.commence_time, w.commence_time));
+  for (const r of rows) await pool.query(`UPDATE italia_signals SET result = $2, result_score = $3, settled_at = NOW(), result_src = 'mano', verify = NULL WHERE id = $1`, [r.id, R.outcome(r.selection, h, a), `${h}-${a}`]);
+  return rows.length;
+}
+/** Dai segnali alle partite viste (pacchetto, doppie chance, doppietta): stesso punteggio, solo se li' manca o era gia' a mano. */
+async function copyFromSignal(pool, eventId, commence, h, a) {
+  await ensureGoals(pool);
+  const q = await pool.query(`UPDATE goal_watch SET result_score = $2, goals = $3, settled_at = NOW(), result_src = 'mano', verify = NULL
+    WHERE event_id = $1 AND (result_score IS NULL OR result_src = 'mano') AND ${require('./samematch').nearSql('commence_time', '$4::timestamptz')}`, [String(eventId), `${h}-${a}`, h + a, commence]);
+  return q.rowCount;
 }
 /** Toglie il risultato scritto a mano (solo se ancora a mano). */
 async function clearManualScore(pool, eventId) {
   await ensureGoals(pool);
   await pool.query(`UPDATE goal_watch SET result_score = NULL, goals = NULL, settled_at = NULL, result_src = NULL, verify = NULL WHERE event_id = $1 AND result_src = 'mano'`, [String(eventId)]);
+  // 25/12: toglierlo vale per tutte le giocate della partita (se no la lettura dopo lo ricopierebbe dai segnali)
+  await pool.query(`UPDATE italia_signals s SET result = NULL, result_score = NULL, settled_at = NULL, result_src = NULL, verify = NULL FROM goal_watch g
+    WHERE g.event_id = $1 AND g.result_score IS NULL AND s.event_id = g.event_id AND ${require('./samematch').nearSql('s.commence_time', 'g.commence_time')} AND s.result_src = 'mano' AND s.verify IS NULL AND s.result IN ('won', 'lost')`, [String(eventId)]);
   return { ok: true };
 }
 /** Risultato ufficiale arrivato: se c'era quello a mano lo controlla (uguale: ok; diverso: vale l'ufficiale e resta l'avviso), altrimenti lo scrive. */
@@ -386,4 +410,4 @@ async function getGoals(pool, env = process.env) {
 }
 
 module.exports = { ouEdges, saveEdges, valangaOdds, OU_MARKETS, FORMULA, RULES, VALANGA, GSTAR, REFERENCE, fair1x2, expGoals, isValanga, noVig2, goalsOf, sideWon, parseTotals, findGoalSignals, overStats,
-  ensureGoals, watch, settleGoals, pendingWatch, setWatchScore, setManualScore, clearManualScore, officialScore, recentCorrections, manualIds, scanTotals, ouCheck, getGoals };
+  ensureGoals, watch, settleGoals, pendingWatch, setWatchScore, setManualScore, copyToSignals, copyFromSignal, clearManualScore, officialScore, recentCorrections, manualIds, scanTotals, ouCheck, getGoals };
