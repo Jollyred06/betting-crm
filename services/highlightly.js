@@ -247,6 +247,8 @@ async function ensureAll(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS iab_results (day DATE NOT NULL, league TEXT, home TEXT NOT NULL, away TEXT NOT NULL, hg SMALLINT NOT NULL, ag SMALLINT NOT NULL,
     kickoff TIMESTAMPTZ, PRIMARY KEY (day, home, away))`);
   await pool.query(`CREATE TABLE IF NOT EXISTS iab_days (day DATE PRIMARY KEY, n INT, pages INT, at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  // 🎯 25/12: tiri in porta e xG delle partite finite (services/tiri.js), per IA Bet
+  await pool.query(`ALTER TABLE iab_results ADD COLUMN IF NOT EXISTS hl_id BIGINT, ADD COLUMN IF NOT EXISTS hst SMALLINT, ADD COLUMN IF NOT EXISTS ast SMALLINT, ADD COLUMN IF NOT EXISTS hxg REAL, ADD COLUMN IF NOT EXISTS axg REAL, ADD COLUMN IF NOT EXISTS stat_at TIMESTAMPTZ`);
   allReady = true;
 }
 const leagueName = m => { const l = m && (m.league || m.competition); const c = m && m.country; const n = (l && (l.name || l.displayName)) || ''; const cn = (c && (c.name || c)) || (l && l.country && (l.country.name || l.country)) || '';
@@ -257,7 +259,7 @@ function allFinished(matches) {
   for (const m of matches || []) {
     const sc = finalScore(m), h = nameOf(m.homeTeam), a = nameOf(m.awayTeam); if (!sc || !h || !a) continue;
     const [hg, ag] = sc.split('-').map(Number), ko = m.date || m.startDate || null;
-    out.push({ league: leagueName(m) || null, home: h, away: a, hg, ag, kickoff: ko && Number.isFinite(Date.parse(ko)) ? new Date(ko).toISOString() : null });
+    out.push({ league: leagueName(m) || null, home: h, away: a, hg, ag, kickoff: ko && Number.isFinite(Date.parse(ko)) ? new Date(ko).toISOString() : null, id: Number.isSafeInteger(Number(m.id)) && Number(m.id) > 0 ? Number(m.id) : null });
   }
   return out;
 }
@@ -266,10 +268,11 @@ async function saveAll(pool, day, matches) {
   let L = allFinished(matches);
   // si tengono i campionati dove gioca almeno una squadra che il CRM vede da Pinnacle (tutte le partite di quel campionato: servono anche gli avversari)
   try { const rel = await require('./iabet').relevantFn(pool), keep = new Set(); for (const x of L) if (!keep.has(x.league) && (rel(x.home) || rel(x.away))) keep.add(x.league); L = L.filter(x => keep.has(x.league)); } catch (e) { /* senza filtro */ }
+  const una = new Set(); L = L.filter(x => { const k = x.home + '|' + x.away; if (una.has(k)) return false; una.add(k); return true; });   // la stessa partita su due pagine
   if (!L.length) { await pool.query(`INSERT INTO iab_days (day, n, pages) VALUES ($1, 0, $2) ON CONFLICT (day) DO UPDATE SET n = GREATEST(iab_days.n, 0), pages = EXCLUDED.pages, at = NOW()`, [day, matches.pages || 1]); return 0; }
-  await pool.query(`INSERT INTO iab_results (day, league, home, away, hg, ag, kickoff)
-    SELECT $1::date, * FROM unnest($2::text[], $3::text[], $4::text[], $5::smallint[], $6::smallint[], $7::timestamptz[]) ON CONFLICT (day, home, away) DO NOTHING`,
-    [day, L.map(x => x.league), L.map(x => x.home), L.map(x => x.away), L.map(x => x.hg), L.map(x => x.ag), L.map(x => x.kickoff)]);
+  await pool.query(`INSERT INTO iab_results (day, league, home, away, hg, ag, kickoff, hl_id)
+    SELECT $1::date, * FROM unnest($2::text[], $3::text[], $4::text[], $5::smallint[], $6::smallint[], $7::timestamptz[], $8::bigint[]) ON CONFLICT (day, home, away) DO UPDATE SET hl_id = EXCLUDED.hl_id WHERE iab_results.hl_id IS NULL`,
+    [day, L.map(x => x.league), L.map(x => x.home), L.map(x => x.away), L.map(x => x.hg), L.map(x => x.ag), L.map(x => x.kickoff), L.map(x => x.id)]);
   await pool.query(`INSERT INTO iab_days (day, n, pages) VALUES ($1, $2, $3) ON CONFLICT (day) DO UPDATE SET n = GREATEST(iab_days.n, EXCLUDED.n), pages = EXCLUDED.pages, at = NOW()`, [day, L.length, matches.pages || 1]);
   return L.length;
 }

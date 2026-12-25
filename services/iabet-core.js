@@ -182,6 +182,26 @@ function build(rows, { P = P0, nowMs = Date.now(), evalDays = 30 } = {}) {
   return { S, W, preds, eval: ev, trained: train.length, matches: list.length };
 }
 
+/**
+ * 🎯 25/12: i tiri e gli xG letti da Highlightly servono davvero? Due IA Bet uguali, una con e una senza quei dati, sulle stesse partite
+ * (previsioni fatte sempre PRIMA di ogni partita): solo quelle dove almeno una squadra aveva gia' dati nuovi. Puro.
+ */
+function provaTiri(rows, opts, minimo = 200) {
+  const mine = rows.filter(r => r.hl); if (mine.length < minimo) return null;
+  const from = new Map(); for (const r of mine) for (const k of [r.hk, r.ak]) if (!(from.get(k) <= r.t)) from.set(k, r.t);
+  const nowMs = (opts && opts.nowMs) || Date.now(), cut = nowMs - ((opts && opts.evalDays) || 30) * DAY;
+  const test = rows.filter(r => r.ev && r.t >= cut && ((from.get(r.hk) < r.t) || (from.get(r.ak) < r.t))); if (!test.length) return null;
+  const senza = rows.map(r => (r.hl ? { ...r, ...(r.hlS ? { hst: null, ast: null } : {}), ...(r.hlX ? { xgh: null, xga: null } : {}) } : r)), ids = new Set(test.map(r => r.ev));
+  const P = L => new Map(build(L, opts).preds.filter(p => ids.has(p[0]))), A = P(rows), B = P(senza);
+  const o = { dati: mine.length, n: 0, con: 0, senza: 0, llCon: 0, llSenza: 0 };
+  for (const r of test) {
+    const a = A.get(r.ev), b = B.get(r.ev); if (!a || !b || !a.known || !b.known) continue;
+    const y = r.hg > r.ag ? 'home' : r.hg === r.ag ? 'draw' : 'away', v = p => Math.max(1e-6, y === 'home' ? p.h : y === 'draw' ? p.d : p.a);
+    o.n++; if (pickOf(a) === y) o.con++; if (pickOf(b) === y) o.senza++; o.llCon -= Math.log(v(a)); o.llSenza -= Math.log(v(b));
+  }
+  return o.n ? o : null;
+}
+
 /** Previsione di una partita futura con lo stato finale. */
 function predict(S, W, { hk, ak, league, t }) {
   const x = features(S, { hk, ak, league, t }), p = combine(W, x);
@@ -193,4 +213,4 @@ const pack = S => ({ P: S.P, teams: [...S.teams], leagues: [...S.leagues], table
 const unpack = o => ({ P: o.P, teams: new Map(o.teams), leagues: new Map(o.leagues), tables: new Map((o.tables || []).map(([k, v]) => [k, { last: v.last, teams: new Map(v.teams) }])), h2h: new Map(o.h2h || []) });
 const pickOf = p => (!p ? null : p.h >= p.d && p.h >= p.a ? 'home' : p.a >= p.d ? 'away' : 'draw');
 
-module.exports = { P0, teamKey, probs, newState, features, update, combine, fitCombiner, build, predict, pack, unpack, pickOf, standing, compOf, isCup };
+module.exports = { provaTiri, P0, teamKey, probs, newState, features, update, combine, fitCombiner, build, predict, pack, unpack, pickOf, standing, compOf, isCup };

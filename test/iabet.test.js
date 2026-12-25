@@ -29,7 +29,7 @@ assert.ok(tr.rows.some(x => x.ev === 'e1' && x.pin) && !tr.rows.some(x => x.ev =
 // Highlightly: solo le partite finite, nella forma giusta
 const hl = H.allFinished([{ homeTeam: { name: 'Alfa' }, awayTeam: { name: 'Beta' }, date: '2026-12-10T15:00:00Z', league: { name: 'Liga' }, country: { name: 'Spain' }, state: { description: 'Finished', score: { current: '2 - 1' } } },
   { homeTeam: { name: 'X' }, awayTeam: { name: 'Y' }, state: { description: 'Not started' } }]);
-assert.deepStrictEqual(hl, [{ league: 'Spain - Liga', home: 'Alfa', away: 'Beta', hg: 2, ag: 1, kickoff: '2026-12-10T15:00:00.000Z' }]);
+assert.deepStrictEqual(hl, [{ league: 'Spain - Liga', home: 'Alfa', away: 'Beta', hg: 2, ag: 1, kickoff: '2026-12-10T15:00:00.000Z', id: null }]);
 // 19/12 sera: classifica e motivazione, coppa, testa a testa, xG
 {
   const C2 = require('../services/iabet-core'), S2 = C2.newState(), T10 = ['a1','a2','a3','a4','a5','a6','a7','a8','a9','b0'];

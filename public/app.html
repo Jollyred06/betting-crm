@@ -1480,6 +1480,13 @@
   }
   const liveDay = t => { const d = t ? new Date(t) : null; return d && !isNaN(d) ? d.toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric', timeZone: 'Europe/Rome' }) : '15/11'; };
   // 🤖 20/12 sera: la scheda di IA Bet (l'unica IA): quante ne indovina contro Pinnacle, cosa guarda, quanto conosce
+  // 🎯 25/12: tiri e xG raccolti con le richieste gratuite che avanzano, e se servono davvero (stesse partite, con e senza)
+  function tiriLine(t, S) {
+    if (!t) return '';
+    const p = S.prova, pc = v => num(100 * v / p.n, 1) + '%';
+    const esito = !p || p.n < 200 ? 'Il confronto con e senza questi dati arriva quando ce ne sono abbastanza.' : `Prova sulle stesse ${num(p.n, 0)} partite: con questi dati ne indovina il <b>${pc(p.con)}</b>, senza il <b>${pc(p.senza)}</b>.`;
+    return `<p class="muted" style="font-size:13.5px;margin:6px 0 0">🎯 <b>Tiri e xG in raccolta:</b> ${t.lette ? `${num(t.conDati, 0)} ${t.conDati === 1 ? 'partita' : 'partite'} con i dati su ${num(t.lette, 0)} controllate` : 'si parte con le prossime partite finite'}, fino a ${t.alGiorno} al giorno. ${esito}</p>`;
+  }
   function iaBetCard(JG) {
     const S = JG && JG.iaBet; if (!S) return '';
     const E = S.exam, sx = JG.sboExam;
@@ -1489,6 +1496,7 @@
       ${tiles}
       <p class="muted" style="font-size:13.5px;margin:6px 0 0">${E ? `Esiti indovinati negli ultimi ${E.days} giorni, su ${num(E.n, 0)} partite che conosce. Quando non è d'accordo con Pinnacle: ha ragione IA Bet ${E.iaRightWhenDiff} volte, Pinnacle ${E.pinRightWhenDiff}. Conosce il ${E.coveragePct}% delle partite che vedi.` : 'L\'esame parte appena conosce abbastanza partite.'}
       Impara da ${num(S.matches || 0, 0)} partite${S.withXg ? `, ${num(S.withXg, 0)} con gli xG` : ''}, e cresce ogni giorno con tutte quelle lette.</p>
+      ${tiriLine(JG.tiri, S)}
       <p class="muted" style="font-size:13.5px;margin:6px 0 0">Come si usa: è il terzo giudice nella riga ⚖️ di ogni ⭐ (Pinnacle · 🅢 SBOBet · 🤖 IA Bet). Le puntate cambiano solo con le ⚡ Decisioni (per esempio «⭐ con IA Bet contro»).</p></details>`;
   }
   function guessCard(G) {
