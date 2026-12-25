@@ -85,10 +85,12 @@ function choose(cands, need, used = [], { book = null } = {}) {
  * vale quella del segnale (misurata alla chiusura). Se risulta segnata da tutte e due le parti sullo stesso sito e con la stessa
  * puntata, conta una volta sola in giocate, saldi e conto del mese. Nel database non si cancella niente.
  */
-const SIG_COL = `(SELECT json_agg(json_build_object('book', b.book, 'stake', b.stake)) FROM played_bets b JOIN italia_signals s ON s.id = b.signal_id WHERE s.event_id = p.event_id AND s.selection = p.selection AND ${require('./samematch').nearSql('s.commence_time', 'p.commence_time')}) AS sig_bets`;
+const SIG_COL = `(SELECT json_agg(json_build_object('book', b.book, 'stake', b.stake, 'odd', b.odd, 'at', b.created_at)) FROM played_bets b JOIN italia_signals s ON s.id = b.signal_id WHERE s.event_id = p.event_id AND s.selection = p.selection AND ${require('./samematch').nearSql('s.commence_time', 'p.commence_time')}) AS sig_bets`;
 const bk = x => { const k = String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return k === '888sportit' ? '888sport' : k; };
 /** Puro: la riga del pacchetto e' la stessa giocata gia' segnata sul segnale? */
-const isDup = r => Number(r.played_stake) > 0 && (r.sig_bets || []).some(b => bk(b.book) === bk(r.book) && Math.abs(Number(b.stake) - Number(r.played_stake)) < 0.005);
+const isDup = r => Number(r.played_stake) > 0 && (r.sig_bets || []).some(b => bk(b.book) === bk(r.book) && Math.abs(Number(b.stake) - Number(r.played_stake)) < 0.005
+  // 25/12: e segnate insieme (stessa quota, entro mezz'ora). Chi aggiunge 1 € piu' tardi sulla ⭐ ha fatto due giocate vere
+  && (b.odd == null || Math.abs(Number(b.odd) - Number(r.played_odd)) < 0.005) && (!b.at || !r.played_at || Math.abs(Date.parse(b.at) - Date.parse(r.played_at)) < 30 * 60000));
 /** Puro: toglie dal pacchetto di oggi le partite che Oggi mostra gia' come segnale (da giocare, giocate o scartate). */
 function mergeSignals(K, recent, shownIds) {
   if (!K) return K;

@@ -1602,14 +1602,18 @@
   let BANK = null, KELLY = null, KCAL = null;   // KCAL (3/12): quanto vantaggio resta alla chiusura per fascia, dai dati   // KELLY: la cassa dichiarata per Kelly (21/11); se c'e', comanda lei
   // 7/12 (Christian: "puntare di piu' dove si puo'" → "voglio solo quest'ultimo"): ⭐ a quota 2,50–3 +25% quando la fascia e' confermata
   // a 100 partite (resa e valore alla chiusura positivi). Lo decide il server (d.boost2530.active); il tetto del 2% della cassa resta.
-  const boostOf = (r, odd) => (BOOST2530 && BOOST2530.active && r && r.best && !r.planB && !r.svago && Number(odd) >= 2.5 && Number(odd) <= 3 ? BOOST2530.factor : 1)
-    // ⚡ 17/12: ⭐ favorita con vantaggio 8–12% +25%, se Christian applica la decisione (il tetto della cassa resta)
-    * (DEC.tre_accordo && r && r.best && !r.planB && !r.svago && treAccordo(r) ? 1.25 : 1)   // ⚖️ 19/12: tutti e tre i giudici d'accordo, se applicata
-    * (DEC.fav812 && r && r.best && !r.planB && !r.svago && isFav(r) && r.selection !== 'draw' && Number(r.edge_pct) >= 8 && Number(r.edge_pct) < 12 ? 1.25 : 1)
-    * (r && r.sicPick && !r.best ? 1.25 : 1)
-    // 📶 20/12: puntata in proporzione al vantaggio, se Christian applica le decisioni (⭐ 5–6% all'1%, dal 12% +25%)
-    * (DEC.vant56 && r && r.best && !r.planB && !r.svago && Number(r.edge_pct) < 6 ? 0.5 : 1)
-    * (DEC.vant12 && r && r.best && !r.planB && !r.svago && Number(r.edge_pct) >= 12 ? 1.25 : 1);   // 🎯 20/12 (Christian: «fai gli altri punti»): le Sicure al 2,5% della cassa (le ⭐ restano al 2%)
+  // ⚖️ 25/12 (Christian: «Prepara», ⭐ da 5 € invece di 4): gli aumenti NON si sommano piu'. Se ne valgono due (quota 2,50–3 e vantaggio 8–12%)
+  // conta il piu' alto: 2% × 1,25 = 2,5% della cassa al massimo. La riduzione (⭐ 5–6%, se applicata) resta.
+  function boostsOf(r, odd) {
+    const star = !!(r && r.best && !r.planB && !r.svago), e = Number(r && r.edge_pct), L = [];
+    if (star && BOOST2530 && BOOST2530.active && Number(odd) >= 2.5 && Number(odd) <= 3) L.push([Number(BOOST2530.factor) || 1, 'quota tra 2,50 e 3']);
+    if (star && DEC.fav812 && isFav(r) && r.selection !== 'draw' && e >= 8 && e < 12) L.push([1.25, 'favorita con vantaggio 8–12%']);
+    if (star && DEC.vant12 && e >= 12) L.push([1.25, 'vantaggio dal 12%']);
+    if (star && DEC.tre_accordo && treAccordo(r)) L.push([1.25, 'i tre giudici sono d\'accordo']);
+    if (r && r.sicPick && !r.best) L.push([1.25, '🎯 Sicura']);   // 20/12: le Sicure al 2,5% della cassa
+    return L.sort((a, b) => b[0] - a[0]);
+  }
+  const boostOf = (r, odd) => { const L = boostsOf(r, odd), cut = DEC.vant56 && r && r.best && !r.planB && !r.svago && Number(r.edge_pct) < 6 ? 0.5 : 1; return (L.length ? L[0][0] : 1) * cut; };
   function stakeOf(odd, p, bank = BANK, boost = 1) {
     odd = Number(odd); p = Number(p);
     // 21/11 sera (backup): il valore annunciato al 2-4% alla chiusura vale ~1,8% -> Kelly lo conta al 60%; dal 4% in su all'85%
@@ -1638,7 +1642,14 @@
     if (bud && bud.dayCap && !r.played && st > (Number(bud.dayCapLeft) || 0) + 1e-9) out.push(`🧱 Tetto di oggi: in gioco al massimo ${money(bud.dayCap)} (${bud.dayCapPct || 10}% della cassa), restano ${money(bud.dayCapLeft || 0)}: ${bud.dayCapLeft >= 1 ? 'punta al massimo quello' : 'per oggi basta'}`);
     return out.length ? `<div class="stakebox warnbox" style="font-size:14px">${out.join('<br>')}</div>` : '';
   }
+  // 25/12: se la stessa partita e' gia' giocata dal pacchetto (r.pkStake €), si aggiunge solo la differenza: il totale resta quello della ⭐
   function stakeLine0(r) {
+    const h = stakeLineFull(r), had = Number(r.pkStake) || 0, m = had > 0 ? /Punta <b>([\d.,]+) €/.exec(h) : null; if (!m) return h;
+    const full = Number(m[1].replace(/\./g, '').replace(',', '.')), add = Math.max(0, Math.round((full - had) * 100) / 100);
+    if (!(add > 0)) return `<div class="stakebox">✅ <b>Hai già ${money(had)} su questa</b> dal pacchetto: basta così, non aggiungere altro</div>`;
+    return h.replace(m[0], `Punta <b>${num(add, add % 1 ? 2 : 0)} €`).replace(/<\/div>$/, `<small style="display:block">📦 Hai già ${money(had)} dal pacchetto: aggiungi solo la differenza (totale ${money(full)})</small></div>`);
+  }
+  function stakeLineFull(r) {
     // 22/11: la probabilita' e' quella di adesso (la stessa di "Vince il X%"), non quella del momento del segnale: con la quota scesa
     // Kelly dava 0 e la scheda diceva "punta 0,01 €"
     const odd = r.play ? r.play.odd : r.odd, pNow = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : r.fair_prob, bf = boostOf(r, odd), s = stakeOf(odd, pNow, BANK, bf);
@@ -1660,7 +1671,7 @@
       if (r.sicPick && !r.best && earlyOf(r) && !DEC.presto_sic) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">🕐 presto: più di 6 ore al via. Si può aspettare: sotto le 6 ore torna alla puntata normale, se la quota regge (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
       if (r.best && risky(r)) return `<div class="stakebox warnbox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${riskWhy(r) === 'early' ? '🕐 presto: più di 6 ore al via. Si può aspettare: sotto le 6 ore torna alla puntata normale, se la quota regge' : riskWhy(r) === 'gr' ? `${r.__gr}ª ⭐ dello stesso girone oggi` : riskWhy(r) === 'sbo' ? `🅢 SBOBet non è d'accordo (vantaggio ${num(r.sbo_edge, 1)}% contro SBOBet)` : riskWhy(r) === 'sera' ? '🌙 calcio d\'inizio dalle 18 (decisione applicata)' : riskWhy(r) === 'iab' ? '🤖 IA Bet non è d\'accordo (decisione applicata)' : riskWhy(r) === 'pin' ? '📉 Pinnacle non conferma la scelta (decisione applicata)' : 'trovata a meno di 2 ore dal via'}: 1 € fisso finché non si sa se rendono (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
       if (r.best && (!isFav(r) || draw)) return `<div class="stakebox">💶 Punta <b>${num(mn || 1, 0)} €</b><small class="muted tnum">${draw ? 'pareggio' : 'non favorita'}: puntata minima (il ${STAKE_PCT}% sarebbe ${num(s, 2)} €)</small></div>`;
-      return `<div class="stakebox">💶 Punta <b>${num(st, st % 1 ? 2 : 0)} €</b>${bf > 1 ? `<small class="pos" style="display:block">💪 fascia 2,50–3 confermata: +${num((bf - 1) * 100, 0)}%</small>` : ''}<small class="muted tnum">${STAKE_PCT}% della cassa di ${num(KELLY, 0)} €${STAKE_PCT < 2 ? ' (🧯 freno: cassa 20% sotto il massimo)' : ''}${Math.abs(st - s) > 0.004 ? ` (${num(s, 2)} €, arrotondato all'euro)` : ''}${mn && s < mn ? ` · il ${STAKE_PCT}% sarebbe ${num(s, 2)} €, su ${esc(bk)} il minimo è ${num(mn, mn < 1 ? 2 : 0)} €` : ''}</small>${cashWarn(bk, st)}</div>`; }
+      return `<div class="stakebox">💶 Punta <b>${num(st, st % 1 ? 2 : 0)} €</b>${bf > 1 ? `<small class="pos" style="display:block">💪 +${num((bf - 1) * 100, 0)}%: ${esc((boostsOf(r, odd)[0] || [])[1] || '')}</small>` : ''}<small class="muted tnum">${STAKE_PCT}% della cassa di ${num(KELLY, 0)} €${STAKE_PCT < 2 ? ' (🧯 freno: cassa 20% sotto il massimo)' : ''}${Math.abs(st - s) > 0.004 ? ` (${num(s, 2)} €, arrotondato all'euro)` : ''}${mn && s < mn ? ` · il ${STAKE_PCT}% sarebbe ${num(s, 2)} €, su ${esc(bk)} il minimo è ${num(mn, mn < 1 ? 2 : 0)} €` : ''}</small>${cashWarn(bk, st)}</div>`; }
     return `<small class="muted tnum" style="display:block;margin-top:2px">💶 Punta <b>${num(Math.max(1, Math.round(s)), 0)} €</b> · ${BANK && BANK >= 300 ? '¼ Kelly sulla cassa di ' + num(BANK, 0) + ' €, massimo 2%' : '2 € fissi finché la cassa è sotto i 300 €' + (BANK ? ' (ora ' + num(BANK, 0) + ' €)' : '')}</small>`;
   }
   function probLine(r) {
@@ -1711,7 +1722,8 @@
   const riskWhy = r => !r ? '' : r.__early && !DEC.presto_star ? 'early' : r.__gr > 3 && !DEC.girone4 ? 'gr' : r.__soon && !DEC.late2h ? 'soon' : sboContro(r) ? 'sbo' : seraOf(r) ? 'sera' : iabContro(r) ? 'iab' : pinContro(r) ? 'pin' : '';
   const risky = r => !!riskWhy(r);   // 8/12: ⭐ in coda (4ª dello stesso girone o trovata a meno di 2 ore): 1 € fisso
   const pinContro = r => !!(DEC.pin_contro && r && r.pinRise != null && Number(r.pinRise) < 1);   // 📉 19/12: se applicata in ⚡ Decisioni
-  function stakeFor(r, bk, odd) {
+  function stakeFor(r, bk, odd) { const k = stakeFull(r, bk, odd), had = Number(r && r.pkStake) || 0; return k && had > 0 ? Math.max(0, Math.round((k - had) * 100) / 100) : k; }
+  function stakeFull(r, bk, odd) {
     const mn = BOOK_MIN[String(bk || '').toLowerCase()] || 1, draw = r.selection === 'draw' || r.pick === 'X';
     if (!KELLY || r.planB || (r.svago && !r.sicPick) || (r.best && (!isFav(r) || draw)) || (r.best && risky(r)) || (r.sicPick && earlyOf(r) && !DEC.presto_sic)) return mn;   // 16/12: anche le Sicure 🕐 presto a 1 €   // 13/12: niente piu' 1 € sopra il 12%
     const pNow = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : r.fair_prob, k = stakeOf(odd, pNow, BANK, boostOf(r, odd));
@@ -1763,7 +1775,7 @@
     if (r.sicWarn) return r.sicWarn;   // 🎯 13/12
     if (r.market && r.market.dir === 'contro') return 'il mercato si è girato contro';
     const cur = r.play ? r.play.odd : r.odd; if (r.min_odd && cur < r.min_odd) return `la quota è scesa sotto ${num(r.min_odd, 2)}`;
-    if (!r.svago || r.best) { const h = stakeLine0(r); if (/niente valore adesso/.test(h)) return 'adesso non ha più valore'; }
+    if (!r.svago || r.best) { const h = stakeLine0(r); if (/niente valore adesso/.test(h)) return 'adesso non ha più valore'; if (/basta così/.test(h)) return `hai già ${money(r.pkStake)} su questa dal pacchetto: basta così`; }
     return null;
   }
   // 29/11 (Christian: "troppe informazioni"): il perché in 3-4 righe semplici, senza riquadri ne' etichette
@@ -1840,7 +1852,7 @@
     // 6/12 (Christian: "quando gioco vado di fretta: sito, quota, euro devono essere chiarissimi"): le tre cose da fare in tre caselle
     // grandi (quanto, dove, quota minima), sotto il secondo sito e l'orario. La puntata si ricorda per "Ho giocato" (prima era sempre 1 €).
     if (!no && !r.played && !r.skipped) stakeShown[r.id] = { book, odd: Number(r.play ? r.play.odd : r.odd), stake: stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1 };
-    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b${String(book).length > 7 ? ' style="font-size:18px"' : String(book).length > 5 ? ' style="font-size:21px"' : ''}>${esc(book)}</b></div><div${/💪/.test(full) ? ' class="boost"' : ''}><small>Punta${/💪/.test(full) ? ' · 💪 +25%' : ''}</small><b${String(stake || '1').length > 3 ? ' style="font-size:17px"' : String(stake || '1').length > 2 ? ' style="font-size:19px"' : ''}>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${r.__soon && !(r.__gr > 3) ? `<div class="fragile">🔬 Trovata a meno di 2 ore dal via: 1 € fisso e in coda (finora quelle così hanno reso meno), giocala dopo le altre</div>` : ''}${r.__gr > 3 ? `<div class="fragile">🔬 ${r.__gr}ª ⭐ di ${esc(r.league || 'questo girone')} oggi: 1 € fisso e in coda (dalla 4ª dello stesso girone hanno reso meno), giocala dopo le altre</div>` : ''}${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `⏰ gioca tra le ${from} e le ${until}`}</span>${(r.best || r.sicPick) && earlyOf(r) ? `<br><span class="muted">🕐 <b>presto</b>: 1 € adesso, la puntata piena torna sotto le 6 ore (dalle ${hm(t - 6 * 3600000)})</span>` : ''}${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
+    const play = no || r.played || r.skipped ? '' : `<div class="pgrid"><div class="what"><small>Cosa giocare</small><b><span class="sign">${esc(r.pick)}</span><span class="wt">${esc(what)}</span></b></div><div class="bk"><small>Gioca su</small><b${String(book).length > 7 ? ' style="font-size:18px"' : String(book).length > 5 ? ' style="font-size:21px"' : ''}>${esc(book)}</b></div><div${/💪/.test(full) ? ' class="boost"' : ''}><small>Punta${/💪/.test(full) ? ' · 💪 +25%' : ''}</small><b${String(stake || '1').length > 3 ? ' style="font-size:17px"' : String(stake || '1').length > 2 ? ' style="font-size:19px"' : ''}>${stake || '1'} €</b></div><div class="min"><small>Minimo</small><b>${num(r.min_odd || (r.play ? r.play.odd : r.odd), 2)}</b></div></div>${r.pkStake > 0 && stake ? `<div class="pinup">📦 Hai già <b>${money(r.pkStake)}</b> su questa dal pacchetto: aggiungi solo <b>${stake} €</b></div>` : ''}${r.__soon && !(r.__gr > 3) ? `<div class="fragile">🔬 Trovata a meno di 2 ore dal via: 1 € fisso e in coda (finora quelle così hanno reso meno), giocala dopo le altre</div>` : ''}${r.__gr > 3 ? `<div class="fragile">🔬 ${r.__gr}ª ⭐ di ${esc(r.league || 'questo girone')} oggi: 1 € fisso e in coda (dalla 4ª dello stesso girone hanno reso meno), giocala dopo le altre</div>` : ''}${cushionOf(r) < 0.04 ? `<div class="fragile">🐢 Quota solo <b>+${num(100 * cushionOf(r), 1)}%</b> sopra il minimo: scende in fretta, giocala per ultima</div>` : ''}<div class="ostake pafter">${secondBook(r).replace(/^<br>/, '')}${secondBook(r) ? '<br>' : ''}<span class="muted">${isNow(r) ? `⏱️ entro le ${until}` : `⏰ gioca tra le ${from} e le ${until}`}</span>${(r.best || r.sicPick) && earlyOf(r) ? `<br><span class="muted">🕐 <b>presto</b>: 1 € adesso, la puntata piena torna sotto le 6 ore (dalle ${hm(t - 6 * 3600000)})</span>` : ''}${r.snaiBonus ? '<br>🎁 <b>su Snai</b> per consumare il bonus entro il 14/12' : ''}</div>${warn}`;
     const why = `<details class="why"><summary>perché</summary>${whyMini(r, full)}</details>`;
     // 8/12 sera: tolta la riga 📚 dello storico del campionato. Backup del 8/12: su 40 campionati con 30+ partite nessuno si
     // scosta davvero da Pinnacle e chi va male nella prima meta' non va male nella seconda (correlazione -0,13): era rumore.

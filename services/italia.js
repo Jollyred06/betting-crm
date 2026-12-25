@@ -1909,6 +1909,9 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 🎈 Svago: le prossime partite (al massimo 5 in lista), solo se giocabili sui tuoi siti e non gia' nelle ⭐
     // 23/12: se l'hai gia' giocata dal pacchetto, la stessa partita con lo stesso esito non si ripropone come 🎈
     const pkDone = new Set([...((out.pacchetto || {}).today || []), ...((out.pacchetto || {}).mine || [])].filter(x => x.played_stake > 0).map(x => `${x.event_id}|${x.selection}`));
+    // 25/12 (Kouba: 1 € dal pacchetto a 2,10 e poi 5 € come ⭐ a 2,50): la scheda sa quanto hai gia' messo su questa partita
+    { const M = require('./samematch'), pkP = [...((out.pacchetto || {}).today || []), ...((out.pacchetto || {}).mine || [])].filter(x => x.played_stake > 0);
+      for (const r of out.recent) { const x = r.played ? null : pkP.find(p => p.event_id === r.event_id && p.selection === r.selection && M.near(p.commence_time, r.commence_time)); if (x) r.pkStake = Number(x.played_stake); } }
     const svagoOk = r => r.svago && !r.sicura && !pkDone.has(`${r.event_id}|${r.selection}`) && !bestSet.has(r.id) && r.play && !r.played && !r.skipped && T(r.commence_time) > nowV && !(r.market && r.market.dir === 'contro') && !budget.stopped;
     // 22/11/2026 (Christian: "lo Svago sembra instabile"): una partita entrata nella lista ci RESTA finche' non la giochi, la scarti o
     // inizia. Prima spariva e ricompariva quando la quota si muoveva (fuori dallo Svago se il sito pagava un po' meno o il favorito cambiava).

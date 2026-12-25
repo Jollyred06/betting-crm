@@ -76,6 +76,10 @@ assert.strictEqual(new Set(W.legs.map(l => W.book)).size, 1);
   assert.ok(P.isDup({ ...row, sig_bets: S1 })); assert.ok(!P.isDup({ ...row, sig_bets: null }));
   assert.ok(!P.isDup({ ...row, sig_bets: [{ book: 'Snai', stake: 1 }] }), 'altro sito: due giocate vere'); assert.ok(!P.isDup({ ...row, sig_bets: [{ book: '888sport', stake: 3 }] }), 'altra puntata: due giocate vere');
   assert.ok(!P.isDup({ ...row, played_stake: null, sig_bets: S1 }));
+  // 25/12: 1 € aggiunto dopo sulla ⭐ (altra quota o ore dopo) = due giocate vere
+  assert.ok(P.isDup({ ...row, played_at: '2026-12-23T08:02:00Z', sig_bets: [{ book: '888sport', stake: 1, odd: 2.1, at: '2026-12-23T08:05:00Z' }] }));
+  assert.ok(!P.isDup({ ...row, played_at: '2026-12-23T08:02:00Z', sig_bets: [{ book: '888sport', stake: 1, odd: 2.5, at: '2026-12-23T08:05:00Z' }] }));
+  assert.ok(!P.isDup({ ...row, played_at: '2026-12-23T08:02:00Z', sig_bets: [{ book: '888sport', stake: 1, odd: 2.1, at: '2026-12-23T13:05:00Z' }] }));
   const dupPool = sb => ({ query: async q => (/FROM pacchetto p/.test(q) ? { rows: [{ ...row, score: '0-1', sig_bets: sb }] } : { rows: [] }) });
   assert.strictEqual((await P.playedRows(dupPool(S1))).length, 0); assert.strictEqual((await P.playedRows(dupPool(null))).length, 1);
   assert.strictEqual(await P.monthPnl(dupPool(S1), NOW), 0); assert.strictEqual(await P.monthPnl(dupPool(null), NOW), 1.1);
