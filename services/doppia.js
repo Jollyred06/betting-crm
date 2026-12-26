@@ -97,7 +97,10 @@ function ambiguous(merged) {
 async function record(pool, merged, nowMs = Date.now(), all = merged) {
   // 9/12: niente doppie su partite ambigue (stesse squadre due volte: grandi e giovanili con lo stesso nome)
   const amb = ambiguous(all), k = ev => String(ev.home_team || '').toLowerCase().trim() + '|' + String(ev.away_team || '').toLowerCase().trim();
-  const list = candidates((merged || []).filter(ev => !amb.has(k(ev))), nowMs); if (!list.length) return { doppie: 0 };
+  const list = candidates((merged || []).filter(ev => !amb.has(k(ev))), nowMs);
+  // 26/12: l'ora di questa lettura: le proposte che non passano piu' la regola non si mostrano (forItalia)
+  try { await require('./calib').saveState(pool, 'dc_last', { at: nowMs }); } catch (e) { /* facoltativo */ }
+  if (!list.length) return { doppie: 0 };
   await ensure(pool);
   for (const c of list) {
     await pool.query(`INSERT INTO dc_paper (event_id, dc, home, away, league, commence_time, book, est, prob, edge) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
@@ -119,7 +122,8 @@ async function readRows(pool) {
     WHERE d.commence_time > NOW() - INTERVAL '40 days' ORDER BY d.commence_time DESC`).catch(() => pool.query(`SELECT d.*, NULL AS score FROM dc_paper d ORDER BY d.commence_time DESC LIMIT 300`))).rows;
 }
 async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svagoPnlMonth = 0, perDay = RULE.perDay, exclude = null, pre = null } = {}) {   // 17/12: nei feriali 2 (pacchetto), mai le partite del pacchetto
-  const rows = ((pre && await pre) || await readRows(pool))
+  const [raw, last] = await Promise.all([pre ? pre.then(x => x || readRows(pool)) : readRows(pool), require('./calib').loadState(pool, 'dc_last').catch(() => null)]);
+  const rows = raw
     .map(r => ({ ...r, est: Number(r.est), prob: Number(r.prob), edge: Number(r.edge), played_odd: r.played_odd == null ? null : Number(r.played_odd), played_stake: r.played_stake == null ? null : Number(r.played_stake), result: r.manual_result === 'void' ? 'void' : resultOf(r.dc, r.score) || (r.manual_result === 'won' || r.manual_result === 'lost' ? r.manual_result : null) }));
   const month = new Date(nowMs).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }).slice(0, 7);
   const played = rows.filter(r => r.played_stake > 0), done = played.filter(r => r.result && r.result !== 'void');
@@ -130,7 +134,8 @@ async function forItalia(pool, { nowMs = Date.now(), svagoStopped = false, svago
   const dayOf = t => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), todayD = dayOf(nowMs);
   const left = Math.max(0, perDay - played.filter(r => r.played_at && dayOf(r.played_at) === todayD).length);
   const seen = new Set(), today = [];
-  for (const r of (left ? rows : []).filter(x => T(x.commence_time) > nowMs && !x.played_stake && !x.skipped).sort((a, b) => b.prob - a.prob)) {
+  const conferma = x => !(last && Number(last.at) > 0) || !x.updated_at || T(x.updated_at) >= Number(last.at) - 5 * 60000;   // vista anche nell'ultima lettura
+  for (const r of (left ? rows : []).filter(x => T(x.commence_time) > nowMs && conferma(x) && !x.played_stake && !x.skipped).sort((a, b) => b.prob - a.prob)) {
     if (seen.has(r.event_id) || (exclude && exclude.has(r.event_id))) continue; seen.add(r.event_id); today.push({ ...r, bookName: NAMES[r.book] || r.book });
     if (today.length >= left) break;
   }

@@ -481,6 +481,8 @@ async function lastRemaining(pool) {
 
 async function fetchOdds(pool, c, params, kind, http = axios) {
   let ok = false, records = 0, remaining = null, note = null, data = null;
+  const SM = require('./samematch'), calcio = !params || !params.sport || params.sport === 'calcio';
+  if (params && params.event_id) params = { ...params, event_id: [...new Set(String(params.event_id).split(',').map(SM.feedId))].join(',') };   // 26/12: la fonte conosce solo il codice originale
   try {
     const res = await http.get(`${BASE}/odds`, { params: { sport: 'calcio', market: '1x2', limit: 5000, ...params }, headers: { 'x-api-key': c.key }, timeout: 45000 });
     data = res.data || {};
@@ -491,7 +493,7 @@ async function fetchOdds(pool, c, params, kind, http = axios) {
     const h = res.headers || {};
     remaining = h['x-quota-remaining'] !== undefined ? Number(h['x-quota-remaining']) : null;
     ok = true;
-    return data.odds || [];
+    return calcio ? await SM.splitRematches(pool, data.odds || []) : data.odds || [];   // 26/12: le rivincite prendono un codice loro
   } catch (err) {
     note = (err.response && err.response.data && (err.response.data.error || err.response.data.code)) || err.message;
     throw err;

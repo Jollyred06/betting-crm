@@ -2110,8 +2110,8 @@
     if (Number(n.played_odd) > 1) return `<div class="muted tnum" style="margin-top:6px">✍️ Giocata a <b>${num(n.played_odd, 2)}</b> · <a class="tlink" href="#" onclick="this.parentNode.nextElementSibling.style.display='flex';return false">cambia</a></div>${scalOddForm(n, true)}`;
     return scalOddForm(n, false);
   }
-  // 30/11: quota minima della scalata = almeno 2 e vantaggio dal 5% (dal 6/12, come le regole della scalata)
-  const scalMin = n => { const p = Number(n.prob); return Math.max(2, p > 0 ? Math.ceil(1.05 / p * 100) / 100 : 0); };
+  // 26/12: la quota minima vera della 👑 (vantaggio dal 3%), quella della scheda. Prima diceva ancora «almeno 2,00»
+  const scalMin = n => Number(n.minOdd) || 0;
   // 18/12 (Christian: «l'ho giocata alla Snai»): anche il sito dove hai giocato davvero
   const scalBooks = n => [...new Set([n.book, ...myBookNames].filter(Boolean))].map(b => `<option${b === n.book ? ' selected' : ''}>${esc(b)}</option>`).join('');
   const scalOddForm = (n, hide) => `<div class="tnum" style="margin-top:8px;display:${hide ? 'none' : 'flex'};gap:8px;align-items:center;flex-wrap:wrap">✍️ Ho giocato su <select id="sb_${n.id}" style="width:auto">${scalBooks(n)}</select> a quota <input autocomplete="off" id="sq_${n.id}" data-min="${scalMin(n)}" type="number" inputmode="decimal" step="0.01" min="1.01" value="${num(n.played_odd || n.odd, 2).replace(',', '.')}" style="width:80px"> <button class="chipbtn" onclick="saveScalOdd(${n.id}, this)">Salva</button></div>`;
