@@ -92,10 +92,10 @@ const isDup = r => Number(r.played_stake) > 0 && (r.sig_bets || []).some(b => bk
   // 25/12: e segnate insieme (stessa quota, entro mezz'ora). Chi aggiunge 1 € piu' tardi sulla ⭐ ha fatto due giocate vere
   && (b.odd == null || Math.abs(Number(b.odd) - Number(r.played_odd)) < 0.005) && (!b.at || !r.played_at || Math.abs(Date.parse(b.at) - Date.parse(r.played_at)) < 30 * 60000));
 /** Puro: toglie dal pacchetto di oggi le partite che Oggi mostra gia' come segnale (da giocare, giocate o scartate). */
-function mergeSignals(K, recent, shownIds) {
+function mergeSignals(K, recent, shownIds, scalEv = null) {   // scalEv 26/12: le partite della 👑
   if (!K) return K;
   const ids = new Set(shownIds || []), keys = new Set((recent || []).filter(r => ids.has(r.id) || r.played || r.skipped).map(r => `${r.event_id}|${r.selection}`));
-  const today = K.today.filter(x => x.played_stake > 0 ? !x.dup : !keys.has(`${x.event_id}|${x.selection}`));
+  const today = K.today.filter(x => x.played_stake > 0 ? !x.dup : !keys.has(`${x.event_id}|${x.selection}`) && !(scalEv && scalEv.has(x.event_id)));
   return { ...K, today, giaSegnali: K.today.length - today.length };
 }
 

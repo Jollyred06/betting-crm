@@ -45,7 +45,7 @@ const BASE = 1, STEP = 0.5, STOP = PAROLI.length, MIN_ODD = 1.4, MAX_ODD = 2.0, 
 // 26/12 (Christian: «possibile che non esce più una partita per la scalata?»): la 👑 usava di nascosto il filtro delle vecchie Migliori
 // (margine di Pinnacle fino all'8%), che scartava quasi tutti i campionati minori: 5 partite in 29 giorni. Ora 12% come ⭐ e 🎯: 14 in 29
 // giorni. Le 117 partite tra 8 e 12%: vinte 62% (attese 62%), resa +3,8%, valore alla chiusura +4,6%. Le altre regole non cambiano.
-const MAX_PIN_MARGIN = 12;
+const MAX_PIN_MARGIN = 12, MAX_EDGE = 15, AGAINST = 1;   // oltre il 15% di vantaggio e' quasi sempre un errore del feed (come ⭐ e 🎯)
 const PICK = { home: '1', draw: 'X', away: '2' };
 // puntata minima per sito (21/11, verificati da Christian): sotto 1 euro si puo' giocare solo su 888sport
 const BOOK_MIN = { eurobet: 1, goldbet: 1, '888sport_it': 1, snai: 1 };   // 22/11: anche 888sport da 1 €; 23/11 Snai da 1 €
@@ -69,6 +69,7 @@ async function ensure(pool) {
   await pool.query(`ALTER TABLE scalata_picks ADD COLUMN IF NOT EXISTS played_odd NUMERIC(8,3)`);
   await pool.query(`ALTER TABLE scalata_picks ADD COLUMN IF NOT EXISTS signal_book TEXT`);   // 18/12: il sito proposto, se Christian gioca altrove
   await pool.query(`ALTER TABLE scalata_picks ADD COLUMN IF NOT EXISTS played_at TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE scalata_picks ADD COLUMN IF NOT EXISTS warn TEXT`);   // 26/12: mercato girato contro
   await pool.query(`ALTER TABLE scalata_picks ADD COLUMN IF NOT EXISTS auto_skip BOOLEAN NOT NULL DEFAULT FALSE`);
   ready = true;
 }
@@ -87,7 +88,7 @@ function pickScalata(cands, stake = 0) {
     let odd = x.odd, book = x.book;
     if (stake > 0) { const ok = Object.entries(x.quotes || {}).filter(([k]) => minOf(k) <= stake + 1e-9).sort((a, b) => b[1] - a[1]); if (!ok.length) continue; [book, odd] = ok[0]; }
     const edgePct = (odd * x.prob - 1) * 100;
-    if (odd < MIN_ODD || odd >= MAX_ODD || edgePct < MIN_EDGE) continue;
+    if (odd < MIN_ODD || odd >= MAX_ODD || edgePct < MIN_EDGE || edgePct > MAX_EDGE) continue;
     // 25/11 (Christian): solo l'esito favorito. Sui suoi siti, quota 2-4, dal 3%: favorite vinte 42%, utile +3,6%, +5,3% alla chiusura;
     // non favorite vinte 30%, utile -0,9% (pareggi -9,7%). Nella scalata ogni persa fa salire la puntata: meno perse di fila.
     if (!x.isFav) continue;
@@ -118,26 +119,47 @@ async function record(pool, merged, books, nowMs = Date.now()) {
   // la scalata va in ordine: finche' la giocata precedente non ha il risultato non si sceglie la prossima (la puntata dipende da li')
   // Piu' giocate nello stesso giorno (21/11 sera): appena la precedente ha l'esito (automatico o segnato a mano) si sceglie la
   // prossima, tra le partite che iniziano da 30 minuti a 12 ore da adesso, mai una gia' usata.
-  const all = (await pool.query(`SELECT id, day, event_id, selection, commence_time, odd, played_odd, result FROM scalata_picks ORDER BY commence_time, id`)).rows;
-  if (all.some(r => !['won', 'lost', 'skip', 'void'].includes(r.result))) return 0;
+  const all = (await pool.query(`SELECT id, day, event_id, selection, commence_time, prob, odd, played_odd, result FROM scalata_picks ORDER BY commence_time, id`)).rows;
+  if (all.some(r => !['won', 'lost', 'skip', 'void'].includes(r.result))) { await watchMarket(pool, all, merged); return 0; }
   const C = await getScalataCassa(pool), stake = ladder(all, { ...(C || {}), nowMs }).nextStake, used = new Set(all.map(r => r.event_id));
   // 👑 13/12 sera: una al giorno (la piu' sicura di oggi): un giorno con una partita giocata o in corso non ne riceve un'altra
   const daysTaken = nowMs >= T(P2.since) ? new Set(all.filter(r => ['won', 'lost'].includes(r.result) || (r.result == null && Number(r.played_odd) > 1)).map(r => r.day || dayOf(r.commence_time))) : new Set();
   // 22/11: ogni partita in un solo metodo. 23/11: le ⭐ ora sono le stesse partite buone (vantaggio dal 5%), quindi la scalata
   // sceglie per prima e la sua partita esce dalla lista Kelly (scalEv in italia.js); qui si saltano solo quelle gia' giocate con Kelly.
   let stars = new Set(); try { stars = new Set((await pool.query(`SELECT s.event_id FROM played_bets p JOIN italia_signals s ON s.id = p.signal_id WHERE s.commence_time > NOW() - INTERVAL '1 day'`)).rows.map(r => r.event_id)); } catch (e) { /* facoltativo */ }
+  // 26/12: e quelle gia' giocate dal pacchetto o come doppia chance
+  for (const t of ['pacchetto', 'dc_paper']) { try { for (const r of (await pool.query(`SELECT event_id FROM ${t} WHERE played_stake > 0 AND commence_time > NOW() - INTERVAL '1 day'`)).rows) stars.add(r.event_id); } catch (e) { /* tabella non ancora creata */ } }
   const x = pickScalata(cands, stake).find(c => !used.has(c.event_id) && !stars.has(c.event_id) && !daysTaken.has(dayOf(c.commence_time)) && T(c.commence_time) >= nowMs + 30 * 60000 && T(c.commence_time) <= nowMs + 12 * 3600000);
-  if (!x) return 0;
+  if (!x || await totalStop(pool)) return 0;
   const r = await pool.query(`INSERT INTO scalata_picks (day, event_id, selection, league, home, away, commence_time, prob, book, odd, edge_pct, score, reasons, quotes)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT (event_id, selection) DO NOTHING`,
     [dayOf(x.commence_time), x.event_id, x.selection, x.league, x.home, x.away, x.commence_time, x.prob, x.book, x.odd, x.edgePct, x.score, JSON.stringify(reasonsOf(x)), JSON.stringify(x.quotes || {})]);
   return r.rowCount;
 }
+/** 26/12: lo stop totale della cassa (45% del versato) ferma anche la 👑: niente scelta e niente notifica. I freni di giorno e settimana no (30/11). */
+async function totalStop(pool) {
+  try { const bc = await require('./bookcash').getBookCash(pool), b = require('./italia').realBudget({}, bc); return !!(b.real && b.balance <= b.stop); } catch (e) { return false; }
+}
+/** 26/12: «mai se il mercato si e' girato contro» anche per la 👑. La scelta resta (potresti averla gia' giocata), ma la scheda avvisa. */
+async function watchMarket(pool, all, merged) {
+  const r = all.find(x => x.result == null && x.played_odd == null), ev = r && (merged || []).find(e => e.event_id === r.event_id); if (!ev) return;
+  const I = require('./italia'), pinB = (ev.bookmakers || []).find(b => b.key === 'pinnacle'), pin = pinB && I.trio(pinB.outcomes); if (!pin || !(Number(r.prob) > 0)) return;
+  const mv = 100 * (require('./sharpSignals').noVigPower(pin)[r.selection] - Number(r.prob));
+  await pool.query(`UPDATE scalata_picks SET warn = $2 WHERE id = $1`, [r.id, mv <= -AGAINST ? 'contro' : null]).catch(() => {});
+}
+/** 26/12: quanto c'e' in gioco adesso con la 👑 (giocata e non finita), per il tetto del giorno. */
+async function openStake(pool) {
+  await ensure(pool);
+  const [q, C] = await Promise.all([pool.query(`SELECT id, day, commence_time, odd, played_odd, result FROM scalata_picks ORDER BY commence_time, id`), getScalataCassa(pool)]);
+  return ladder(q.rows, { ...(C || {}), keepAll: true }).steps.filter(x => x.open && Number(x.played_odd) > 1).reduce((a, x) => a + (Number(x.stake) || 0), 0);
+}
+/** Puro: la quota minima della 👑 (vantaggio dal 3%), mai sopra la quota proposta. */
+const minOddOf = (prob, odd) => Math.min(Math.ceil(100 * (1 + MIN_EDGE / 100) / Number(prob) - 1e-9) / 100, Number(odd));
 /** Puro: 🔔 26/12 l'avviso della 👑. Una partita scelta dalla 👑 esce dalle liste ⭐ e 🎯, quindi prima non avvisava nessuno. */
 function pickMessage(r, stake, bookName) {
   const it = v => Number(v).toFixed(2).replace('.', ','), who = r.selection === 'home' ? r.home : r.away;
-  const hm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }), minO = Math.ceil(100 * (1 + MIN_EDGE / 100) / Number(r.prob) - 1e-9) / 100;
-  return { title: `👑 La più sicura di oggi: ${r.home} – ${r.away}`, message: `${PICK[r.selection]} · vince ${who} su ${bookName} a ${it(r.odd)} (minimo ${it(Math.min(minO, Number(r.odd)))})\n💶 ${stake} € · inizia alle ${hm(r.commence_time)}` };
+  const hm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+  return { title: `👑 La più sicura di oggi: ${r.home} – ${r.away}`, message: `${PICK[r.selection]} · vince ${who} su ${bookName} a ${it(r.odd)} (minimo ${it(minOddOf(r.prob, r.odd))})\n💶 ${stake} € · inizia alle ${hm(r.commence_time)}` };
 }
 /** Dopo una lettura che ha scelto la 👑: una notifica sola, con il suono come le ⭐. Mai un errore verso la lettura. */
 async function notifyPick(pool, { nowMs = Date.now(), push = (m, o) => require('./alerts').push(m, o) } = {}) {
@@ -265,8 +287,8 @@ async function getScalata(pool, { nowMs = Date.now() } = {}) {
   await ensure(pool);
   try { await autoSkip(pool, nowMs); } catch (e) { /* facoltativo */ }
   const BN = require('./italia').BOOK_NAMES || {};
-  const rows = (await pool.query(`SELECT id, day, event_id, selection, league, home, away, commence_time, prob, book, odd, edge_pct, reasons, quotes, result, result_score, manual, played_odd, played_at, auto_skip FROM scalata_picks ORDER BY commence_time, id`)).rows
-    .map(r => ({ ...r, prob: Number(r.prob), odd: Number(r.odd), edgePct: Number(r.edge_pct), pick: PICK[r.selection], bookKey: r.book, book: BN[r.book] || r.book,
+  const rows = (await pool.query(`SELECT id, day, event_id, selection, league, home, away, commence_time, prob, book, odd, edge_pct, reasons, quotes, result, result_score, manual, played_odd, played_at, auto_skip, warn FROM scalata_picks ORDER BY commence_time, id`)).rows
+    .map(r => ({ ...r, prob: Number(r.prob), odd: Number(r.odd), edgePct: Number(r.edge_pct), minOdd: minOddOf(r.prob, r.odd), pick: PICK[r.selection], bookKey: r.book, book: BN[r.book] || r.book,
       quotes: Object.entries(r.quotes || {}).map(([k, q]) => ({ key: k, book: BN[k] || k, odd: Number(q), edgePct: (Number(q) * Number(r.prob) - 1) * 100 })).sort((a, b) => b.odd - a.odd) }));
   const C = await cassaP, L = ladder(rows, { ...(C || {}), nowMs }), next = rows.find(r => !['won', 'lost', 'skip', 'void'].includes(r.result));   // la giocata in corso (una alla volta)
   // 22/11: le partite segnate da sole come non giocate oggi (per scrivere la quota se invece l'avevi giocata)
@@ -311,4 +333,4 @@ async function setKellyCassa(pool, value) {
   await require('./calib').ensureCalib(pool); await require('./calib').saveState(pool, 'kelly_cassa', { value: v, at: new Date().toISOString() }); return v;
 }
 
-module.exports = { MAX_PIN_MARGIN, pickMessage, notifyPick, alignVoid, autoSkip, setPlayed, kellyNowOf, getKelly, withdrawScalata, baseFor, getScalataCassa, setScalataCassa, BOOK_MIN, minOf, ladderScore, pickScalata, reasonsOf, record, settle, setResult, ladder, getScalata, getKellyCassa, setKellyCassa, BASE, STEP, STOP, SINCE, stakeAt, PAROLI };
+module.exports = { openStake, totalStop, watchMarket, minOddOf, MAX_PIN_MARGIN, pickMessage, notifyPick, alignVoid, autoSkip, setPlayed, kellyNowOf, getKelly, withdrawScalata, baseFor, getScalataCassa, setScalataCassa, BOOK_MIN, minOf, ladderScore, pickScalata, reasonsOf, record, settle, setResult, ladder, getScalata, getKellyCassa, setKellyCassa, BASE, STEP, STOP, SINCE, stakeAt, PAROLI };

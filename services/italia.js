@@ -144,7 +144,9 @@ const EURO_CUP = /champions league|europa league|conference league/i;
 // 17/12: un solo formattatore (toLocaleString ne creava uno nuovo a ogni chiamata: lento sul server)
 const ROME_H = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Rome' });
 const koHourRome = t => { const d = new Date(t); if (isNaN(d)) return null; return Number(ROME_H.format(d)) % 24; };
-const youthCup = r => EURO_CUP.test(r.league || '') && koHourRome(r.commence_time) !== null && koHourRome(r.commence_time) < 16;
+// 26/12: solo le coppe UEFA. La Champions africana (CAF), asiatica (AFC) e del Golfo si giocano di giorno e sono dei grandi
+const NOT_UEFA = /\b(caf|afc|agcff|concacaf|ofc|gulf|asia|africa)\b/i;
+const youthCup = r => EURO_CUP.test(r.league || '') && !NOT_UEFA.test(r.league || '') && koHourRome(r.commence_time) !== null && koHourRome(r.commence_time) < 16;
 const isNoise = r => !!r && (FLAGS.some(f => words(r.home_team || r.home).includes(f) || words(r.away_team || r.away).includes(f))
   || FRIENDLY.test(r.league || '') || LEAGUE_FLAGS.some(f => words(r.league).includes(f)) || youthCup(r));
 // Fascia di quota consigliata: 4-6 vinte su 10 (saldo piu' regolare a parita' di vantaggio)
@@ -236,6 +238,7 @@ function findSignals(records, c, nowMs = Date.now()) {
     if (!(start > nowMs + c.minLeadMin * 60000) || start > nowMs + c.windowHours * 3600000) { dg.fuoriOrario++; continue; }
     if (FLAGS.some(f => words(r.home_team).includes(f) || words(r.away_team).includes(f))) { dg.rumore++; continue; }   // giovanili, donne, riserve: quote poco affidabili
     if (FRIENDLY.test(r.league || '')) { dg.rumore++; continue; }
+    if (youthCup(r)) { dg.rumore++; continue; }   // 26/12: la Youth League con i nomi dei grandi (era solo in 👑 🛡️ 📦)
     if (LEAGUE_FLAGS.some(f => words(r.league).includes(f))) { dg.rumore++; continue; }                                // campionati giovanili, femminili, riserve                                                       // amichevoli: formazioni e motivazioni ignote, quote poco affidabili
     const books = r.bookmakers || [];
     const pinB = books.find(b => b.key === 'pinnacle');
@@ -293,6 +296,33 @@ function findSignals(records, c, nowMs = Date.now()) {
     }
   }
   return out;
+}
+
+/**
+ * 26/12 (Christian: «controlla tutti i filtri»): le stesse protezioni di ⭐ e 🎯 anche per 👑 🛡️ 📦: Pinnacle e siti letti da non piu' di
+ * maxStaleMin minuti, margine di Pinnacle tra 0 e 12%, quote dei siti coerenti con Pinnacle. Puro: le partite pulite.
+ */
+function reliable(merged, c, nowMs = Date.now()) {
+  const out = [];
+  for (const r of merged || []) {
+    const pinB = (r.bookmakers || []).find(b => b.key === 'pinnacle'), pin = pinB && trio(pinB.outcomes);
+    if (!pin || !fresh(pinB, nowMs, c.maxStaleMin)) continue;
+    const over = 1 / pin.home + 1 / pin.draw + 1 / pin.away; if (over < 1 || over > 1.12) continue;
+    const bs = r.bookmakers.filter(b => b === pinB || (fresh(b, nowMs, c.maxStaleMin) && (q => q && coherent(q, pin))(trio(b.outcomes))));
+    if (bs.length > 1) out.push({ ...r, bookmakers: bs });
+  }
+  return out;
+}
+/** 26/12: le schede di Oggi. Erano sempre 30, dalla partita piu' lontana: nei giorni pieni (6/12: 39 segnali aperti) sparivano quelle
+ *  che iniziano prima, anche ⭐ e 🎯. Ora ci sono tutte quelle ancora da iniziare (al massimo 90) e almeno 10 gia' iniziate. Puro. */
+function recentRows(latest, nowMs = Date.now()) {
+  const open = latest.filter(r => T(r.commence_time) > nowMs).length;
+  return latest.slice(0, Math.min(90, Math.max(30, open + 10)));
+}
+/** 26/12 (Christian: «prepara»): la 👑 giocata e non finita conta nel tetto del giorno (non nei freni sulle perdite, come dal 30/11). Puro. */
+function addScalata(budget, stake) {
+  const s = Number(stake) || 0;
+  return s > 0 ? { ...budget, stakedToday: Math.round(((Number(budget.stakedToday) || 0) + s) * 100) / 100, scalStake: s } : budget;
 }
 
 /** Pinnacle alla chiusura per una partita (riga principale), oppure null. */
@@ -570,18 +600,19 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   try { await require('./decisioni').refresh(pool, { nowMs }); } catch (e) { /* restano le ultime */ }
   require('./decisioni').notify(pool, { nowMs }).catch(e => console.warn('decisioni avviso:', e.message));
   try { golOut.bivioCarta = await require('./bivio').record(pool, mergedAll, c.myBooks, nowMs); } catch (e) { golOut.erroreBivio = e.message; }
+  const good = reliable(mergedAll, c, nowMs);   // 26/12: solo quote fresche e credibili, come per ⭐ e 🎯
   // 🪜 la scalata (21/11): la giocata del giorno, fissata alla prima scansione che la trova
-  try { golOut.scalata = await require('./scalata').record(pool, mergedAll, c.myBooks, nowMs);
+  try { golOut.scalata = await require('./scalata').record(pool, good, c.myBooks, nowMs);
     if (golOut.scalata) require('./scalata').notifyPick(pool, { nowMs }).catch(e => console.warn('avviso 👑:', e.message)); } catch (e) { golOut.erroreScalata = e.message; }
   // 🛡️ 7/12: svago doppia chance (stimata dalle quote 1X2 dei 4 siti): nessun credito in piu', usa questa lettura
-  try { Object.assign(golOut, await require('./doppia').record(pool, mergedAll.filter(ev => !isNoise(ev)), nowMs)); } catch (e) { golOut.erroreDoppie = e.message; }
+  try { Object.assign(golOut, await require('./doppia').record(pool, good.filter(ev => !isNoise(ev)), nowMs, mergedAll.filter(ev => !isNoise(ev)))); } catch (e) { golOut.erroreDoppie = e.message; }
   const found = findSignals(records, c, nowMs), diagI = lastDiag;
   // 23/12: le partite del pacchetto che escono anche come segnale (⭐ 🎯 🎈) si avvisano una volta sola, con la notifica del segnale
   const sigNow = new Set(found.map(s => ({ ...s, strategy: 'I', pin_h: s.pin[0], pin_d: s.pin[1], pin_a: s.pin[2], created_at: new Date(nowMs).toISOString() }))
     .filter(r => { try { return isCanon(r) || isSicura(r) || isSvago(r); } catch (e) { return false; } }).map(r => `${r.event_id}|${r.selection}`));
   // 📦 17/12: pacchetto dei feriali (2 Svago migliori dell'ora; doppie chance e doppietta nei loro moduli). Stessa lettura, zero crediti
-  try { const D = require('./doppia'), amb = D.ambiguous(mergedAll), k = ev => String(ev.home_team || '').toLowerCase().trim() + '|' + String(ev.away_team || '').toLowerCase().trim();
-    Object.assign(golOut, await require('./pacchetto').record(pool, mergedAll.filter(ev => !isNoise(ev) && !amb.has(k(ev))), nowMs, { already: x => sigNow.has(`${x.event_id}|${x.selection}`) })); } catch (e) { golOut.errorePacchetto = e.message; }
+  try { const D = require('./doppia'), amb = D.ambiguous(mergedAll), sc = new Set((await pool.query(`SELECT event_id FROM scalata_picks WHERE result IS NULL`)).rows.map(x => x.event_id)), k = ev => String(ev.home_team || '').toLowerCase().trim() + '|' + String(ev.away_team || '').toLowerCase().trim();
+    Object.assign(golOut, await require('./pacchetto').record(pool, good.filter(ev => !isNoise(ev) && !amb.has(k(ev)) && !sc.has(ev.event_id)), nowMs, { already: x => sigNow.has(`${x.event_id}|${x.selection}`) })); } catch (e) { golOut.errorePacchetto = e.message; }
   const foundB = c.bEnabled ? findSignals(records, cfgFor(c, 'B'), nowMs) : [];
   const foundT = c.tEnabled ? findSignals(records, cfgFor(c, 'T'), nowMs) : [];
   const fresh = [];
@@ -1681,7 +1712,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   // 21/11/2026 (velocita', "quando metto che ho giocato e' lento"): le letture che dipendono solo dalla lista partono tutte
   // insieme, subito, invece che una dopo l'altra (erano ~10 viaggi in fila verso Supabase: 6-9 secondi il sabato)
   const isI = strategy === 'I', soft = pr => Promise.resolve(pr).catch(() => null), PL = require('./played');
-  const evsAll = [...new Set(all.map(r => r.event_id))], top30 = [...new Set(latestRows(all).slice(0, 30).map(r => r.event_id))];
+  const REC = recentRows(latestRows(all)), evsAll = [...new Set(all.map(r => r.event_id))], top30 = [...new Set(REC.map(r => r.event_id))];
   const pre = isI ? {
     played: soft(PL.playedSignalIds(pool)), skipped: soft(PL.skippedSignalIds(pool)), checks: soft(R.pendingChecks(pool)),
     // 22/11: dalla copia in memoria (era la lettura piu' pesante rimasta: ~0,5 MB a ogni calcolo della pagina)
@@ -1691,6 +1722,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 17/12 (Christian: "più fluido"): anche queste letture partono subito, insieme alle altre (prima 6 viaggi in fila verso Supabase)
     cashBC: soft(require('./bookcash').getBookCash(pool)), boost: soft(require('./aidb').boost2530(pool)), dec: soft(require('./decisioni').refresh(pool)),
     scalRows: soft(pool.query(`SELECT event_id, played_odd, book FROM scalata_picks WHERE result IS NULL OR result NOT IN ('won', 'lost', 'skip', 'void')`)),
+    scalOpen: soft(require('./scalata').openStake(pool)),   // 26/12: la 👑 nel tetto del giorno
     svShown: soft(require('./calib').loadState(pool, 'svago_shown')), sicShown: soft(require('./calib').loadState(pool, 'sic_shown')),
     // 18/12 (Christian: "più veloce nei salvataggi"): anche pacchetto e risultati scritti a mano partono subito (prima ~0,7 s in fila dopo le schede)
     pk: require('./pacchetto').forItalia(pool, { nowMs: Date.now() }).then(v => ({ v }), e => ({ e })),
@@ -1768,7 +1800,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   if (isI) { try { for (const g of ((await pre.pin) || { rows: [] }).rows) pinNow.set(g.event_id, g); } catch (e) { /* tabella facoltativa */ } }
   // ⚡ Quicksilver: storia di Pinnacle delle partite in lista
   // 13/12: histI serve anche per "📉 Pinnacle in calo" sulle schede (stessa misura di Quicksilver, senza filtri)
-  let qsMap = new Map(), histI = null; if (strategy === 'I') { const ids = [...new Set(latestRows(all).slice(0, 30).map(r => r.event_id))]; if (ids.length) { histI = (await pre.hist) || await pinHistory(pool, ids); qsMap = markQuick(all.filter(r => ids.includes(r.event_id)), histI); } }
+  let qsMap = new Map(), histI = null; if (strategy === 'I') { const ids = [...new Set(REC.map(r => r.event_id))]; if (ids.length) { histI = (await pre.hist) || await pinHistory(pool, ids); qsMap = markQuick(all.filter(r => ids.includes(r.event_id)), histI); } }
   TM.letture = Date.now() - T0;
   const quickKeys = new Set(all.filter(r => qsMap.get(r.id)).map(sigKey));
   const latestPin = r => { const g = pinNow.get(r.event_id); return g && T(g.updated_at) > T(r.created_at) + 60000 ? { ...g, id: 'gw:' + r.event_id, selection: r.selection } : r; };
@@ -1803,7 +1835,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
       { name: 'Sopra 2,60 (meno di 4 su 10)', ...oddsStats(rows.filter(r => Number(r.odd) > BAND.max)) }
     ],
     requestsThisMonth: used, quotaRemaining: last && last.quota_remaining !== null ? Number(last.quota_remaining) : null, lastRequest: last,
-    recent: latestRows(all).slice(0, 30).map(r => ({
+    recent: REC.map(r => ({
       market: marketOf(firstRowOf.get(sigKey(r)), latestPin(r)), quick: quickKeys.has(sigKey(r)), pinRise: pinRiseOf(firstRowOf.get(sigKey(r)), histI),
       id: r.id, event_id: r.event_id, created_at: r.created_at, commence_time: r.commence_time, league: r.league, home: r.home, away: r.away,
       selection: r.selection, pick: SEL_NAME[r.selection], book: BOOK_NAMES[r.book] || r.book, odd: Number(r.odd), edge_pct: Number(r.edge_pct),
@@ -1858,6 +1890,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     } catch (e) { /* senza classificazione: tutto come prima */ }
     // 30/11 (Christian): la scalata resta FUORI dal freno dei 10 €, dalla settimana e dal tetto (ha gia' il suo limite di 4 €)
     let budget = budgetOf(playedSum, budgetCfg(env));
+    budget = addScalata(budget, await pre.scalOpen);
     // 26/11/2026 (Christian): il budget in alto sono i soldi veri, come il termometro (versati -> sui siti), non 100 € + le giocate di prova
     let cashBC = null;
     try { cashBC = await pre.cashBC; if (cashBC) budget = realBudget(budget, cashBC, env); } catch (e) { /* senza saldi: come prima */ }   // 17/12: letta in anticipo  TM.b_cassa = Date.now() - T0;
@@ -1874,10 +1907,13 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     out.tenuta = (await pre.ten) || null;
     { const pk = await pre.pk; out.pacchetto = budget.stopped ? null : pk.e ? null : pk.v; if (pk.e) out.errorePacchetto = pk.e.message; }
     const pkOn = !!(out.pacchetto && out.pacchetto.weekday && !out.pacchetto.stopped), pkEv = new Set(((out.pacchetto && out.pacchetto.today) || []).map(x => x.event_id));
+    // 22/11: una partita gia' scelta dalla scalata (non ancora finita) non va anche nelle ⭐: ogni partita in un solo metodo
+    let scalEv = new Set(), scalOdd = new Map(); try { const sr = ((await pre.scalRows) || { rows: [] }).rows; scalEv = new Set(sr.map(r => r.event_id)); for (const x of sr) if (Number(x.played_odd) > 1) scalOdd.set(x.event_id, { odd: Number(x.played_odd), book: x.book }); } catch (e) { /* facoltativo */ }  TM.b_scal = Date.now() - T0;
+    for (const r of out.recent) if (scalEv.has(r.event_id)) { r.inScalata = true; if (scalOdd.has(r.event_id)) r.scalPlayed = scalOdd.get(r.event_id); }
     // 20/12 (Christian: «in doppia chance mi hai proposto una partita che avevo già giocato, perse entrambe»): mai sulle partite gia' giocate
     // o tra le ⭐, 🎯 e 🎈 possibili di oggi (Scanzorosciate: ⭐ 2 e doppia chance X2 = lo stesso rischio due volte)
     const nowX = Date.now(), takenEv = new Set((out.recent || []).filter(r => r.played || (T(r.commence_time) > nowX && (isCanon(r) || isSicura(r) || isSvago(r)))).map(r => r.event_id));
-    try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { pre: pre.dcRows, svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth, perDay: pkOn ? 2 : undefined, exclude: new Set([...pkEv, ...takenEv]) }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12  TM.b_doppie = Date.now() - T0;
+    try { out.doppie = budget.stopped ? null : await require('./doppia').forItalia(pool, { pre: pre.dcRows, svagoStopped: sb.stopped || !sc.on, svagoPnlMonth: sb.pnlMonth, perDay: pkOn ? 2 : undefined, exclude: new Set([...pkEv, ...takenEv, ...scalEv]) }); } catch (e) { out.doppie = null; out.erroreDoppie = e.message; }   // 🛡️ 7/12  TM.b_doppie = Date.now() - T0;
     try { const pl = await pre.plan; out.scanHours = pl && pl.hours ? pl.hours : c.scanHours; } catch (e) { out.scanHours = c.scanHours; }  TM.b_plan = Date.now() - T0;
     out.budget = budget;
     const bc = budgetCfg(env);
@@ -1885,9 +1921,6 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     const team = ((await pre.team) || {}).on || null;
     if (team) bc.noAwayThin = bc.noAwayThin && team.muro !== false;
     out.team = team;
-    // 22/11: una partita gia' scelta dalla scalata (non ancora finita) non va anche nelle ⭐: ogni partita in un solo metodo
-    let scalEv = new Set(), scalOdd = new Map(); try { const sr = ((await pre.scalRows) || { rows: [] }).rows; scalEv = new Set(sr.map(r => r.event_id)); for (const x of sr) if (Number(x.played_odd) > 1) scalOdd.set(x.event_id, { odd: Number(x.played_odd), book: x.book }); } catch (e) { /* facoltativo */ }  TM.b_scal = Date.now() - T0;
-    for (const r of out.recent) if (scalEv.has(r.event_id)) { r.inScalata = true; if (scalOdd.has(r.event_id)) r.scalPlayed = scalOdd.get(r.event_id); }
     // 27/11 (Christian): CANONE = favorita di Pinnacle, non pareggio, quota fino a 3 (archivio: +22% su 118, stabile nei due periodi).
     // Pareggi e non favorite fuori dai soldi (-12% su 100): restano nei segnali e nell'archivio, misurati sulla carta.
     out.best = pickBest(out.recent.filter(r => (!scalEv.has(r.event_id) || r.played) && isCanon(r)), { playedToday: budget.playedToday, maxPerDay: budget.maxPerDay, stopped: budget.stopped, rule: bc.rule, maxOdd: bc.maxOdd, noAwayThin: bc.noAwayThin, team });
@@ -1915,12 +1948,13 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 25/12 (Kouba: 1 € dal pacchetto a 2,10 e poi 5 € come ⭐ a 2,50): la scheda sa quanto hai gia' messo su questa partita
     { const M = require('./samematch'), pkP = [...((out.pacchetto || {}).today || []), ...((out.pacchetto || {}).mine || [])].filter(x => x.played_stake > 0);
       for (const r of out.recent) { const x = r.played ? null : pkP.find(p => p.event_id === r.event_id && p.selection === r.selection && M.near(p.commence_time, r.commence_time)); if (x) r.pkStake = Number(x.played_stake); } }
-    const svagoOk = r => r.svago && !r.sicura && !pkDone.has(`${r.event_id}|${r.selection}`) && !bestSet.has(r.id) && r.play && !r.played && !r.skipped && T(r.commence_time) > nowV && !(r.market && r.market.dir === 'contro') && !budget.stopped;
+    const svagoOk = r => r.svago && !r.sicura && !r.inScalata && !pkDone.has(`${r.event_id}|${r.selection}`) && !bestSet.has(r.id) && r.play && !r.played && !r.skipped && T(r.commence_time) > nowV && !(r.market && r.market.dir === 'contro') && !budget.stopped;
     // 22/11/2026 (Christian: "lo Svago sembra instabile"): una partita entrata nella lista ci RESTA finche' non la giochi, la scarti o
     // inizia. Prima spariva e ricompariva quando la quota si muoveva (fuori dallo Svago se il sito pagava un po' meno o il favorito cambiava).
     // Se non va piu' bene resta con l'avviso "non giocarla". Le partite gia' mostrate si salvano (calib_state 'svago_shown').
     let shown = new Map(); try { shown = new Map(((await pre.svShown) || []).map(x => [Number(x.id), x.t])); } catch (e) { /* facoltativo */ }
-    const alive = r => !r.played && !r.skipped && T(r.commence_time) > nowV && !bestSet.has(r.id);
+    const alive = r => !r.played && !r.skipped && !r.inScalata &&   // 26/12: scelta dalla 👑 = una scheda sola
+      T(r.commence_time) > nowV && !bestSet.has(r.id);
     const sticky = sb.stopped ? [] : out.recent.filter(r => shown.has(Number(r.id)) && alive(r) && !pkDone.has(`${r.event_id}|${r.selection}`));
     for (const r of sticky) if (!svagoOk(r)) r.svagoWarn = !r.play ? 'la quota è scesa sotto la minima sui tuoi siti' : !r.svago ? 'non è più il risultato più probabile o la quota è cambiata' : (r.market && r.market.dir === 'contro') ? 'il mercato si è girato contro' : 'non va più bene';
     const freshS = sb.stopped ? [] : out.recent.filter(r => svagoOk(r) && !shown.has(Number(r.id))).sort((a, b) => T(a.commence_time) - T(b.commence_time));
@@ -1940,7 +1974,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     const freshF = sfb.stopped ? [] : out.recent.filter(r => sicOk(r) && !shownF.has(Number(r.id))).sort((a, b) => T(a.commence_time) - T(b.commence_time));
     const listF = [...stickyF, ...freshF.slice(0, Math.max(0, sfb.left - stickyF.length))].sort((a, b) => T(a.commence_time) - T(b.commence_time));
     out.sicList = listF.map(r => r.id);
-    out.pacchetto = require('./pacchetto').mergeSignals(out.pacchetto, out.recent, [...out.best, ...out.svagoList, ...out.sicList]);   // 23/12: una partita, una scheda
+    out.pacchetto = require('./pacchetto').mergeSignals(out.pacchetto, out.recent, [...out.best, ...out.svagoList, ...out.sicList], scalEv);   // 23/12: una partita, una scheda
     try {
       const keep = new Map([...shownF].filter(([, t]) => t > nowV - 6 * 3600000)); let changed = keep.size !== shownF.size;
       for (const r of listF) if (!keep.has(Number(r.id))) { keep.set(Number(r.id), T(r.commence_time)); changed = true; }
@@ -1952,7 +1986,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     // 🎰 13/12: la Doppietta usa anche le 🎯 Sicure, quindi si sceglie dopo di loro
     // 🎰 20/12 (Christian: «la doppietta lasciala nel weekend con la regola del 50 su 100»): solo sabato e domenica, da 50 su 100
     const DOPPIETTA_OFF = !require('./colpaccio').isWeekend(Date.now());
-    try { out.colpaccio = budget.stopped || DOPPIETTA_OFF ? null : await require('./colpaccio').forItalia(pool, out, { nowMs: nowV, weekdayPool: false, exclude: new Set([...pkEv, ...(((out.doppie && out.doppie.list) || []).map(x => x.event_id)), ...(((out.doppie && out.doppie.mine) || []).map(x => x.event_id)), ...(out.recent || []).filter(r => r.played).map(r => r.event_id)]) }); } catch (e) { out.colpaccio = null; out.erroreColpaccio = e.message; }  TM.b_colpaccio = Date.now() - T0;
+    try { out.colpaccio = budget.stopped || DOPPIETTA_OFF ? null : await require('./colpaccio').forItalia(pool, out, { nowMs: nowV, weekdayPool: false, exclude: new Set([...pkEv, ...scalEv, ...(((out.doppie && out.doppie.list) || []).map(x => x.event_id)), ...(((out.doppie && out.doppie.mine) || []).map(x => x.event_id)), ...(out.recent || []).filter(r => r.played).map(r => r.event_id)]) }); } catch (e) { out.colpaccio = null; out.erroreColpaccio = e.message; }  TM.b_colpaccio = Date.now() - T0;
     for (const r of out.recent) if (svSet.has(r.id) && r.svagoWarn) r.verdict = { play: 'no', text: `⚠️ Svago: non giocarla, ${r.svagoWarn}.` };
     for (const r of out.recent) if (svSet.has(r.id) && !r.svagoWarn) r.verdict = { play: 'svago', text: `🎈 Svago: è il risultato più probabile, ma non è una giocata di valore (in media si perde circa il 7%). Giocala solo per divertimento, ${r.play.book} a ${Number(r.play.odd).toFixed(2).replace('.', ',')}` };
     // vinte contro attese della lista da giocare (stesse regole: selezione, niente coppe, quota fino al massimo)
@@ -2011,4 +2045,4 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   return out;
 }
 
-module.exports = { sboStats, sboExam, lastDiagOf: () => lastDiag, timeGate, hm, startMinOf, isWeekendRome, needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
+module.exports = { reliable, recentRows, addScalata, sboStats, sboExam, lastDiagOf: () => lastDiag, timeGate, hm, startMinOf, isWeekendRome, needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };

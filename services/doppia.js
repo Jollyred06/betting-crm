@@ -94,9 +94,9 @@ function ambiguous(merged) {
 }
 
 /** A ogni lettura: registra (o aggiorna) le candidate. Niente crediti in piu': usa la lettura gia' fatta. */
-async function record(pool, merged, nowMs = Date.now()) {
+async function record(pool, merged, nowMs = Date.now(), all = merged) {
   // 9/12: niente doppie su partite ambigue (stesse squadre due volte: grandi e giovanili con lo stesso nome)
-  const amb = ambiguous(merged), k = ev => String(ev.home_team || '').toLowerCase().trim() + '|' + String(ev.away_team || '').toLowerCase().trim();
+  const amb = ambiguous(all), k = ev => String(ev.home_team || '').toLowerCase().trim() + '|' + String(ev.away_team || '').toLowerCase().trim();
   const list = candidates((merged || []).filter(ev => !amb.has(k(ev))), nowMs); if (!list.length) return { doppie: 0 };
   await ensure(pool);
   for (const c of list) {
