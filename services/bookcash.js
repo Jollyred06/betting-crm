@@ -95,6 +95,9 @@ async function moneyByDay(pool) { const failed = [], bets = await betsOf(pool, f
 async function getBookCash(pool, { nowMs = Date.now() } = {}) {
   // 17/12: saldi scritti, giocate e massimo della cassa letti insieme
   const C0 = require('./calib');
+  // 26/12: anche «dove servono i soldi» parte insieme (prima un viaggio in fila)
+  const tgP = pool.query(`SELECT lower(regexp_replace(book, '[^A-Za-z0-9]', '', 'g')) AS k, count(*) AS n FROM ai_db WHERE (best OR sicura) AND seen_at >= to_timestamp($1::double precision / 1000) - INTERVAL '30 days' GROUP BY 1`, [nowMs]);
+  tgP.catch(() => {});
   const [st, bets, pk0] = await Promise.all([loadSets(pool), betsOf(pool), C0.loadState(pool, 'cassa_peak').catch(() => undefined)]);
   const books = myBooks().map(k => {
     const set = st.books[k], mine = bets.filter(b => b.book === k);
@@ -109,7 +112,7 @@ async function getBookCash(pool, { nowMs = Date.now() } = {}) {
   const out = { books, total: known.length ? r2(known.reduce((a, b) => a + b.saldo, 0)) : null, deposited: known.length ? r2(deposited) : null, realPnl: known.length ? r2(now - deposited) : null };
   // 🏦 20/12: dove servono i soldi (⭐ e 🎯 proposte negli ultimi 30 giorni per sito) e da quanto non scrivi il saldo vero
   try {
-    const q = await pool.query(`SELECT lower(regexp_replace(book, '[^A-Za-z0-9]', '', 'g')) AS k, count(*) AS n FROM ai_db WHERE (best OR sicura) AND seen_at >= to_timestamp($1::double precision / 1000) - INTERVAL '30 days' GROUP BY 1`, [nowMs]);
+    const q = await tgP;
     const share = {}; for (const r of q.rows) { const k = r.k === '888sportit' ? '888sport' : r.k; share[k] = (share[k] || 0) + Number(r.n); }
     out.target = targetOf(share, books, r2(now)); out.moves = movesOf(books, out.target);
   } catch (e) { /* facoltativo */ }

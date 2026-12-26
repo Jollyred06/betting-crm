@@ -857,7 +857,8 @@
     try { trainData = await getJson('/api/tracker/training'); renderTrain(); } catch (e) { $('trainBox').innerHTML = '<div class="empty">Allenamento non disponibile: ' + esc(e.message) + '</div>'; }
   }
   async function loadBankroll() {
-    loadPlayed(); return;   // 21/11: allenamento e bankroll di carta della strategia A non si mostrano piu'
+    loadContano(); loadPlayed(); return;   // 26/12: anche i riquadri in alto (prima restavano quelli dell'apertura)
+    // 21/11: allenamento e bankroll di carta della strategia A non si mostrano piu'
     try { bankData = await getJson('/api/tracker/bankroll'); renderBankFull(bankData); } catch (e) { $('bankFull').innerHTML = '<div class="empty">Non riesco a caricare il bankroll: ' + esc(e.message) + '</div>'; }
   }
   function setBankMode(el) {
@@ -2069,7 +2070,14 @@
   const REAL_SINCE = '2026-11-22T09:30:00Z';
   async function loadContano() {
     try {
-      const [P, BC] = await Promise.all([getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/casse-siti').catch(() => null)]);
+      // 26/12 (Christian: «la sezione giocate è un po' lenta»): giocate e valore si vedono appena arrivano, senza aspettare i saldi dei siti
+      const pP = getJson('/api/tracker/played').catch(() => null), pB = getJson('/api/tracker/casse-siti').catch(() => null);
+      if (!$('contano').querySelector('.ktiles')) { const P0 = await pP; if (P0 && !$('contano').querySelector('.ktiles')) contanoDraw(P0, null); }
+      const [P, BC] = await Promise.all([pP, pB]);
+      if (P) contanoDraw(P, BC); else if (!$('contano').querySelector('.ktiles')) $('contano').innerHTML = '<div class="empty">Conti non disponibili: riprova tra poco.</div>';   // mai «0 giocate» quando la lettura non riesce
+    } catch (e) { $('contano').innerHTML = ''; }
+  }
+  function contanoDraw(P, BC) {
       const all = (P && P.items) || [], real = all.filter(x => String(x.at || '') >= REAL_SINCE), test = all.filter(x => String(x.at || '') < REAL_SINCE);
       const dn = real.filter(x => x.result === 'won' || x.result === 'lost'), won = dn.filter(x => x.result === 'won').length;
       const cl = real.filter(x => x.clvPct != null), clv = cl.length ? cl.reduce((a2, x) => a2 + Number(x.clvPct), 0) / cl.length : null;
@@ -2079,7 +2087,6 @@
         <div class="ktile ${clv == null ? '' : clv > 0 ? 'ok' : 'bad'}"><small>Valore</small><b>${clv == null ? '—' : pct(clv, 1)}</b><span>tue quote vs chiusura</span></div></div>
         ${real.length ? cassaChart(real) : ''}
 `;   // 8/12: le prove sono in fondo alla lista delle giocate
-    } catch (e) { $('contano').innerHTML = ''; }
   }
   // 20/11/2026: per indovinare il piu' possibile conta la fiducia: le partite delle prossime 24 ore con il pronostico IA sopra il 65%
   // 20/11/2026: le migliori del giorno secondo l'IA (fiducia + valore + quadro buono), sulla carta
@@ -2143,7 +2150,8 @@
   async function loadScalata() {
     const kb = $('kellyBox');
     try {
-      const [S, d, BC, KC] = await Promise.all([getJson('/api/tracker/scalata'), getJson('/api/tracker/italia').catch(() => null), getJson('/api/tracker/casse-siti').catch(() => null), getJson('/api/tracker/kelly-cal').catch(() => null)]);
+      // 26/12: tolta /italia dall'attesa: 3-4 secondi e non serviva a niente qui (cassa, puntata e 👑 arrivano subito)
+      const [S, BC, KC] = await Promise.all([getJson('/api/tracker/scalata'), getJson('/api/tracker/casse-siti').catch(() => null), getJson('/api/tracker/kelly-cal').catch(() => null)]);
       const kcWas = KCAL; if (KC && Array.isArray(KC.bands)) { KCAL = KC; window.__KCAL = KC; }
       if (BC) { window.__BC = BC; const tb = $('thermoBox'); if (tb) tb.innerHTML = thermoHtml(); }
       BOOKCASH = BC;
@@ -3013,9 +3021,11 @@
     if (!(await ensureKey())) return;
     const res = await fetch('/api/tracker/played/' + id, { method: 'DELETE', headers: { 'x-run-key': key } });
     if (res.status === 401) { lock(); return; }
-    loadPlayed();
+    memo.clear(); forceUntil = Date.now() + 6000;   // 26/12: prima si rivedeva per mezzo minuto la giocata cancellata
+    loadContano(); loadPlayed();
   }
   async function loadPlayed() {
+    const scP = getJson('/api/tracker/scalata').catch(() => null);   // 26/12: insieme alle giocate, non dopo
     let d; try { d = await getJson('/api/tracker/played'); } catch (e) { $('playedBox').innerHTML = '<div class="empty">Giocate non disponibili: ' + esc(e.message) + '</div>'; return; }
     if (!d.count) { $('playedBox').innerHTML = '<div class="empty">Nessuna giocata ancora. Quando giochi un segnale, tocca <b>✍️ Ho giocato</b> sulla sua scheda (Segnali) e scrivi quota e bookmaker.</div>'; return; }
     const sel = { home: '1', draw: 'X', away: '2' };
@@ -3093,7 +3103,7 @@
     // 29/11: "Dove hai giocato" sui soldi veri (dal 21/11), con i nomi di adesso
     const realIt = d.items.filter(x => String(x.at || '') >= REAL_SINCE), grp = k => { const xs = realIt.filter(x => x.list === k), dn3 = xs.filter(x => x.result === 'won' || x.result === 'lost'), pnl3 = dn3.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0), st3 = dn3.reduce((a2, x) => a2 + Number(x.stake || 0), 0); return { n: xs.length, settled: dn3.length, pnl: pnl3, roiPct: st3 ? 100 * pnl3 / st3 : 0 }; };
     // 4/12 (Christian: "fai ordine"): una riga per tipo, come era la giocata nella banca dati; il primo weekend a parte, in grigio
-    const SC = window.__SCAL && window.__SCAL.pnl != null ? window.__SCAL : await getJson('/api/tracker/scalata').catch(() => null);
+    const SC = window.__SCAL && window.__SCAL.pnl != null ? window.__SCAL : await scP;
     const scRow = SC && SC.staked ? `<div class="prow"><span class="sdot info"></span><div><b>🪜 Scalata</b> <span class="muted tnum">puntati ${money(SC.staked)} · saldo ${signedMoney(SC.pnl)} · conto nella pagina Oggi</span></div></div>` : '';
     // 19/12 (Christian: «qui come aggiustiamo?»): il pallino era fisso per tipo (verde/vuoto/rosso) e non diceva niente.
     // Ora: totale in alto, saldo a destra colorato (verde guadagno, rosso perdita), due gruppi (con valore / per divertimento),
@@ -3176,7 +3186,7 @@
       if (r.status === 401) { lock(); alert('La chiave non è più valida: riprova e inseriscila di nuovo.'); btn.disabled = false; return; }
       if (!r.ok) { alert('Errore: ' + (d.error || r.status)); btn.disabled = false; return; }
       memo.clear(); forceUntil = Date.now() + 6000;   // 19/12: le pagine che seguono si rileggono fresche (prima il diario mostrava il risultato vecchio)
-      if (box.closest('#playedBox')) { loadPlayed(); try { loadScalata(); } catch (e) { /* facoltativo */ } return; }
+      if (box.closest('#playedBox')) { loadContano(); loadPlayed(); try { loadScalata(); } catch (e) { /* facoltativo */ } return; }
       if (box.closest('#anOss')) { memo.clear(); loadOss(); try { loadScalata(); } catch (e) { /* facoltativo */ } return; }   // 13/12: dal diario
       try { loadScalata(); } catch (e) { /* 25/11: saldo per sito e cassa si aggiornano subito dopo un risultato */ }
       box.hidden = true; box.previousElementSibling.textContent = voided ? '✅ salvata come rinviata' : '✅ salvato ' + hg + '-' + ag + (d.result ? (d.result === 'won' ? ' · vinta' : ' · persa') : '');
