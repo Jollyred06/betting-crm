@@ -22,7 +22,7 @@ const R = require('../services/readlock'), V = require('../services/verifica');
   assert.ok(r.chiusaSenzaChiave && r.pages.find(p => p.path.endsWith('played')).ok); assert.ok(!r.ok); assert.ok(!/99\.5|saldo/.test(JSON.stringify(r)));
   // banca dati: una lettura sola per piu' pagine, copie separate, si butta con la cache
   const A = require('../services/aidb'), C = require('../services/cache'); let q = 0;
-  const pool = { query: async s => { if (/FROM ai_db a ORDER BY/.test(s)) { q++; return { rows: [{ id: 1, event_id: 'e', selection: 'home' }] }; } return { rows: [] }; } };
+  const pool = { query: async s => { if (/md5/.test(s) && /FROM ai_db a\b/.test(s) && /clv_pct/.test(s)) { q++; return { rows: [{ id: 1, event_id: 'e', selection: 'home' }] }; } return { rows: [] }; } };
   const [a, b] = await Promise.all([A.loadRows(pool), A.loadRows(pool)]); assert.strictEqual(q, 1); a[0].x = 1; assert.strictEqual(b[0].x, undefined);
   await A.loadRows(pool); assert.strictEqual(q, 1); C.clearMatching(/niente/); await A.loadRows(pool); assert.strictEqual(q, 2, 'dopo un salvataggio si rilegge');
   console.log('readlock ok'); process.exit(0);

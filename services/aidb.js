@@ -277,9 +277,10 @@ const ROWS_MS = 2 * 60000;
 let rowsMemo = null;   // { at, pool, p }
 function forgetRows() { rowsMemo = null; }
 require('./cache').onClear(forgetRows);
-const readRows = async pool => (await pool.query(`SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct,
+// 📉 26/12: dal database arrivano solo le righe cambiate (services/delta.js)
+const readRows = pool => require('./delta').read(pool, 'ai_db', { ids: 'SELECT id FROM ai_db ORDER BY commence_time DESC, id DESC LIMIT 20000', base: `SELECT a.*, (SELECT s2.clv_pct FROM italia_signals s2 WHERE s2.event_id = a.event_id AND s2.selection = a.selection AND s2.clv_pct IS NOT NULL ORDER BY s2.created_at LIMIT 1) AS clv_pct,
       (SELECT json_build_array(s3.sbo_h, s3.sbo_d, s3.sbo_a) FROM italia_signals s3 WHERE s3.event_id = a.event_id AND s3.sbo_h IS NOT NULL ORDER BY s3.created_at LIMIT 1) AS sbo3
-    FROM ai_db a ORDER BY a.commence_time DESC LIMIT 20000`)).rows;
+    FROM ai_db a` });
 function rawRows(pool) {
   if (rowsMemo && rowsMemo.pool === pool && Date.now() - rowsMemo.at < ROWS_MS) return rowsMemo.p;
   const m = { at: Date.now(), pool, p: readRows(pool) }; rowsMemo = m;
@@ -331,6 +332,7 @@ async function fillPinRise(pool, { nowMs = Date.now() } = {}) {
   if (miss.length) await setMany(pool, [['pin_rise', 'numeric']], miss.map(m => { const v = I.quickRise(m, hist); return [m.id, v === null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10]; }), ', pin_rise_done = TRUE');
   return miss.length;
 }
+const noClose = new Map();
 async function fillExtra(pool) {
   // giorno (1 = lunedi'), ora del calcio d'inizio (ora italiana), campionato principale o no: una volta sola
   await pool.query(`UPDATE ai_db SET weekday = EXTRACT(ISODOW FROM commence_time AT TIME ZONE 'Europe/Rome'), ko_hour = EXTRACT(HOUR FROM commence_time AT TIME ZONE 'Europe/Rome'),
@@ -342,9 +344,11 @@ async function fillExtra(pool) {
           FROM ai_db a2 WHERE a2.commence_time > NOW() - INTERVAL '60 days') x
     WHERE x.id = a.id AND (a.played IS DISTINCT FROM (x.stake IS NOT NULL) OR a.played_stake IS DISTINCT FROM x.stake OR a.skip_reason IS DISTINCT FROM x.reason)`).catch(e => console.warn('aidb giocate:', e.message));
   // la quota c'era ancora alla chiusura? (dalle quote lette alla chiusura), una volta sola
-  const miss = (await pool.query(`SELECT a.id, a.selection, a.min_odd, s.close_quotes FROM ai_db a JOIN LATERAL (SELECT close_quotes FROM italia_signals s
-    WHERE s.event_id = a.event_id AND s.selection = a.selection AND s.close_quotes IS NOT NULL ORDER BY s.created_at DESC LIMIT 1) s ON true WHERE a.close_ok IS NULL LIMIT 3000`)).rows;
-  const up = []; for (const m of miss) { const ok = closeOk(m.close_quotes, m.selection, m.min_odd); if (ok !== null) up.push([m.id, ok]); }
+  const miss = (await pool.query(`SELECT a.id, a.selection, a.min_odd, s.close_quotes, left(md5(s.close_quotes::text), 16) AS h FROM ai_db a JOIN LATERAL (SELECT close_quotes FROM italia_signals s
+    WHERE s.event_id = a.event_id AND s.selection = a.selection AND s.close_quotes IS NOT NULL ORDER BY s.created_at DESC LIMIT 1) s ON true WHERE a.close_ok IS NULL
+    AND NOT EXISTS (SELECT 1 FROM unnest($1::int[], $2::text[]) AS k(i, h) WHERE k.i = a.id AND k.h = left(md5(s.close_quotes::text), 16)) LIMIT 3000`, [[...noClose.keys()], [...noClose.values()]])).rows;
+  // 26/12: chiusure senza i siti di Christian: si guardano una volta, poi solo se cambiano (si rileggevano a ogni calcolo)
+  const up = []; for (const m of miss) { const ok = closeOk(m.close_quotes, m.selection, m.min_odd); if (ok !== null) up.push([m.id, ok]); else if (m.h) noClose.set(Number(m.id), m.h); }
   if (up.length) await setMany(pool, [['close_ok', 'boolean']], up);
 }
 

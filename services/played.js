@@ -129,17 +129,20 @@ function getPlayed(pool) {
 async function getPlayedCalc(pool) {
   await ensurePlayed(pool);
   // 17/12: le non giocate partono subito, in parallelo alla lista delle giocate (prima erano l'ultima lettura in fila)
-  const skP = ensureSkipped(pool).then(() => pool.query(`SELECT k.*, s.home, s.away, s.selection, s.commence_time, s.clv_pct FROM skipped_bets k JOIN italia_signals s ON s.id = k.signal_id ORDER BY k.created_at DESC LIMIT 500`));
+  // 📉 26/12: giocate e non giocate: dal database arrivano solo le righe cambiate (services/delta.js)
+  const D = require('./delta');
+  const skP = ensureSkipped(pool).then(() => D.read(pool, 'skipped', { base: `SELECT k.*, s.home, s.away, s.selection, s.commence_time, s.clv_pct FROM skipped_bets k JOIN italia_signals s ON s.id = k.signal_id`,
+    ids: `SELECT k.id FROM skipped_bets k JOIN italia_signals s ON s.id = k.signal_id ORDER BY k.created_at DESC, k.id DESC LIMIT 500` })).then(rows => ({ rows }));
   skP.catch(() => {});
   // 22/12: anche la copia dei segnali si aggiorna intanto (una lettura sola per i due usi sotto, prima due copie e un viaggio in fila)
   const sigP = require('./sigstore').rows(pool, { strategy: 'I' }).then(all => ({ all, mo: require('./italia').markOceani(all) }));
   sigP.catch(() => {});
-  const { rows } = await pool.query(
+  const rows = await D.read(pool, 'played', { ids: `SELECT p.id FROM played_bets p JOIN italia_signals s ON s.id = p.signal_id ORDER BY p.created_at DESC, p.id DESC LIMIT 500`, base:
     `SELECT p.*, s.home, s.away, s.selection, s.commence_time, s.odd AS signal_odd, s.book AS signal_book, s.fair_prob, s.result, s.result_score,
        s.event_id, s.league, s.edge_pct, s.pin_h, s.pin_d, s.pin_a, s.verify,
        -- 8 novembre 2026: se la riga giocata non ha la chiusura, si prende quella di un'altra lettura della stessa partita e scelta
        COALESCE(s.closing_fair_prob, (SELECT x.closing_fair_prob FROM italia_signals x WHERE x.event_id = s.event_id AND x.selection = s.selection AND x.closing_fair_prob IS NOT NULL ORDER BY x.created_at DESC LIMIT 1)) AS closing_fair_prob
-     FROM played_bets p JOIN italia_signals s ON s.id = p.signal_id ORDER BY p.created_at DESC LIMIT 500`);
+     FROM played_bets p JOIN italia_signals s ON s.id = p.signal_id` });
   const out = summarize(rows);
   // 🎯 IL TUO VALORE (8 novembre 2026): la quota che hai preso tu contro la chiusura di Pinnacle, con la forchetta e un giudizio
   try {
