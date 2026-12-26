@@ -138,9 +138,10 @@ async function refresh(pool, { nowMs = Date.now(), force = false } = {}) {
 }
 
 async function profiles(pool, decided) {
-  const A = require('./aidb'), rows = await A.loadRows(pool), profile = A.summarize(rows).profile;
+  const A = require('./aidb'), { profile } = await A.summary(pool);
+  const old = Object.entries(decided).filter(([, d]) => d && d.at), rows = old.length ? await A.loadRows(pool) : [];
   const since = {};
-  for (const [id, d] of Object.entries(decided)) if (d && d.at) { const t = Date.parse(d.at); since[id] = A.summarize(rows.filter(r => Date.parse(r.seen_at) >= t)).profile; }
+  for (const [id, d] of old) { const t = Date.parse(d.at), idea = IDEAS.find(x => x.id === id); since[id] = idea ? A.summarize(rows.filter(r => Date.parse(r.seen_at) >= t), { only: new Set([idea.group]) }).profile : []; }
   return { profile, since };
 }
 

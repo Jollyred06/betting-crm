@@ -294,7 +294,7 @@ router.post('/pacchetto/:id/skip', async (req, res) => {
 router.get('/giudici', async (req, res) => {
   try {
     const B = require('../services/iabet'), A = require('../services/aidb'); B.ensure(pool);
-    const prof = A.summarize(await A.loadRows(pool)).profile || [], want = ['⚖️ ⭐ con tutti e tre d\'accordo', '🤖 ⭐ con IA Bet d\'accordo', '🤖 ⭐ con IA Bet contro', '🅢 ⭐ con SBOBet d\'accordo', '🅢 ⭐ con SBOBet contro', '🧭 ⭐ con Singbet d\'accordo', '🧭 ⭐ con Singbet contro', '🧭 ⭐ con Betfair d\'accordo', '🧭 ⭐ con Betfair contro', '🧭 🎯 e 👑 con Singbet d\'accordo', '🧭 🎯 e 👑 con Singbet contro', '🧭 🎯 e 👑 con Betfair d\'accordo', '🧭 🎯 e 👑 con Betfair contro'];
+    const prof = (await A.summary(pool)).profile || [], want = ['⚖️ ⭐ con tutti e tre d\'accordo', '🤖 ⭐ con IA Bet d\'accordo', '🤖 ⭐ con IA Bet contro', '🅢 ⭐ con SBOBet d\'accordo', '🅢 ⭐ con SBOBet contro', '🧭 ⭐ con Singbet d\'accordo', '🧭 ⭐ con Singbet contro', '🧭 ⭐ con Betfair d\'accordo', '🧭 ⭐ con Betfair contro', '🧭 🎯 e 👑 con Singbet d\'accordo', '🧭 🎯 e 👑 con Singbet contro', '🧭 🎯 e 👑 con Betfair d\'accordo', '🧭 🎯 e 👑 con Betfair contro'];
     const IT = require('../services/italia'), [sbo, sboExam, papi, tiri] = await Promise.all([IT.sboStats(pool).catch(() => null), IT.sboExam(pool).catch(() => null), require('../services/oddspapi').stats(pool).catch(() => null), require('../services/tiri').status(pool).catch(() => null)]);
     res.json({ iaBet: B.status(), tiri, sbo, sboExam, papi, groups: want.map(l => prof.find(g => g.label === l) || { label: l, n: 0, settled: 0, measured: 0 }).map(g => ({ label: g.label, n: g.n, settled: g.settled, roiPct: g.roiPct, avgClvPct: g.avgClvPct, measured: g.measured })) });
   } catch (err) { res.status(500).json({ error: err.message }); }

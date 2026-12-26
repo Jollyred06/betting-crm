@@ -105,7 +105,8 @@ function spread(clvs, rets, clvByTime) {
 }
 
 /** Puro: profilo delle partite buone (valore alla chiusura > 0) e ottime (buone e vinte), per caratteristica. */
-function summarize(rows) {
+/** only (26/12): fa solo i gruppi con quei nomi (⚡ Decisioni ne guarda uno per regola: prima li contava tutti ogni volta). */
+function summarize(rows, { only = null } = {}) {
   const all = rows.map(r => ({ ...r, odd: Number(r.odd), edge: Number(r.edge_pct), p: Number(r.win_prob) || null, clv: r.clv_pct == null ? null : Number(r.clv_pct), h: Number(r.hours_before), ba: r.books_above == null ? null : Number(r.books_above), pr: r.pin_rise == null ? null : Number(r.pin_rise), sb: r.sbo_edge == null ? null : Number(r.sbo_edge), sbNew: T(r.seen_at) >= T(SBO.since), iab: r.iab_pick || null, sboPick: r.sbo_pick || null }));
   // 7/12 (Christian, "si"): quante ⭐ dello stesso girone nello stesso giorno. Il 15/11 e il 6/12 (Serie D girone I, 5 e 8 ⭐):
   // dalla 4ª in poi 5 vinte su 13 (6,4 attese), -17%. Se Pinnacle sbaglia un girone, sbagliano tutte: si misura verso le 100.
@@ -199,7 +200,8 @@ function summarize(rows) {
     ['⭐ con vantaggio 5–6%', r => isStar(r) && r.edge < 6], ['⭐ con vantaggio 12% e oltre', r => isStar(r) && r.edge >= 12], ['📉 ⭐ con Pinnacle fermo o contro', r => isStar(r) && r.pr !== null && r.pr < 1],
     ['👥 5+ siti sopra Pinnacle', r => r.ba !== null && r.ba >= 5], ['👤 1–2 siti sopra Pinnacle', r => r.ba !== null && r.ba >= 1 && r.ba <= 2],
   ];
-  const profile = groups.map(([l, f]) => grp(l, f)).filter(g => g.n > 0);
+  const profile = groups.filter(([l]) => !only || only.has(l)).map(([l, f]) => grp(l, f)).filter(g => g.n > 0);
+  if (only) return { profile };
   // identikit: come sono fatte le ottime rispetto a tutte (solo partite chiuse e misurate)
   const meas = done.filter(r => r.clv !== null), tops = meas.filter(r => r.clv > 0 && r.result === 'won');
   const share = (a, f) => a.length ? 100 * a.filter(f).length / a.length : null, avg = (a, f) => a.length ? a.reduce((s, r) => s + f(r), 0) / a.length : null;
@@ -270,7 +272,14 @@ async function getAidb(pool0) {
     fillPinRise(pool).catch(e => console.warn('aidb pinnacle in calo:', e.message)),
     fillSbo(pool).catch(e => console.warn('aidb sbobet:', e.message))
   ]);
-  return summarize(await loadRows(pool0));
+  return summary(pool0);
+}
+// ⚡ 26/12 (Christian: «Analisi e' un po' lenta»): Banca dati, Decisioni e Giudici rifacevano ognuna lo stesso conto (~100 gruppi) sulle
+// stesse righe. Ora si fa una volta per ogni lettura delle righe e si butta insieme a loro. Chi lo riceve non lo modifica.
+function summary(pool) {
+  rawRows(pool); const m = rowsMemo;
+  if (!m.sum) { m.sum = loadRows(pool).then(rows => summarize(rows)); m.sum.catch(() => { m.sum = null; }); }
+  return m.sum;
 }
 /** Le righe della banca dati con il valore alla chiusura (anche per le decisioni, che le guardano dalla data di una regola in poi). */
 // 📉 21/12 (Christian: «prepara»): Banca dati, Decisioni e Giudici rileggevano ognuna la stessa tabella (~1 MB a volta, su un limite di
@@ -354,4 +363,4 @@ async function fillExtra(pool) {
   if (up.length) await setMany(pool, [['close_ok', 'boolean']], up);
 }
 
-module.exports = { spread, loadRows, sboEdge, SBO, fillPinRise, boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };
+module.exports = { summary, spread, loadRows, sboEdge, SBO, fillPinRise, boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };

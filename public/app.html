@@ -588,7 +588,7 @@
   // 10/12 (Christian: "alcune volte sfarfalla"): ogni aggiornamento (ritorno nell'app, dati nuovi, dopo un salvataggio) ridisegnava
   // le sezioni intere anche quando non era cambiato niente: per un attimo sparivano, i riquadri aperti si chiudevano e si
   // riaprivano, la pagina saltava. Ora le sezioni principali si ridisegnano solo se il contenuto e' davvero diverso.
-  const PAINT_IDS = new Set(['oggi', 'italia', 'anNow', 'advice', 'today', 'credits', 'contano', 'scalataSlot', 'playedBox', 'signals', 'kellyBox', 'todo']);
+  const PAINT_IDS = new Set(['oggi', 'italia', 'anNow', 'advice', 'today', 'credits', 'contano', 'scalataSlot', 'playedBox', 'signals', 'kellyBox', 'todo', 'anTiles', 'anNext', 'decBox', 'judBox', 'tenBox', 'anWatch', 'anOss', 'anAnticipo']);
   try {
     if (typeof Element !== 'undefined' && Element.prototype) {
       const D = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
@@ -737,7 +737,7 @@
   function prefetch() {
     // 8/12 (Christian: "rendi il crm piu' veloce"): solo quello che le pagine mostrano. Tolti allenamento (133 KB), strategie,
     // selezione B e segnali A: erano scaricati a ogni apertura ma servono solo in sezioni nascoste o nel filtro "Tutte"
-    ['/api/tracker/italia', '/api/tracker/learning', '/api/tracker/played', '/api/tracker/aidb']
+    ['/api/tracker/italia', '/api/tracker/learning', '/api/tracker/played', '/api/tracker/aidb', '/api/tracker/decisioni', '/api/tracker/giudici']   // 26/12: Analisi pronta prima di aprirla
       .forEach((u, i) => setTimeout(() => { getJson(u).catch(() => {}); }, 400 + i * 150));
   }
 
@@ -1098,33 +1098,33 @@
   }
   async function loadItalia() {
     try {
-      const [i, b, L, BK, GL, TM, BR, AU, CA, OP, GU, DC, FT] = await Promise.all([getJson('/api/tracker/italia'), null, null, null, null, null, null, null, null, null, getJson('/api/tracker/guess').catch(() => null), null, null]);   // 22/11 sera: Gol e Doppia chance tolti   // 22/11: la forma (bocciata) non si chiede piu'
-      const pane = (k, html) => `<div data-anv="${k}"${anView === k ? '' : ' hidden'}>${html}</div>`;
-      const seg = `<div class="seg" role="tablist">${[['a', 'Riepilogo'], ['m', 'Misure'], ['r', 'Archivio']].map(([k, t]) => `<button class="tab${anView === k ? ' on' : ''}" data-an="${k}" onclick="anTab(this)">${t}</button>`).join('')}</div>`;
+      // ⚡ 26/12 (Christian: «aggiusta la sezione Analisi, e' un po' lenta»): prima aspettava /italia (la richiesta piu' pesante) senza usarla,
+      // poi altre 5, poi altre 3. Ora la pagina si vede subito, tutto si chiede insieme e ogni riquadro si riempie quando arriva il suo dato.
+      // Se e' gia' disegnata si aggiornano solo i numeri: niente sfarfallio e le sezioni aperte restano aperte.
+      const guessP = getJson('/api/tracker/guess').catch(() => null), sumMis = () => guessP.then(GU => { const m = $('misSum'); if (m && GU) m.textContent = misSummary(GU); });
+      if ($('anTiles')) { loadAnNow(); sumMis(); document.querySelectorAll('#italia details[data-live][open]').forEach(d => d.dispatchEvent(new Event('toggle'))); return; }
       // 29/11 (Christian): Analisi risponde a "il metodo funziona?". In alto 3 numeri e le regole di adesso; il resto chiuso sotto.
       // 8/12 (Christian: "organizza Analisi come Oggi e Segnali, se c'e' qualcosa da togliere togli pure"): in alto come va e le
       // prossime decisioni con quanto manca; sotto, chiusi, gli approfondimenti. Tolto il Basket sulla carta (fermo dal 6/12,
       // 1 sola partita letta): i dati restano nel database e nel backup.
-      $('italia').innerHTML = `<div id="anNow"><div class="sk box"></div></div>`
+      $('italia').innerHTML = `<div id="anNow"><div id="anTiles"><div class="sk box"></div></div><section class="block"><h3>🎯 Prossime decisioni</h3><div id="decBox"><div class="sk box"></div></div><div id="anNext"></div></section><div id="judBox"></div><div id="tenBox"></div></div>`
         + `<h3 class="grp">📚 Approfondimenti <small>· si aprono quando servono</small></h3>`
         + rulesNowCard()
-        + `<details class="fold" ontoggle="if (this.open) loadWatch()"><summary><span>🔬 In osservazione</span><small>le idee che si misurano verso le 100 partite</small></summary><div id="anWatch"><p class="muted">Carico…</p></div></details>`
-        + `<details class="fold" ontoggle="if (this.open) loadOss()"><summary><span>🔭 Osservatorio</span><small>il diario delle partite: sfortuna o scelta da evitare?</small></summary><div id="anOss"><p class="muted">Carico…</p></div></details>`
-        + `<details class="fold" ontoggle="if (this.open) loadAnticipo()"><summary><span>🗓️ ⭐ in anticipo</span><small>le partite del weekend lette nei feriali, sulla carta, dal 7/12</small></summary><div id="anAnticipo"><p class="muted">Carico…</p></div></details>`
-        + `<details class="fold" id="aidbFold" ontoggle="if (this.open) loadAidb()"><summary><span>🧬 Banca dati partite</span><small>tutti i gruppi di partite, con resa e valore</small></summary><section class="block" id="aidbBox"><p class="muted">Carico…</p></section></details>`
+        + `<details class="fold" data-live ontoggle="if (this.open) loadWatch()"><summary><span>🔬 In osservazione</span><small>le idee che si misurano verso le 100 partite</small></summary><div id="anWatch"><p class="muted">Carico…</p></div></details>`
+        + `<details class="fold" data-live ontoggle="if (this.open) loadOss()"><summary><span>🔭 Osservatorio</span><small>il diario delle partite: sfortuna o scelta da evitare?</small></summary><div id="anOss"><p class="muted">Carico…</p></div></details>`
+        + `<details class="fold" data-live ontoggle="if (this.open) loadAnticipo()"><summary><span>🗓️ ⭐ in anticipo</span><small>le partite del weekend lette nei feriali, sulla carta, dal 7/12</small></summary><div id="anAnticipo"><p class="muted">Carico…</p></div></details>`
+        + `<details class="fold" id="aidbFold" data-live ontoggle="if (this.open) loadAidb()"><summary><span>🧬 Banca dati partite</span><small>tutti i gruppi di partite, con resa e valore</small></summary><section class="block" id="aidbBox"><p class="muted">Carico…</p></section></details>`
         // 5/12 (Christian): tolto l'Archivio vecchio (pagella dei supereroi, giocate simulate, Strategia A: regole non piu' usate, quasi meta' pagina).
         // I dati restano nel database e nel backup. Le Misure hanno in alto il riassunto: il resto si apre solo se serve.
-        + `<details class="fold quiet" ontoggle="lazyFill(this, 'mis')"><summary><span>🔧 Misure del sistema</span><small>${misSummary(GU)}</small></summary><div class="lazy"></div></details>`;
+        + `<details class="fold quiet" ontoggle="lazyFill(this, 'mis')"><summary><span>🔧 Misure del sistema</span><small id="misSum">${misSummary(null)}</small></summary><div class="lazy"></div></details>`;
       // 29/11: le parti chiuse si costruiscono solo quando le apri (la pagina si apre più fluida)
       // 8/12: IA, storico, parere e siti si scaricano solo quando apri le Misure (prima a ogni apertura di Analisi)
-      LAZY.mis = async () => { const [BR2, CA2, OP2, BK2] = await Promise.all(['brain', 'calibration', 'opinion', 'books'].map(k => getJson('/api/tracker/' + k).catch(() => null)));
+      LAZY.mis = async () => { const [BR2, CA2, OP2, BK2, GU, i] = await Promise.all(['brain', 'calibration', 'opinion', 'books', 'guess', 'italia'].map(k => getJson('/api/tracker/' + k).catch(() => null)));
         // 15/12 (Christian: "sistema tu"): in vista il pronostico IA e i siti; gli studi di novembre (cervello, storico, secondo parere,
         // prove sulla carta con i vecchi nomi) in un archivio chiuso: non cambiano le regole di adesso, i dati restano
         const JG = await getJson('/api/tracker/giudici').catch(() => null);
-        return iaBetCard(JG) + booksCard(BK2) + `<details class="fold quiet"><summary><span>🗄️ Archivio studi</span><small>IA vecchia (usava Pinnacle), cervello, storico, secondo parere e prove sulla carta di novembre: non cambiano le regole di adesso</small></summary>${guessCard(GU)}${brainCard(BR2) + storicoCard(CA2) + parereCard(OP2) + paperCard(i)}</details>`; };
-      void BR; void CA; void OP; void BK;
-      void TM; void AU; void L; void b;
-      loadAnNow();
+        return iaBetCard(JG) + booksCard(BK2) + `<details class="fold quiet"><summary><span>🗄️ Archivio studi</span><small>IA vecchia (usava Pinnacle), cervello, storico, secondo parere e prove sulla carta di novembre: non cambiano le regole di adesso</small></summary>${guessCard(GU)}${brainCard(BR2) + storicoCard(CA2) + parereCard(OP2) + i ? paperCard(i) : ''}</details>`; };
+      loadAnNow(); sumMis();
     } catch (e) { $('italia').innerHTML = '<div class="empty">Non riesco a caricare le strategie I e B: ' + esc(e.message) + '</div>'; }
   }
   const LAZY = {};
@@ -1155,14 +1155,19 @@
   }
   // 📊 COME STA ANDANDO (29/11): soldi veri, le tue giocate (vinte/attese e valore alla chiusura), il canone nell'archivio
   async function loadAnNow() {
-    const box = $('anNow'); if (!box) return;
+    const box = $('anTiles'); if (!box) return;
+    // tutto insieme: le decisioni e i giudici non aspettano piu' i numeri in alto
+    loadDecisioni(); loadGiudici(); loadTenuta();
+    const get = u => getJson('/api/tracker/' + u).catch(() => null), pP = get('played'), aP = get('aidb'), iP = get('italia'), nP = get('anticipo'), itOf = P => ((P && P.items) || []).filter(x => String(x.at || '') >= REAL_SINCE);
+    const next = (P, A, I, AN) => { const b = $('anNext'), h = nextDecisions(itOf(P), A, I, AN); if (b && h) b.innerHTML = h; };
+    Promise.all([pP, aP, nP]).then(([P, A, AN]) => { if (!box.dataset.ok2) next(P, A, null, AN); box.dataset.ok2 = '1'; iP.then(I => next(P, A, I, AN)); });
     try {
-      const [BC, P, A, I, AN] = await Promise.all([getJson('/api/tracker/casse-siti').catch(() => null), getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/aidb').catch(() => null), getJson('/api/tracker/italia').catch(() => null), getJson('/api/tracker/anticipo').catch(() => null)]);
+      const [BC, P] = await Promise.all([get('casse-siti'), pP]);
       const it = ((P && P.items) || []).filter(x => String(x.at || '') >= REAL_SINCE), dn = it.filter(x => x.result === 'won' || x.result === 'lost');
       const won = dn.filter(x => x.result === 'won').length, exp = dn.reduce((a, x) => a + (x.odd ? (x.expectedEur != null && x.stake ? (Number(x.expectedEur) / Number(x.stake) + 1) : 1) / Number(x.odd) : 0), 0);
       const cl = it.filter(x => x.clvPct != null), clv = cl.length ? cl.reduce((a, x) => a + Number(x.clvPct), 0) / cl.length : null;
-      const can = A && (A.profile || []).find(g => g.label.startsWith('⭐'));
       const tile = (lab, val, sub, c = '') => `<div class="tile"><span class="muted">${lab}</span><b class="${c}">${val}</b><small class="muted">${sub}</small></div>`;
+      const draw = A => { const can = A && (A.profile || []).find(g => g.label.startsWith('⭐')), canHtml = `${can ? `<p class="muted tnum" style="font-size:14px;margin:8px 2px 0">⭐ Canone su tutto l'archivio: <b>${can.settled}</b> partite chiuse · vinte ${can.won} su ${num(can.expected, 0)} attese · resa <b class="${cls(can.roiPct)}">${can.roiPct > 0 ? '+' : ''}${num(can.roiPct, 0)}%</b> · valore ${can.avgClvPct > 0 ? '+' : ''}${num(can.avgClvPct, 1)}%</p>` : ''}`;
       box.innerHTML = `<section class="block"><h3>📊 Come sta andando</h3><div class="tiles3">
         ${tile('Soldi veri', BC && BC.realPnl != null ? signedMoney(BC.realPnl) : '–', BC ? `versati ${money(BC.deposited)}` : '', BC ? cls(BC.realPnl) : '')}
         ${tile('Valore alla chiusura', clv == null ? '–' : (clv > 0 ? '+' : '') + num(clv, 1) + '%', `${cl.length} giocate`, clv == null ? '' : cls(clv))}
@@ -1170,9 +1175,9 @@
           return tile('⭐ Le tue stelle', sd.length ? signedMoney(sp) : '–', `vinte ${sw} su ${sd.length}`, sd.length ? cls(sp) : ''); })()}
       </div>
       ${clv == null ? '' : `<div class="anverdict ${clv > 1 ? 'ok' : clv > 0 ? 'warn' : 'bad'}">${clv > 1 ? '✅ <b>Il metodo funziona</b>: giochi quote migliori di quelle di chiusura. Le perse sono sfortuna, il guadagno arriva con le partite.' : clv > 0 ? '🟡 <b>Appena positivo</b>: il valore c\'è ma è poco, si guarda la prossima settimana.' : '❌ <b>Da guardare</b>: le quote giocate sono sotto quelle di chiusura.'}</div>`}
-      ${can ? `<p class="muted tnum" style="font-size:14px;margin:8px 2px 0">⭐ Canone su tutto l'archivio: <b>${can.settled}</b> partite chiuse · vinte ${can.won} su ${num(can.expected, 0)} attese · resa <b class="${cls(can.roiPct)}">${can.roiPct > 0 ? '+' : ''}${num(can.roiPct, 0)}%</b> · valore ${can.avgClvPct > 0 ? '+' : ''}${num(can.avgClvPct, 1)}%</p>` : ''}
-</section>${nextDecisions(it, A, I, AN)}<div id="judBox"></div><div id="tenBox"></div>`;
-      loadDecisioni(); loadGiudici(); loadTenuta();
+      ${canHtml}
+</section>`; };
+      if (!box.dataset.ok) draw(null); box.dataset.ok = '1'; aP.then(draw);
     } catch (e) { box.innerHTML = ''; }
   }
   // 🎯 8/12: le prossime decisioni gia' prese con Christian, con quanto manca (barra) e cosa succede quando si arriva
@@ -1273,10 +1278,10 @@
           return row('🎯', 'Sicure', n, 50, 'partite chiuse (favorita a quota 1,40–1,80 con valore): a 50 si controlla che vincano davvero 7 su 10 e rendano', sf && sf.settled ? ` · vinte ${sf.won} su ${sf.settled}${res(sf)}` : ''); })()}`, `${(() => { const up = g('📉 Pinnacle in calo'), fl = g('📉 Pinnacle fermo o contro'), n = (up ? up.settled : 0) + (fl ? fl.settled : 0);
           return row('📉', 'Pinnacle in calo', n, 400, 'segnali chiusi con la storia di Pinnacle: a 400 si decide se dare la precedenza a quelle "in calo"', up && fl && up.avgClvPct != null && fl.avgClvPct != null ? ` · valore alla chiusura <b><span class="${cls(up.avgClvPct)}">${sg(up.avgClvPct)}</span></b> in calo, <b><span class="${cls(fl.avgClvPct)}">${sg(fl.avgClvPct)}</span></b> le altre` : ''); })()}`, `${row('🗓️', '⭐ in anticipo', AN && AN.withClose, 50, 'con quota di chiusura: a 50 si decide se giocarle davvero', clvTxt(AN && AN.withClose ? AN.clv : null))}`];   // ⚡ 17/12: Vantaggio 8–12%, trovate a meno di 2 ore e 4ª del girone si decidono ora in ⚡ Decisioni (sul valore alla chiusura)
       const items = all.map((h, i) => ({ h, ...rows[i] })).sort((a, b) => b.k - a.k), near = items.filter(x => x.k >= 0.25), far = items.filter(x => x.k < 0.25);
-      return `<section class="block"><h3>🎯 Prossime decisioni</h3><div id="decBox"></div><div class="card3">
+      return `<div class="card3">
         ${near.map(x => x.h).join('')}
         ${far.length ? `<details class="ndmore"><summary>Altre in corso (${far.length}) · <span class="muted">${far.map(x => x.ic + ' ' + x.lab).join(', ')}</span></summary>${far.map(x => x.h).join('')}</details>` : ''}
-      </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide con il <b>valore alla chiusura</b>: se è sopra zero la scelta è giusta anche quando la resa, su poche partite, è negativa per sfortuna.</p></section>`;
+      </div><p class="muted" style="font-size:13px;margin:6px 2px 0">Si decide con il <b>valore alla chiusura</b>: se è sopra zero la scelta è giusta anche quando la resa, su poche partite, è negativa per sfortuna.</p>`;
     } catch (e) { return ''; }
   }
   // 🔬 IN OSSERVAZIONE (29/11): le candidate verso le 100 partite (dalla banca dati) + le prove sulla carta
