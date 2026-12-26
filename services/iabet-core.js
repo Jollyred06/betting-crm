@@ -26,6 +26,14 @@ function teamKey(name) {
   return w.join(' ') || String(name || '').toLowerCase().trim();
 }
 
+// 🧹 26/12: donne, giovanili e riserve spesso arrivano con lo stesso nome dei grandi («Stuttgart»): hanno una scheda a parte, cosi' non
+// si mescolano. Le amichevoli e le partite abbinate male (una squadra contro se stessa) non insegnano niente: si saltano.
+const OTHER = /\b(u ?-?1[5-9]|u ?-?2[0-3]|women|femminile|fem|feminin[oae]?|femenin[oa]|feminine|frauen|ladies|damallsvenskan|elitettan|toppserien|nwsl|wsl|youth|primavera|reserves?|riserve)\b/i;
+const MARK = /\b(u ?\d\d|women|w|ladies|femminile|fem|feminino|femenino|frauen|ii|b|reserves?|res)\b/;
+const markKey = (league, key) => (OTHER.test(String(league || '')) && !MARK.test(key) ? key + ' ~' : key);
+const keyIn = (league, name) => markKey(league, teamKey(name));
+const useless = (league, hk, ak) => hk === ak || /friendl|amichev|test match/i.test(String(league || ''));
+
 function poisson(l, k) { let p = Math.exp(-l); for (let i = 1; i <= k; i++) p *= l / i; return p; }
 /** Probabilita' 1 X 2 dai gol attesi (Poisson + Dixon-Coles). */
 function probs(lh, la, rho = P0.rho) {
@@ -213,4 +221,4 @@ const pack = S => ({ P: S.P, teams: [...S.teams], leagues: [...S.leagues], table
 const unpack = o => ({ P: o.P, teams: new Map(o.teams), leagues: new Map(o.leagues), tables: new Map((o.tables || []).map(([k, v]) => [k, { last: v.last, teams: new Map(v.teams) }])), h2h: new Map(o.h2h || []) });
 const pickOf = p => (!p ? null : p.h >= p.d && p.h >= p.a ? 'home' : p.a >= p.d ? 'away' : 'draw');
 
-module.exports = { provaTiri, P0, teamKey, probs, newState, features, update, combine, fitCombiner, build, predict, pack, unpack, pickOf, standing, compOf, isCup };
+module.exports = { markKey, keyIn, useless, provaTiri, P0, teamKey, probs, newState, features, update, combine, fitCombiner, build, predict, pack, unpack, pickOf, standing, compOf, isCup };

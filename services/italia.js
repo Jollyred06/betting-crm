@@ -147,7 +147,11 @@ const koHourRome = t => { const d = new Date(t); if (isNaN(d)) return null; retu
 // 26/12: solo le coppe UEFA. La Champions africana (CAF), asiatica (AFC) e del Golfo si giocano di giorno e sono dei grandi
 const NOT_UEFA = /\b(caf|afc|agcff|concacaf|ofc|gulf|asia|africa)\b/i;
 const youthCup = r => EURO_CUP.test(r.league || '') && !NOT_UEFA.test(r.league || '') && koHourRome(r.commence_time) !== null && koHourRome(r.commence_time) < 16;
-const isNoise = r => !!r && (FLAGS.some(f => words(r.home_team || r.home).includes(f) || words(r.away_team || r.away).includes(f))
+// 26/12 (Christian: «prepara»): squadre vere che nel nome hanno «II» o «B» (Willem II gioca nella Serie A olandese): non sono riserve.
+// Solo nomi esatti: «Willem II U21» o un campionato U21, donne o riserve restano fuori come prima
+const REAL_TEAMS = new Set(['willem ii', 'willem ii tilburg', 'juan pablo ii', 'juan pablo ii college', 'b 93', 'b 93 copenhagen', 'holbaek b i', 'holb k b i', 'signal fc b c']);
+const isReserve = name => { const w = words(name); return FLAGS.some(f => w.includes(f)) && !REAL_TEAMS.has(w.join(' ')); };
+const isNoise = r => !!r && (isReserve(r.home_team || r.home) || isReserve(r.away_team || r.away)
   || FRIENDLY.test(r.league || '') || LEAGUE_FLAGS.some(f => words(r.league).includes(f)) || youthCup(r));
 // Fascia di quota consigliata: 4-6 vinte su 10 (saldo piu' regolare a parita' di vantaggio)
 const BAND = { min: 1.6, max: 2.6 };
@@ -236,7 +240,7 @@ function findSignals(records, c, nowMs = Date.now()) {
     dg.partite++;
     const start = T(r.commence_time);
     if (!(start > nowMs + c.minLeadMin * 60000) || start > nowMs + c.windowHours * 3600000) { dg.fuoriOrario++; continue; }
-    if (FLAGS.some(f => words(r.home_team).includes(f) || words(r.away_team).includes(f))) { dg.rumore++; continue; }   // giovanili, donne, riserve: quote poco affidabili
+    if (isReserve(r.home_team) || isReserve(r.away_team)) { dg.rumore++; continue; }   // giovanili, donne, riserve: quote poco affidabili
     if (FRIENDLY.test(r.league || '')) { dg.rumore++; continue; }
     if (youthCup(r)) { dg.rumore++; continue; }   // 26/12: la Youth League con i nomi dei grandi (era solo in 👑 🛡️ 📦)
     if (LEAGUE_FLAGS.some(f => words(r.league).includes(f))) { dg.rumore++; continue; }                                // campionati giovanili, femminili, riserve                                                       // amichevoli: formazioni e motivazioni ignote, quote poco affidabili

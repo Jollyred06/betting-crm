@@ -82,7 +82,7 @@ function trainingRows(hist, watch, sameTeam, all = [], xg = []) {
   const link = linkNames([...new Set(hist.flatMap(r => [r.home, r.away]))], [...new Set(W.flatMap(w => [w.home, w.away]))], sameTeam);
   const rows = [], seen = new Map(), dk = (hk, ak, t) => `${hk}|${ak}|${Math.floor(t / 86400000)}`;
   for (const w of W) {
-    const t = T(w.commence_time), [hg, ag] = String(w.result_score).split('-').map(Number), hk = C.teamKey(w.home), ak = C.teamKey(w.away);
+    const t = T(w.commence_time), [hg, ag] = String(w.result_score).split('-').map(Number), hk = C.keyIn(w.league, w.home), ak = C.keyIn(w.league, w.away); if (C.useless(w.league, hk, ak)) continue;
     const row = { t, league: 'w:' + (w.league || ''), hk, ak, hg, ag, ev: w.event_id, pin: fairOf(w.pin_h, w.pin_d, w.pin_a), names: [w.home, w.away] }; rows.push(row);
     for (const d of [-1, 0, 1]) seen.set(dk(hk, ak, t + d * 86400000), row);
   }
@@ -93,7 +93,7 @@ function trainingRows(hist, watch, sameTeam, all = [], xg = []) {
   let linked = 0;
   for (const r of hist) {
     const t = T(r.match_date) + 15 * 3600000, hk = link.get(r.home), ak = link.get(r.away);
-    if (!hk || !ak) continue;
+    if (!hk || !ak || hk === ak) continue;
     const old = seen.get(dk(hk, ak, t)); if (old) { give(old, { hg: Number(r.hg), ag: Number(r.ag), hst: nn(r.hst), ast: nn(r.ast) }); continue; }
     if (!hk.startsWith('h:') || !ak.startsWith('h:')) linked++;
     rows.push({ t, league: 'h:' + r.league, hk, ak, hg: Number(r.hg), ag: Number(r.ag), hst: r.hst == null ? null : Number(r.hst), ast: r.ast == null ? null : Number(r.ast), names: [r.home, r.away] });
@@ -103,7 +103,7 @@ function trainingRows(hist, watch, sameTeam, all = [], xg = []) {
   let extra = 0;
   for (const r of all) {
     const t = r.kickoff ? T(r.kickoff) : T(r.day) + 15 * 3600000, la = linkA.get(r.home), lb = linkA.get(r.away);
-    const hk = la && !la.startsWith('h:') ? la : C.teamKey(r.home), ak = lb && !lb.startsWith('h:') ? lb : C.teamKey(r.away);
+    const hk = C.markKey(r.league, la && !la.startsWith('h:') ? la : C.teamKey(r.home)), ak = C.markKey(r.league, lb && !lb.startsWith('h:') ? lb : C.teamKey(r.away)); if (C.useless(r.league, hk, ak)) continue;
     const s = { hg: Number(r.hg), ag: Number(r.ag), hst: nn(r.hst), ast: nn(r.ast), xgh: nn(r.hxg), xga: nn(r.axg), hl: 1 }, old = seen.get(dk(hk, ak, t));
     if (old) { give(old, s); continue; }
     const row = { t, league: 'r:' + (r.league || ''), hk, ak, hg: s.hg, ag: s.ag, names: [r.home, r.away] }; give(row, s);
@@ -170,13 +170,13 @@ async function incremental(pool, { nowMs = Date.now() } = {}) {
     const twin = (list, t, home, away, tOf) => list.some(x => Math.abs(tOf(x) - t) < H3 && same(x.home, home) && same(x.away, away));
     const gia = new Set(fresh.filter(w => { const t = T(w.commence_time); return t < st.at && twin(recentA, t, w.home, w.away, x => T(x.kickoff)); }).map(w => w.event_id));
     for (const id of gia) st.preds.set(id, { h: 0, d: 0, a: 0, known: false });
-    const rows = fresh.filter(w => !gia.has(w.event_id)).map(w => { const [hg, ag] = String(w.result_score).split('-').map(Number); return { t: T(w.commence_time), league: 'w:' + (w.league || ''), hk: C.teamKey(w.home), ak: C.teamKey(w.away), hg, ag, ev: w.event_id }; });
+    const rows = fresh.filter(w => !gia.has(w.event_id)).map(w => { const [hg, ag] = String(w.result_score).split('-').map(Number); return { t: T(w.commence_time), league: 'w:' + (w.league || ''), hk: C.keyIn(w.league, w.home), ak: C.keyIn(w.league, w.away), hg, ag, ev: w.event_id }; }).filter(r => !C.useless(r.league, r.hk, r.ak));
     const seen = new Set(rows.map(r => `${r.hk}|${r.ak}|${Math.floor(r.t / 86400000)}`));
     if (!st.allDone) st.allDone = new Set();
     const lastDay = new Date(st.at - 2 * 86400000).toISOString().slice(0, 10);
     for (const r of all) {
       const k = `${r.day}|${r.home}|${r.away}`; if (st.allDone.has(k) || r.day < lastDay) continue; st.allDone.add(k);
-      const t = r.kickoff ? T(r.kickoff) : T(r.day) + 15 * 3600000, hk = C.teamKey(r.home), ak = C.teamKey(r.away);
+      const t = r.kickoff ? T(r.kickoff) : T(r.day) + 15 * 3600000, hk = C.keyIn(r.league, r.home), ak = C.keyIn(r.league, r.away); if (C.useless(r.league, hk, ak)) continue;
       if (st.snapAt && t < st.snapAt) continue;   // 21/12: gia' imparata nello stato salvato
       if (seen.has(`${hk}|${ak}|${Math.floor(t / 86400000)}`) || twin(recentW, t, r.home, r.away, x => T(x.commence_time))) continue;
       rows.push({ t, league: 'r:' + (r.league || ''), hk, ak, hg: Number(r.hg), ag: Number(r.ag) });
@@ -202,7 +202,7 @@ function ensure(pool, { nowMs = Date.now() } = {}) {
 /** Il parere di IA Bet su una partita: prima della partita (se gia' chiusa, quello calcolato prima del risultato). */
 function opinion(r) {
   if (!st.ready || !r) return null;
-  const p = (r.event_id && st.preds.get(r.event_id)) || C.predict(st.S, st.W, { hk: C.teamKey(r.home), ak: C.teamKey(r.away), league: 'w:' + (r.league || ''), t: T(r.commence_time) });
+  const p = (r.event_id && st.preds.get(r.event_id)) || C.predict(st.S, st.W, { hk: C.keyIn(r.league, r.home), ak: C.keyIn(r.league, r.away), league: 'w:' + (r.league || ''), t: T(r.commence_time) });
   return { ...p, pick: C.pickOf(p) };
 }
 
