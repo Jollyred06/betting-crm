@@ -35,7 +35,7 @@ function reasonsOf(x) {
 }
 
 /** Parte pura: le candidate di una lettura. firstPin: Map event_id -> {pin_h,pin_d,pin_a} della prima lettura. */
-function pickMigliori(merged, books, nowMs = Date.now(), firstPin = new Map(), { minProb = MIN_PROB } = {}) {
+function pickMigliori(merged, books, nowMs = Date.now(), firstPin = new Map(), { minProb = MIN_PROB, maxMargin = MAX_MARGIN } = {}) {
   const I = require('./italia'), out = [];
   for (const r of merged || []) {
     const start = T(r.commence_time);
@@ -44,7 +44,7 @@ function pickMigliori(merged, books, nowMs = Date.now(), firstPin = new Map(), {
     const bs = r.bookmakers || [], pinB = bs.find(b => b.key === 'pinnacle'), pin = pinB && I.trio(pinB.outcomes);
     if (!pin) continue;
     const over = 1 / pin.home + 1 / pin.draw + 1 / pin.away, margin = (over - 1) * 100;
-    if (over < 1 || margin > MAX_MARGIN) continue;
+    if (over < 1 || margin > maxMargin) continue;
     const fair = noVigPower(pin), f0 = firstPin.get(r.event_id), first = f0 && I.trio({ HOME: f0.pin_h, DRAW: f0.pin_d, AWAY: f0.pin_a }), pf = first ? noVigPower(first) : null;
     for (const sel of ['home', 'draw', 'away']) {
       const prob = fair[sel]; if (prob < minProb) continue;

@@ -571,7 +571,8 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   require('./decisioni').notify(pool, { nowMs }).catch(e => console.warn('decisioni avviso:', e.message));
   try { golOut.bivioCarta = await require('./bivio').record(pool, mergedAll, c.myBooks, nowMs); } catch (e) { golOut.erroreBivio = e.message; }
   // 🪜 la scalata (21/11): la giocata del giorno, fissata alla prima scansione che la trova
-  try { golOut.scalata = await require('./scalata').record(pool, mergedAll, c.myBooks, nowMs); } catch (e) { golOut.erroreScalata = e.message; }
+  try { golOut.scalata = await require('./scalata').record(pool, mergedAll, c.myBooks, nowMs);
+    if (golOut.scalata) require('./scalata').notifyPick(pool, { nowMs }).catch(e => console.warn('avviso 👑:', e.message)); } catch (e) { golOut.erroreScalata = e.message; }
   // 🛡️ 7/12: svago doppia chance (stimata dalle quote 1X2 dei 4 siti): nessun credito in piu', usa questa lettura
   try { Object.assign(golOut, await require('./doppia').record(pool, mergedAll.filter(ev => !isNoise(ev)), nowMs)); } catch (e) { golOut.erroreDoppie = e.message; }
   const found = findSignals(records, c, nowMs), diagI = lastDiag;
