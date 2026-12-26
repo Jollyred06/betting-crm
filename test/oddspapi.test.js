@@ -28,7 +28,7 @@ assert.strictEqual(P.findFixture(list, { home: 'Gela', away: 'Nissa', commence_t
     { event_id: 'e2', selection: 'away', home: 'Gela', away: 'Nissa', commence_time: new Date('2026-12-22T16:00:00Z'), odd: 2.5 }];
   let usedN = 0;
   const pool = { query: async (sql, p) => {
-    if (/FROM ai_db\s+WHERE canon AND commence_time/.test(sql)) return { rows: stars };
+    if (/FROM ai_db\s+WHERE \(canon OR sicura/.test(sql)) return { rows: stars };
     if (/COUNT\(\*\)::int AS n FROM papi_requests/.test(sql)) return { rows: [{ n: usedN }] };
     if (/INSERT INTO papi_requests/.test(sql)) { reqs.push(p[0]); return { rows: [] }; }
     if (/UPDATE ai_db/.test(sql)) { updates.push(p); return { rows: [] }; }

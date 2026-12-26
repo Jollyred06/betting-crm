@@ -160,15 +160,22 @@ async function probeSing(pool, { key, nowMs = Date.now(), http = axios, sameTeam
 
 // 🔁 24/12 (Christian: «Prepara»): una ⭐ senza nessun parere (quota chiusa in quel momento, errore) si richiede UNA seconda volta, alla lettura dopo
 const MAX_TRIES = 2, RETRY_MS = 45 * 60000, TRIES = 'COALESCE(papi_tries, CASE WHEN papi_at IS NULL THEN 0 ELSE 1 END)';
+/** Puro: restano richieste per le 🎯 e la 👑 senza toglierle alle ⭐? (n = usate nel mese) */
+const STAR_DAY = 4;
+function spare(n, nowMs) { const d = new Date(nowMs), left = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() - d.getUTCDate() + 1; return MONTH_CAP - n > left * STAR_DAY; }
 async function check(pool, { env = process.env, nowMs = Date.now(), http = axios, sameTeam } = {}) {
   const key = env.ODDSPAPI_KEY;
   if (!key) return { quartoGiudice: 'chiave non impostata' };
   if (env.ODDSPAPI_ENABLED === 'false') return { quartoGiudice: 'spento' };
   await ensure(pool);
-  const stars = (await pool.query(`SELECT event_id, selection, home, away, commence_time, odd FROM ai_db
-    WHERE canon AND commence_time > $1 AND commence_time < $2 AND (papi_at IS NULL OR (sing_edge IS NULL AND bf_edge IS NULL AND ${TRIES} < ${MAX_TRIES} AND papi_at < $3))
-    ORDER BY commence_time LIMIT ${LOOK}`,
-  [new Date(nowMs), new Date(nowMs + AHEAD_H * 3600000), new Date(nowMs - RETRY_MS)])).rows;
+  // 26/12 (Christian: «vogliamo estenderlo a tutte le partite?» -> «prepara»): anche 🎯 Sicure e 👑, dove si mettono i soldi veri.
+  // Le ⭐ vengono prima; le altre solo se avanzano richieste (4 al giorno tenute da parte per le ⭐ fino a fine mese)
+  const crown = (await pool.query(`SELECT event_id, selection FROM scalata_picks WHERE result IS NULL AND commence_time > $1`, [new Date(nowMs)]).catch(() => ({ rows: [] }))).rows.filter(r => r.event_id && r.selection).map(r => `${r.event_id}|${r.selection}`);
+  const all = (await pool.query(`SELECT event_id, selection, home, away, commence_time, odd, canon FROM ai_db
+    WHERE (canon OR sicura OR (event_id || '|' || selection) = ANY($4::text[])) AND commence_time > $1 AND commence_time < $2 AND (papi_at IS NULL OR (sing_edge IS NULL AND bf_edge IS NULL AND ${TRIES} < ${MAX_TRIES} AND papi_at < $3))
+    ORDER BY canon DESC NULLS LAST, commence_time LIMIT ${LOOK}`,
+  [new Date(nowMs), new Date(nowMs + AHEAD_H * 3600000), new Date(nowMs - RETRY_MS), crown])).rows;
+  const altre = all.some(s => s.canon === false || s.canon === null) ? spare(await used(pool), nowMs) : true, stars = all.filter(s => altre || (s.canon !== false && s.canon !== null));
   if (!stars.length) {
     const p = await probe(pool, { key, nowMs, http, sameTeam });
     if (!p) { const s = await probeSing(pool, { key, nowMs, http, sameTeam }); if (s) return { quartoGiudice: `prova Singbet: letto su ${s.list.filter(x => x.sing === 'ok').length} di ${s.list.length}` }; }
@@ -208,7 +215,7 @@ async function check(pool, { env = process.env, nowMs = Date.now(), http = axios
     }
     await wait(400);
   }
-  return { quartoGiudice: `${stars.length} ⭐: trovate ${found}, con quote ${priced} · richieste del mese ${n}` };
+  return { quartoGiudice: `${stars.length} partite (⭐ 🎯 👑): trovate ${found}, con quote ${priced} · richieste del mese ${n}` };
 }
 
 /** Per Analisi: quante ⭐ controllate, su quante c'erano Singbet/Betfair, richieste usate nel mese. */
@@ -218,13 +225,14 @@ async function stats(pool, { env = process.env } = {}) {
   const r = (await pool.query(`SELECT COUNT(*) FILTER (WHERE papi_at IS NOT NULL)::int AS checked,
       COUNT(*) FILTER (WHERE papi_note = 'partita non trovata' AND commence_time < NOW())::int AS notfound,
       COUNT(*) FILTER (WHERE sing_edge IS NOT NULL)::int AS sing, COUNT(*) FILTER (WHERE bf_edge IS NOT NULL)::int AS bf,
-      MIN(papi_at) AS since FROM ai_db WHERE canon`)).rows[0];
+      COUNT(*) FILTER (WHERE papi_at IS NOT NULL AND canon)::int AS stelle,
+      MIN(papi_at) AS since FROM ai_db WHERE canon OR papi_note IS NOT NULL`)).rows[0];
   const last = (await pool.query(`SELECT at, kind, status, note FROM papi_requests ORDER BY id DESC LIMIT 1`)).rows[0] || null;
   // perche' mancano (senza nomi di partite: questa pagina si legge anche senza chiave)
-  const vuote = (await pool.query(`SELECT papi_note AS note, papi_at AS at, ${TRIES} AS tries FROM ai_db WHERE canon AND papi_at IS NOT NULL AND sing_edge IS NULL AND bf_edge IS NULL ORDER BY papi_at DESC LIMIT 3`).catch(() => ({ rows: [] }))).rows;
+  const vuote = (await pool.query(`SELECT papi_note AS note, papi_at AS at, ${TRIES} AS tries FROM ai_db WHERE papi_at IS NOT NULL AND sing_edge IS NULL AND bf_edge IS NULL ORDER BY papi_at DESC LIMIT 3`).catch(() => ({ rows: [] }))).rows;
   const prova = await require('./calib').loadState(pool, PROVA_KEY).catch(() => null);
   const provaSing = await require('./calib').loadState(pool, SING_KEY).catch(() => null);
   return { attivo: true, provaSing, prova, vuote, ...r, used: await used(pool), cap: MONTH_CAP, last };
 }
 
-module.exports = { probe, probeSing, readBook, check, stats, edgeVs, quotesOf, findFixture, MONTH_CAP, BOOKS };
+module.exports = { spare, probe, probeSing, readBook, check, stats, edgeVs, quotesOf, findFixture, MONTH_CAP, BOOKS };

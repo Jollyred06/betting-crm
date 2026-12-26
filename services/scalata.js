@@ -291,6 +291,9 @@ async function getScalata(pool, { nowMs = Date.now() } = {}) {
     .map(r => ({ ...r, prob: Number(r.prob), odd: Number(r.odd), edgePct: Number(r.edge_pct), minOdd: minOddOf(r.prob, r.odd), pick: PICK[r.selection], bookKey: r.book, book: BN[r.book] || r.book,
       quotes: Object.entries(r.quotes || {}).map(([k, q]) => ({ key: k, book: BN[k] || k, odd: Number(q), edgePct: (Number(q) * Number(r.prob) - 1) * 100 })).sort((a, b) => b.odd - a.odd) }));
   const C = await cassaP, L = ladder(rows, { ...(C || {}), nowMs }), next = rows.find(r => !['won', 'lost', 'skip', 'void'].includes(r.result));   // la giocata in corso (una alla volta)
+  // ⚖️ 26/12: i pareri dei giudici anche sulla 👑 (dal segnale della stessa partita, dalla copia in memoria: nessuna lettura in piu')
+  if (next) { try { const sg = (await require('./sigstore').all(pool, s => s.event_id === next.event_id && s.selection === next.selection && s.strategy === 'I')).sort((a, b) => T(a.created_at) - T(b.created_at));
+    if (sg.length) next.judges = require('./italia').judgesOf(sg[sg.length - 1], sg[0]); } catch (e) { /* facoltativo */ } }
   // 22/11: le partite segnate da sole come non giocate oggi (per scrivere la quota se invece l'avevi giocata)
   const dayR = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), today = dayR(nowMs);
   const autoSkipped = rows.filter(r => r.auto_skip && r.result === 'skip' && dayR(T(r.commence_time)) === today).map(r => ({ id: r.id, home: r.home, away: r.away, pick: r.pick, odd: r.odd, commence_time: r.commence_time }));

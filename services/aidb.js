@@ -185,6 +185,8 @@ function summarize(rows) {
     ['🤖 IA Bet d\'accordo', r => r.iab != null && r.iab === r.selection], ['🤖 IA Bet contro', r => r.iab != null && r.iab !== r.selection],
     // 🧭 21/12 (Christian: «ok fatto»): quarto giudice in prova (OddsPapi): la nostra quota vale anche contro Singbet / Betfair Exchange?
     ['🧭 ⭐ con Singbet d\'accordo', r => r.canon && r.sing_edge != null && Number(r.sing_edge) >= 0], ['🧭 ⭐ con Singbet contro', r => r.canon && r.sing_edge != null && Number(r.sing_edge) < 0],
+    ['🧭 🎯 e 👑 con Singbet d\'accordo', r => !r.canon && r.sing_edge != null && Number(r.sing_edge) >= 0], ['🧭 🎯 e 👑 con Singbet contro', r => !r.canon && r.sing_edge != null && Number(r.sing_edge) < 0],
+    ['🧭 🎯 e 👑 con Betfair d\'accordo', r => !r.canon && r.bf_edge != null && Number(r.bf_edge) >= 0], ['🧭 🎯 e 👑 con Betfair contro', r => !r.canon && r.bf_edge != null && Number(r.bf_edge) < 0],
     ['🧭 ⭐ con Betfair d\'accordo', r => r.canon && r.bf_edge != null && Number(r.bf_edge) >= 0], ['🧭 ⭐ con Betfair contro', r => r.canon && r.bf_edge != null && Number(r.bf_edge) < 0],
     ['🤖 ⭐ con IA Bet d\'accordo', r => isStar(r) && r.iab === r.selection], ['🤖 ⭐ con IA Bet contro', r => isStar(r) && r.iab != null && r.iab !== r.selection],
     ['⚖️ ⭐ con tutti e tre d\'accordo', r => isStar(r) && r.iab === r.selection && r.sboPick === r.selection],
