@@ -639,12 +639,17 @@
   // Fluidita' (31 ottobre 2026): la stessa richiesta fatta da piu' pagine (Home, Segnali, Strategie) parte una volta sola
   // e si riusa per 30 secondi; qualsiasi salvataggio (POST/DELETE) butta la copia, cosi' si vede subito il dato nuovo.
   const memo = new Map(), MEMO_MS = 30000;
+  // 27/12 (Christian: «controlla anche le giocate che va lento»): dopo 30 secondi la copia si buttava e la scheda riaspettava il server.
+  // Ora si mostra subito l'ultima risposta (massimo 15 minuti) e intanto si scarica quella nuova; se e' cambiata la pagina si ridisegna.
+  // MAI dopo un salvataggio: una risposta chiesta prima dell'ultimo salvataggio (savedAt) non si riusa, si aspetta il dato nuovo.
+  const OLD_MS = 15 * 60000, lastInfo = new Map(); let savedAt = 0;
   // 22/11: i "risultati da ricontrollare" gia' decisi non ricompaiono mentre la pagina si aggiorna (prima tornavano con la copia vecchia)
   const checksDone = new Set();
   if (typeof window !== 'undefined' && typeof window.fetch === 'function' && !window.__memoFetch) {
     const rawFetch = window.fetch.bind(window); window.__memoFetch = true;
     // le giocate e le non giocate si aggiornano sulla scheda subito (senza riscaricare): la copia resta, poi si rinfresca da sola
-    window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') { for (const k in paneAt) delete paneAt[k]; if (!/\/api\/tracker\/(played|skipped|auth-check)/.test(String(u))) memo.clear(); }
+    window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') { for (const k in paneAt) delete paneAt[k]; if (!/\/api\/tracker\/(played|skipped|auth-check)/.test(String(u))) memo.clear();
+        if (!/\/api\/tracker\/(auth-check|push-)/.test(String(u))) { savedAt = Date.now(); const pr = rawFetch(u, o), mark = () => { savedAt = Date.now(); }; pr.then(mark, mark); return pr; } }
       // 🔒 21/12 (Christian: «prepara»): anche per leggere serve la chiave: si manda da sola con ogni lettura dei dati
       else if (key && /^\/api\//.test(String(u))) o = { ...(o || {}), headers: { 'x-run-key': key, ...((o && o.headers) || {}) } };
       return rawFetch(u, o); };
@@ -703,9 +708,9 @@
     // (4, 6, 8... secondi: ~45 secondi in tutto). Prima 3 volte ogni 5 secondi: a volte la copia nuova arrivava dopo e restava quella vecchia
     if (stale && (staleTry.get(url) || 0) < 6) {
       staleTry.set(url, (staleTry.get(url) || 0) + 1);
-      setTimeout(() => fetchRaw(url).then(x => { if (x.raw !== raw) { swrPut(url, x.d, x.raw); lastOk.set(url, x.d); memo.set(url, { at: Date.now(), p: Promise.resolve(x.d) }); redrawSoft(); } }).catch(() => {}), 2000 + 2000 * (staleTry.get(url) || 1));
+      setTimeout(() => { const again = Date.now(); fetchRaw(url).then(x => { if (!x.stale) lastInfo.set(url, { at: again, raw: x.raw }); if (x.raw !== raw) { swrPut(url, x.d, x.raw); lastOk.set(url, x.d); memo.set(url, { at: Date.now(), p: Promise.resolve(x.d) }); redrawSoft(); } }).catch(() => {}); }, 2000 + 2000 * (staleTry.get(url) || 1));
     } else if (!stale) staleTry.delete(url);
-    return { d, raw };
+    return { d, raw, stale };
   }
   // 21/11/2026 ("ha impiegato piu' di 5 secondi dal clic su Salva"): dopo un salvataggio la pagina si ridisegna con i dati gia'
   // in memoria, anche se hanno piu' di 30 secondi, invece di aspettare il server; quelli nuovi arrivano dopo da soli
@@ -720,7 +725,13 @@
     if (preferStale && lastOk.has(url)) return Promise.resolve(lastOk.get(url));
     const hit = memo.get(url);
     if (hit && Date.now() - hit.at < MEMO_MS) return hit.p;
-    const net = fetchRaw(url).then(({ d, raw }) => { seeData(url, d); swrPut(url, d, raw); lastOk.set(url, d); return { d, raw }; });
+    const asked = Date.now(), li = hit && lastOk.has(url) ? lastInfo.get(url) : null;
+    const net = fetchRaw(url).then(({ d, raw, stale }) => { seeData(url, d); swrPut(url, d, raw); lastOk.set(url, d); if (stale) lastInfo.delete(url); else lastInfo.set(url, { at: asked, raw }); return { d, raw }; });
+    if (li && li.at > savedAt && asked - li.at < OLD_MS && asked >= forceUntil) {
+      const p = Promise.resolve(lastOk.get(url)); memo.set(url, { at: asked, p });
+      net.then(({ d, raw }) => { memo.set(url, { at: Date.now(), p: Promise.resolve(d) }); if (raw !== li.raw) redrawSoft(); }).catch(() => {});
+      return p;
+    }
     const old = !swrServed.has(url) && /^\/api\/tracker\//.test(url) ? swrGet(url) : null;
     if (old) {
       // prima volta in questa visita: si mostra la copia del telefono, poi quella nuova (ridisegno solo se e' cambiata)

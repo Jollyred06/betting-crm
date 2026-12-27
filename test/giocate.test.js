@@ -12,3 +12,8 @@ assert.ok(ls.indexOf("sigTab === 'archive') return;", ls.indexOf('await Promise.
 assert.ok(la.indexOf("sigTab !== 'archive') return;", la.indexOf('await getJson')) > 0, 'Archivio in ritardo non copre Da giocare');
 assert.ok(/archive\?days=7/.test(fn('prefetch')));
 console.log('archivio: ok');
+// 27/12: i dati gia' visti si riusano subito, ma mai quelli chiesti prima dell'ultimo salvataggio
+const gj = fn('getJson');
+assert.ok(/li\.at > savedAt/.test(gj) && /OLD_MS/.test(gj) && /asked >= forceUntil/.test(gj), 'copia vecchia solo se piu\' recente dell\'ultimo salvataggio');
+assert.ok(/pr\.then\(mark, mark\)/.test(app), 'il salvataggio segna l\'ora anche quando finisce');
+console.log('copia rapida: ok');

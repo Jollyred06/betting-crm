@@ -91,7 +91,7 @@ app.listen(PORT, () => {
   // Un solo servizio gratuito acceso tutto il mese: 720-744 ore, dentro le 750 di Render. Si spegne con KEEP_AWAKE=false.
   // 24/11: il server ora resta sveglio (sotto), quindi si riavvia solo dopo una pubblicazione: prepara subito le pagine principali,
   // cosi' la prima apertura dopo un aggiornamento non aspetta 10 secondi. Una volta per avvio, non a ogni risveglio.
-  if (process.env.DATABASE_URL && process.env.WARM_ON_BOOT !== 'false') require('./services/cache').warm({ port: PORT, delayMs: 4000, paths: ['/api/tracker/learning', '/api/tracker/italia', '/api/tracker/scalata', '/api/tracker/played', '/api/tracker/books', '/api/tracker/team', '/api/tracker/brain', '/api/tracker/guess', '/api/tracker/strategies', '/api/tracker/training'] });   // 25/11: anche Analisi
+  if (process.env.DATABASE_URL && process.env.WARM_ON_BOOT !== 'false') require('./services/cache').warm({ port: PORT, delayMs: 4000, paths: ['/api/tracker/learning', '/api/tracker/italia', '/api/tracker/scalata', '/api/tracker/played', '/api/tracker/books', '/api/tracker/team', '/api/tracker/brain', '/api/tracker/guess', '/api/tracker/strategies', '/api/tracker/training', '/api/tracker/casse-siti', '/api/tracker/archive?days=7'] });   // 27/12: + saldi e Archivio   // 25/11: anche Analisi
   // 6/12 (Christian: "aggiusta tutto in modo che parta alle 11"): le letture non aspettano piu' la chiamata di cron-job.org
   // (che arriva ogni 10 minuti circa, a orari irregolari): il server stesso fa il giro al minuto 1 di ogni ora. La scansione
   // decide da sola se e' un orario di lettura (e una sola volta per ora); le chiamate di cron-job.org restano come riserva.
