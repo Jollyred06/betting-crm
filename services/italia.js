@@ -1570,20 +1570,24 @@ async function getArchive(pool, { before = null, days = 7, nowMs = Date.now() } 
   await ensureTables(pool);
   try { await require('./results').ensureResults(pool); } catch (e) { /* risultati facoltativi */ }
   const moneyP = require('./bookcash').moneyByDay(pool).catch(() => null);   // 💶 24/12: i soldi veri di ogni giorno (tutte le giocate)
+  // 27/12 (Christian: «anche l'archivio non esce subito»): le letture partono insieme invece che una dopo l'altra
+  const early = p => { p.catch(() => {}); return p; };
+  const playedP = early(require('./played').playedSignalIds(pool)), skippedP = early(require('./played').skippedSignalIds(pool)), alertsP = early(require('./alerts').alertTimes(pool)),
+    kindsP = early(pool.query(`SELECT event_id, selection, best, plan_b, svago, sicura, canon FROM ai_db WHERE source = 'live'`));
   const all = (await require('./sigstore').rows(pool, { strategy: 'I', order: 'startDesc' }));
   const prim = primaryRows(all), fin = markFinal(prim), fin3 = markFinal3(prim), fin2 = markFinal2(all), fin4 = markFinal4(all), fin5 = markFinal5(all), fin6 = markFinal6(all);
   const firstOf = new Map(prim.map(r => [sigKey(r), r.id]));
   // 7 novembre 2026: per ogni partita si segna se e' una Justice League (e se 💎 Top), guardando la sua prima lettura valida
   const mo = markOceani(all), jlByKey = new Map(all.filter(r => (mo.get(r.id) || {}).final).map(r => [sigKey(r), r]));
-  const played = await require('./played').playedSignalIds(pool);
+  const played = await playedP;
   const playedByKey = new Map(all.filter(r => played.get(Number(r.id))).map(r => [sigKey(r), played.get(Number(r.id))]));
-  const skippedA = await require('./played').skippedSignalIds(pool);   // 5/12: le "non giocate" si vedono anche nell'archivio
+  const skippedA = await skippedP;   // 5/12: le "non giocate" si vedono anche nell'archivio
   const skippedByKeyA = new Map(all.filter(r => skippedA.get(Number(r.id))).map(r => [sigKey(r), skippedA.get(Number(r.id))]));
-  const alertsA = await require('./alerts').alertTimes(pool);   // 6/12: 🔔 anche nell'archivio
+  const alertsA = await alertsP;   // 6/12: 🔔 anche nell'archivio
   // 6/12 (Christian: le "Justice League" dell'archivio confondevano, erano la regola vecchia): ogni partita con il gruppo che il CRM
   // le ha DAVVERO dato in Oggi (⭐ / 🅱️ / 🎈), dalla banca dati IA, che lo registra a ogni scansione
   let kindsA = new Map();
-  try { kindsA = new Map((await pool.query(`SELECT event_id, selection, best, plan_b, svago, sicura, canon FROM ai_db WHERE source = 'live'`)).rows.map(f => [`${f.event_id}|${f.selection}`, f])); } catch (e) { /* facoltativo */ }
+  try { kindsA = new Map((await kindsP).rows.map(f => [`${f.event_id}|${f.selection}`, f])); } catch (e) { /* facoltativo */ }
   const romeDay = ms => ROME_DAY.format(new Date(ms));   // AAAA-MM-GG
   const past = latestRows(all).filter(r => T(r.commence_time) <= nowMs && (!before || romeDay(T(r.commence_time)) < before));
   const dayList = [...new Set(past.map(r => romeDay(T(r.commence_time))))].slice(0, Math.max(1, Math.min(31, days)));

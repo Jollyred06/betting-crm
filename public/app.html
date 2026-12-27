@@ -738,7 +738,7 @@
   function prefetch() {
     // 8/12 (Christian: "rendi il crm piu' veloce"): solo quello che le pagine mostrano. Tolti allenamento (133 KB), strategie,
     // selezione B e segnali A: erano scaricati a ogni apertura ma servono solo in sezioni nascoste o nel filtro "Tutte"
-    ['/api/tracker/italia', '/api/tracker/learning', '/api/tracker/played', '/api/tracker/aidb', '/api/tracker/decisioni', '/api/tracker/giudici']   // 26/12: Analisi pronta prima di aprirla
+    ['/api/tracker/italia', '/api/tracker/learning', '/api/tracker/played', '/api/tracker/aidb', '/api/tracker/decisioni', '/api/tracker/giudici', '/api/tracker/archive?days=7']   // 27/12: anche l'Archivio · 26/12: Analisi pronta prima di aprirla
       .forEach((u, i) => setTimeout(() => { getJson(u).catch(() => {}); }, 400 + i * 150));
   }
 
@@ -3218,6 +3218,7 @@
     if (reset) { archNext = null; if (!had) el.innerHTML = '<div class="sk box"></div>'; }
     try {
       const d = await getJson('/api/tracker/archive?days=7' + (archNext ? '&before=' + archNext : ''));
+      if (sigTab !== 'archive') return;   // 27/12: intanto sei tornato su Da giocare
       const sel = r => (!sixOnly || r.six) && (!todoOnly || (needsResult(r) && todoKey(r)));
       const dayName = s => { const t = new Date(s + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }); return t.charAt(0).toUpperCase() + t.slice(1); };
       const html = d.days.map((g, i) => {
@@ -3280,7 +3281,7 @@
       if (reset) { const st2 = had ? captureForms(el) : st; el.innerHTML = intro + '<div class="daystrip" id="dayStrip"></div>' + (html || '<div class="empty">Nessuna partita in archivio con questi filtri.</div>') + more; if (had) restoreForms(el, st2); }
       else { const b = $('archMore'); if (b) b.remove(); el.insertAdjacentHTML('beforeend', html + more); }
       paintDayStrip(el);
-    } catch (e) { el.innerHTML = '<div class="empty">Non riesco a caricare l\'archivio: ' + esc(e.message) + '</div>'; }
+    } catch (e) { if (sigTab !== 'archive') return; el.innerHTML = '<div class="empty">Non riesco a caricare l\'archivio: ' + esc(e.message) + '</div>'; }
   }
   // 7/12 (Christian: idea presa da un'app, "si"): la striscia dei giorni in cima all'Archivio. Un tocco apre quel giorno (e chiude
   // gli altri); sotto la data quanto hai vinto o perso con i tuoi soldi.
@@ -3318,6 +3319,7 @@
       if (sigTab === 'archive') return loadArchive(true);
       const allScope = sigScope === 'all';   // 8/12: segnali A e selezione B servono solo con il filtro "Tutte"
       const [rows, it, bs] = await Promise.all([allScope ? getJson('/api/tracker/signals?status=pending') : [], getJson('/api/tracker/italia').catch(() => null), allScope ? getJson('/api/tracker/italia?s=B').catch(() => null) : null, loadLearnMap()]);
+      if (sigTab === 'archive') return;   // 27/12 (Christian: «anche l'archivio non esce subito»): hai gia' toccato Archivio, questa lista arrivava dopo e lo copriva
       const aHead = `<h4 class="sechead">Tutti i bookmaker <small class="muted">· strategia A, il test in corso</small></h4>`;
         const itPart = italiaTickets(it, `<h4 class="sechead">🇮🇹 Gli altri segnali <small class="muted">· non si giocano</small></h4>`, '<span class="chip it">IT</span>', '');
       if (sigScope === 'it' || sigScope === 'mine') {
@@ -3344,7 +3346,7 @@
           </div>
         </article>`).join('');
       paintDots();
-    } catch (e) { el.innerHTML = '<div class="empty">Non riesco a caricare i segnali: ' + esc(e.message) + '</div>'; }
+    } catch (e) { if (sigTab === 'archive') return; el.innerHTML = '<div class="empty">Non riesco a caricare i segnali: ' + esc(e.message) + '</div>'; }
   }
 
   // Risultato a mano quando i file ufficiali non lo hanno ancora: si scrivono i gol sotto il nome della partita (casa, trasferta).
