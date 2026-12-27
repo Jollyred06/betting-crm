@@ -87,11 +87,25 @@ function middleware(ttlMs = 5 * 60000) {
   };
 }
 
+/** 27/12 (Christian: «questo font cambia»): i caratteri DENTRO la pagina. Prima si scaricavano a parte e, se non erano pronti in un attimo
+ *  (font-display: optional), il telefono usava il suo per tutta la visita. Ora arrivano insieme alla pagina: sempre gli stessi, nessun salto.
+ *  Se un file manca, quel carattere resta com'era (scaricato a parte). Pura, a parte la lettura dei file. */
+function inlineFonts(html, dir) {
+  const fs = require('fs'), path = require('path'), done = new Set();
+  const out = String(html).replace(/font-display:optional;(\s*src:)url\(\/fonts\/([\w-]+\.woff2)\)/g, (all, src, name) => {
+    try { const b = fs.readFileSync(path.join(dir, name)); done.add(name); return `font-display:block;${src}url(data:font/woff2;base64,${b.toString('base64')})`; } catch (e) { return all; } });
+  if (!done.size) return out;
+  // si preparano subito, mentre il resto della pagina si legge: al primo disegno sono gia' pronti (niente salto degli spazi).
+  // Per sicurezza la pagina si mostra quando i caratteri sono pronti, al massimo dopo 0,3 secondi
+  const ready = `<script>(function(d){var h=d.documentElement,s=function(){h.style.visibility=''};try{h.style.visibility='hidden';setTimeout(s,300);Promise.all(Array.from(d.fonts,function(f){return f.load()})).then(s,s)}catch(e){s()}})(document)</script>`;
+  return out.replace('</style>', () => '</style>\n' + ready).replace(/<link rel="preload" href="\/fonts\/([\w-]+\.woff2)"[^>]*>\n?/g, (all, name) => (done.has(name) ? '' : all));   // gia' dentro: non serve scaricarli
+}
+
 /** La pagina dell'app, compressa una volta sola all'avvio (circa un quarto del peso). */
 function staticGzip(file) {
   const fs = require('fs'), crypto = require('crypto');
   let cached = null;
-  const load = () => { const body = fs.readFileSync(file); cached = { body, gz: zlib.gzipSync(body), etag: '"' + crypto.createHash('sha1').update(body).digest('hex').slice(0, 16) + '"' }; };
+  const load = () => { const body = Buffer.from(inlineFonts(fs.readFileSync(file, 'utf8'), require('path').join(require('path').dirname(file), 'fonts'))); cached = { body, gz: zlib.gzipSync(body), etag: '"' + crypto.createHash('sha1').update(body).digest('hex').slice(0, 16) + '"' }; };
   return (req, res) => {
     if (!cached) load();
     res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache'); res.setHeader('ETag', cached.etag); res.setHeader('Vary', 'Accept-Encoding');
@@ -129,4 +143,4 @@ function warm({ port = process.env.PORT || 3000, delayMs = 3000, paths = WARM_PA
 }
 const clearAndWarm = opts => { clear(); warm(opts); };
 
-module.exports = { onClear, clear, clearMatching, staleMatching, clearAndWarm, warm, stats, middleware, staticGzip, WARM_PATHS };
+module.exports = { onClear, clear, clearMatching, staleMatching, clearAndWarm, warm, stats, middleware, staticGzip, inlineFonts, WARM_PATHS };

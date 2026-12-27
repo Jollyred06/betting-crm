@@ -1,8 +1,7 @@
 /* Service worker minimo: la pagina si apre anche senza rete (con l'ultima copia) e si aggiorna sempre da rete quando c'e'.
    I dati (/api/...) non si salvano mai: devono essere sempre freschi. */
-const CACHE = 'betting-crm-v4';   // 8/12: v4 con i caratteri nel telefono
-const FONTS = ['big-shoulders-display-latin-700-normal', 'big-shoulders-display-latin-800-normal', 'figtree-latin-400-normal', 'figtree-latin-500-normal', 'figtree-latin-600-normal', 'figtree-latin-700-normal'].map(f => '/fonts/' + f + '.woff2');
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/app.html', '/icon-192.png', ...FONTS])).then(() => self.skipWaiting())); });
+const CACHE = 'betting-crm-v5';   // 27/12: v5, i caratteri sono dentro la pagina
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/app.html', '/icon-192.png'])).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
