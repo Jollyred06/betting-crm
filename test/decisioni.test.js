@@ -85,3 +85,13 @@ assert.ok(labels.has('Tutte'));
   assert.ok(b3.storia.some(x => x.at === '2026-12-28' && /di nuovo a 1 €/.test(x.title)) && b3.storia.some(x => x.at === '2026-12-17' && x.id === 'late2h'));
   assert.deepStrictEqual(D.build([], { ...old, fav812: { stato: 'applicata', flag: 'fav812', at: '2026-12-19T18:10:31Z' } }).flags, { fav812: true }, 'le altre decisioni restano');
 }
+// 28/12 («mica escono doppioni?»): ⭐ tardiva gia' giocata a 1 € dal pacchetto: nessuna notifica; le altre suonano come prima
+(async () => {
+  const now = Date.now(), iso = h => new Date(now + h * 3600000).toISOString(), keys = [], sent = [];
+  const pool = { query: async (q, a) => { if (/INSERT INTO alerts_sent/.test(q)) keys.push(a[0]); return { rows: [], rowCount: 1 }; } };
+  const r = (id, h, o = {}) => ({ id, event_id: 'e' + id, selection: 'home', home: 'A' + id, away: 'B', pick: '1', odd: 2, min_odd: 1.9, book: 'Snai', best: true, created_at: iso(0), commence_time: iso(h), ...o });
+  const http = { post: async (u, m) => { sent.push(m); return { status: 200, data: {} }; } };
+  await require('../services/alerts').fromItalia(pool, { best: [1, 2, 3], recent: [r(1, 1, { pkStake: 1 }), r(2, 1), r(3, 4, { pkStake: 1 })] }, { env: { NTFY_TOPIC: 'prova' }, http, nowMs: now, subs: 0 });
+  assert.deepStrictEqual(keys, ['e2|home', 'e3|home']);
+  console.log('doppioni: ok');
+})().catch(e => { console.error(e); process.exit(1); });

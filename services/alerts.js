@@ -132,6 +132,8 @@ async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = 
   const ids = new Set([...(out.best || []), ...sv, ...sf]), fresh = { play: [], svago: [], sic: [] };
   for (const r of out.recent || []) {
     if (!ids.has(r.id) || r.played || r.skipped || T(r.commence_time) <= nowMs) continue;
+    // 28/12 (Christian: «mica escono doppioni?»): gia' 1 € dal pacchetto e questa ⭐ vale 1 € (trovata a meno di 2 ore): niente da aggiungere, niente avviso
+    if (Number(r.pkStake) >= 1 && (out.best || []).includes(r.id) && !r.sicPick && T(r.commence_time) - T(r.created_at || r.commence_time) < 2 * 3600000 && !require('./decisioni').flag('late2h')) continue;
     const key = `${r.event_id}|${r.selection}`;
     const q = await pool.query('INSERT INTO alerts_sent (key) VALUES ($1) ON CONFLICT (key) DO NOTHING', [key]);
     if (!q.rowCount) continue;
