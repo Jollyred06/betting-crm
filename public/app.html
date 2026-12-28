@@ -125,6 +125,7 @@
   .callout { border-left:5px solid var(--muted); background:var(--tint); border-radius:0 12px 12px 0; padding:12px 14px; margin:12px 0; } .callout.plausible { border-left-color:var(--ok); } .callout.close, .callout.mixed { border-left-color:var(--bad); } .callout.none { border-left-color:var(--warn); }
   .callout.ok { border-left-color:var(--ok); } .callout.warn { border-left-color:var(--warn); }
   .thermo { border-left:5px solid var(--ok); background:var(--tint); border-radius:0 12px 12px 0; padding:12px 14px; margin:10px 0; } .thermo.warn { border-left-color:var(--warn); } .thermo.bad { border-left-color:var(--bad); } .thermo .th1 { font-size:15px; } .thermo .th1 small { color:var(--muted); } .thermo .th2 { margin-top:6px; font-size:14px; color:var(--muted); } .thermo .th2 b { color:var(--ink); }
+  .callout.corr > div { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:6px; } .callout.corr .cs { color:inherit; font-size:inherit; white-space:nowrap; } .callout.corr .chipbtn { flex:none; white-space:nowrap; }
   .callout b { display:block; } .callout span { color:var(--muted); font-size:14.5px; }
   .hash { font:12.5px ui-monospace,Menlo,Consolas,monospace; color:var(--muted); margin-top:10px; word-break:break-all; }
   .rule ul { padding-left:18px; margin:8px 0 0; } .rule li { margin:7px 0; color:var(--muted); font-size:14.5px; }
@@ -671,6 +672,13 @@
     const fix = () => root.querySelectorAll('details:not([open])').forEach(d => { if (keys.has(dkey(d))) d.open = true; });
     const mo = new MutationObserver(fix); mo.observe(root, { childList: true, subtree: true });
     setTimeout(() => mo.disconnect(), 5000);
+  }
+  // 28/12 (Christian: «ma questo adesso sparisce?»): «Ho capito» toglie l'avviso della correzione su questo dispositivo; se no va via da solo dopo 36 ore
+  const corrKey = c => `${c.event_id}|${c.official}`;
+  const corrSeen = () => { try { const a = JSON.parse(localStorage.getItem('corrOk') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  function corrOk(btn) {
+    const k = btn.dataset.k; try { localStorage.setItem('corrOk', JSON.stringify([...corrSeen().filter(x => x !== k), k].slice(-30))); } catch (e) { /* telefono pieno: torna alla prossima apertura */ }
+    const box = btn.closest('.callout'); if (box) box.remove();
   }
   function redraw() {
     clearTimeout(redrawTimer);
@@ -1342,7 +1350,7 @@
       const B = await getJson('/api/tracker/basket'), line = (lab, g) => `<div class="prow"><span class="sdot ${g.settled >= 100 ? (g.clvPct > 0 ? 'ok' : 'warn') : 'info'}"></span><div><b>${lab}</b> <span class="muted tnum">${g.n} partite · chiuse ${g.settled}/100 · vinte ${g.won} su ${num(g.expected, 1)} attese · ${g.settled ? signedMoney(g.pnl) + ' a 1 €' : 'saldo –'}${g.clvPct != null ? ` · valore ${g.clvPct > 0 ? '+' : ''}${num(g.clvPct, 1)}% su ${g.measured}` : ''}</span></div></div>`;
       const res = r => r.result === 'won' ? '✅' : r.result === 'lost' ? '❌' : r.result === 'nd' ? '❔' : '⏳';
       box.innerHTML = `<div class="card3"><p class="muted" style="margin:0 0 6px;font-size:13px">Vincente (niente pareggio) sui tuoi 4 siti contro il prezzo giusto di Pinnacle. Si salva ogni esito con vantaggio dal 3%; ⭐ basket = favorita, vantaggio dal 5%, quota 1,60–3. Letture nei feriali alle 17 e alle 22. Solo sulla carta: si decide a 100 partite.${B.oldExcluded ? ` Le ${B.oldExcluded} partite lette prima della correzione del 2/12 (quote di tempi e quarti mescolate) restano in archivio ma non contano.` : ''}${B.on || B.stopped ? '' : ' <b>Chiave basket non impostata su Render.</b>'}</p>
-        ${B.stopped ? `<div class="callout warn" style="margin:0 0 8px">⏸️ <b>Letture fermate dal ${esc(new Date(B.stopped.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' }))}</b>: ${esc(B.stopped.why)}. I dati restano qui.</div>` : ''}
+        ${B.stopped ? `<div class="callout warn" style="margin:0 0 8px">⏸️ <strong>Letture fermate dal ${esc(new Date(B.stopped.since).toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' }))}</strong>: ${esc(B.stopped.why)}. I dati restano qui.</div>` : ''}
         ${B.lastRead ? `<p class="muted" style="margin:0 0 6px;font-size:13px">Ultima lettura: ${dt(B.lastRead.at, { weekday: 'short', day: 'numeric' })} alle ${new Date(B.lastRead.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })} · ${B.lastRead.events} partite lette · ${B.lastRead.signals} con vantaggio dal 3%${B.lastRead.topEdges && B.lastRead.topEdges.length ? ' (migliore ' + num(B.lastRead.topEdges[0], 1) + '%)' : ''}</p>` : ''}
         ${line('⭐ Basket', B.star)}${line('Tutte (dal 3%)', B.all)}
         ${(B.recent || []).length ? `<details class="pmore"><summary>ultime partite <span class="muted">vedi</span></summary>${B.recent.map(r => `<div class="prow2"><span class="pi">${res(r)}</span><div class="pm"><b>${esc(r.home)} – ${esc(r.away)}</b><small class="muted tnum">${r.star ? '⭐ ' : ''}${esc(r.league)} · ${r.side === 'home' ? '1' : '2'} su ${esc(r.book)} ${num(r.odd, 2)} · vantaggio ${num(r.edge, 1)}%${r.score ? ' · ' + esc(r.score) : ''}</small></div></div>`).join('')}</details>` : (B.lastRead ? '<p class="muted">Nessuna partita con valore finora: le letture ci sono (vedi l\'ultima sopra).</p>' : '<p class="muted">Ancora nessuna lettura: si legge nei feriali alle 17 e alle 22.</p>')}
@@ -2016,7 +2024,7 @@
             ...(colp ? [{ t: Math.min(...colp.legs.map(l => Date.parse(l.commence_time))), done: colp.result === 'won' || colp.result === 'lost', html: colpRow(colp), won: colp.result === 'won', pnl: colp.result === 'won' ? (colp.odd - 1) * colp.played_stake : colp.result === 'lost' ? -colp.played_stake : 0 }] : [])]
             .sort((a, b) => a.t - b.t);
           const open2 = all.filter(x => !x.done), dn = all.filter(x => x.done), w = dn.filter(x => x.won).length, pl = dn.reduce((a2, x) => a2 + Number(x.pnl || 0), 0);
-          const corr = (d.correzioni || []).map(c => `<div class="callout" style="margin:0 0 8px">⚠️ <b>${esc(c.home)} – ${esc(c.away)}</b>: il risultato ufficiale è <b>${esc(c.official)}</b>, avevi scritto ${esc(c.mine)}. Ho corretto i conti.</div>`).join('');
+          const corr = (d.correzioni || []).filter(c => !corrSeen().includes(corrKey(c))).map(c => `<div class="callout corr" style="margin:0 0 8px"><strong>⚠️ ${esc(c.home)} – ${esc(c.away)} <span class="cs">${esc(c.official)}</span></strong><div><span>avevi scritto ${esc(c.mine)} · conti corretti</span><button class="chipbtn" data-k="${esc(corrKey(c))}" onclick="corrOk(this)">Ho capito</button></div></div>`).join('');   // 28/12: su due righe e con «Ho capito»
           return `<section class="block"><h3>🎯 Le tue giocate${open2.length ? ` <small class="muted">· ${open2.length} in gioco</small>` : ''}</h3>${corr}<div class="card3 mine2">
             ${open2.length ? open2.map(x => x.html).join('') : '<p class="muted" style="margin:4px 0">Niente in corso adesso.</p>'}
             ${dn.length ? `<details class="pmore fin"><summary><b>✅ Finite oggi: ${w} ${w === 1 ? 'vinta' : 'vinte'} su ${dn.length} · <span class="${cls(pl)}">${signedMoney(pl)}</span></b> <span class="muted">vedi</span></summary>${dn.map(x => x.html).join('')}</details>` : ''}
@@ -2031,7 +2039,7 @@
         <details class="fold quiet scal"${SCAL_ACT ? ' open' : ''}><summary><span>👑 La più sicura di oggi</span><small id="scalSum">${SCAL_SUM}</small></summary><div id="scalCap">${scalCapHtml(d.budget)}</div><section class="block scalata" id="scalataSlot">${SCALATA_HTML}</section></details>
         ${sicHtml(d)}
         <h3 class="grp">🎲 Piccole a 1 € <small>· per divertimento · ${FUN.full ? `oggi ${money(FUN.today)} giocati: finito per oggi` : `oggi ${money(FUN.today)}, massimo ${money(FUN.cap)} al giorno`}</small></h3>
-        ${FUN.skip && !FUN.full ? `<div class="callout" style="margin:0 0 8px">⏭️ <b>Salta lo svago</b>: il tetto di oggi serve alle ⭐ e alle 🎯 ancora da giocare (restano ${money(FUN.capLeft)} in gioco possibili).</div>` : ''}
+        ${FUN.skip && !FUN.full ? `<div class="callout" style="margin:0 0 8px">⏭️ <strong>Salta lo svago</strong>: il tetto di oggi serve alle ⭐ e alle 🎯 ancora da giocare (restano ${money(FUN.capLeft)} in gioco possibili).</div>` : ''}
         ${doppieHtml(FUN.full ? { ...(d.doppie || {}), list: [] } : d.doppie)}
         ${colpaccioHtml(d.colpaccio)}
         ${(() => { const sb = d.svagoBudget; if (!sb || !sb.on) return '';
@@ -2204,7 +2212,7 @@
       SCALATA_HTML = `<p class="muted tnum" style="margin:0 0 6px;font-size:13px">gradino ${S.step} di ${S.stop}${S.cassa ? ` · cassa ${num(S.cassaNow, 0)} €` : ''}</p>
         ${S.withdrawAlert ? `<div class="callout ok" style="margin:4px 0 8px"><b>🎉 La cassa della scalata è raddoppiata: ritira ${num(S.withdrawAlert, 0)} €${S.firstWithdraw ? ' (i tuoi soldi iniziali)' : ' (metà del guadagno)'}.</b> ${S.firstWithdraw ? 'Da qui in poi giochi solo con i soldi vinti.' : 'Il resto continua a lavorare.'} <button class="chipbtn" onclick="scalWithdraw(${S.withdrawAlert}, this)">Ho ritirato</button></div>` : ''}
         ${(S.voided || []).map(a => `<div class="callout" style="margin:4px 0 8px"><div>↩️ <strong>${esc(a.home)} – ${esc(a.away)}</strong> è segnata come <strong>rinviata</strong> (non conta). Sul sito la schedina è ancora in corso? Riaprila: resta in gioco fino al risultato.</div><div style="margin-top:8px"><button class="chipbtn" onclick="scalReopen(${Number(a.id)}, this)">⏳ Riapri: è ancora in corso</button></div></div>`).join('')}
-        ${(S.autoSkipped || []).map(a => `<div class="callout" style="margin:4px 0 8px">⏭️ <b>${esc(a.home)} – ${esc(a.away)}</b> (${esc(a.pick || '')}) non era segnata: l'ho messa da sola come <b>non giocata</b> (non conta). L'avevi giocata? Scrivi la quota e torna in gioco.${scalOddForm(a, false)}</div>`).join('')}
+        ${(S.autoSkipped || []).map(a => `<div class="callout" style="margin:4px 0 8px">⏭️ <strong>${esc(a.home)} – ${esc(a.away)}</strong> (${esc(a.pick || '')}) non era segnata: l'ho messa da sola come <strong>non giocata</strong> (non conta). L'avevi giocata? Scrivi la quota e torna in gioco.${scalOddForm(a, false)}</div>`).join('')}
         ${n && Number(n.played_odd) > 1 ? '' : `<div class="stakebox">💶 Prossima puntata <b>${num(((S.steps || []).find(x => x.open) || {}).stake || S.nextStake, 0)} €</b>
           <div class="pladder">${Array.from({ length: S.stop }, (_, i) => `${i ? '<i>→</i>' : ''}<span class="${i + 1 === S.step ? 'now' : i + 1 < S.step ? 'done' : ''}">${num(S.base * [1, 2, 4][i], 0)} €</span>`).join('')}</div>
           <small class="muted tnum">✅ vinci: ${S.step >= S.stop ? (S.cashout ? `incassi e riparti da ${num(S.base, 0)} €` : `resti a ${num(S.maxStake, 0)} €`) : `sali a ${num(S.base * [1, 2, 4][S.step], 0)} €`} · ❌ perdi: torni a ${num(S.base, 0)} € · saldo ${signedMoney(S.pnl || 0)}</small></div>`}
