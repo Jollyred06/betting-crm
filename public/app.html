@@ -1865,7 +1865,7 @@
     if (no || r.played || r.skipped || (r.svago && !r.best && !r.sicPick)) return '';
     const book = r.play ? r.play.book : r.book, t = tenOf(book); if (!t || !t.fragile) return '';
     const minO = Number(r.min_odd) || 0, alt = Object.entries(r.alt || {}).map(([b, v]) => ({ b, v: Number(v), t: tenOf(b) })).filter(x => x.b !== book && x.t && x.t.solid && (!minO || x.v >= minO)).sort((a, c) => c.v - a.v)[0];
-    return `<div class="tenup">⚡ <b>Giocala per prima</b>: su ${esc(book)} la quota è già scesa ${t.dropped} volte su ${t.tries}.${alt ? ` Se la trovi scesa: <b>${esc(alt.b)} ${num(alt.v, 2)}</b> (lì regge: scesa ${alt.t.dropped} su ${alt.t.tries}).` : ''}</div>`;
+    return `<div class="tenup">⚡ <b>${risky(r) ? 'Attento' : 'Giocala per prima'}</b>: su ${esc(book)} la quota è già scesa ${t.dropped} volte su ${t.tries}.${alt ? ` Se la trovi scesa: <b>${esc(alt.b)} ${num(alt.v, 2)}</b> (lì regge: scesa ${alt.t.dropped} su ${alt.t.tries}).` : ''}</div>`;
   };
   const cushionOf = r => { const o = Number(r.play ? r.play.odd : r.odd), m = Number(r.min_odd); return o > 1 && m > 1 ? o / m - 1 : 0; };
   const CIRC = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫'];

@@ -16,7 +16,7 @@ const IDEAS = [
     question: 'il vantaggio dell\'8–12% resta vero alla chiusura (almeno il 5%)?',
     yes: { text: 'Le ⭐ con vantaggio 8–12% puntano il 25% in più', flag: 'fav812' }, no: { text: 'Nessun aumento: alla chiusura valgono come le ⭐ normali' } },
   { id: 'late2h', ic: '⏱️', title: '⭐ trovate a meno di 2 ore dal via', group: '⭐ trovata a meno di 2 ore dal via', thr: 0, minN: 30, now: '1 €',
-    question: 'hanno valore anche se trovate tardi?',
+    question: 'dal 28/12: hanno valore anche se trovate tardi?',
     yes: { text: 'Tornano a puntata normale', flag: 'late2h' }, no: { text: 'Restano a 1 €: confermato' } },
   { id: 'girone4', ic: '🔁', title: '4ª ⭐ dello stesso girone', group: '⭐ 4ª e oltre dello stesso girone', thr: 0, minN: 20, now: '1 €',
     question: 'dalla 4ª dello stesso girone il valore c\'è ancora?',
@@ -76,7 +76,14 @@ const STORIA = [
   { at: '2026-12-13', ic: '🎯', title: 'Nascono le 🎯 Sicure', nums: 'la regola su tutto l\'archivio: favorita a quota 1,40–1,80 con valore, resa positiva' },
   { at: '2026-12-15', ic: '🤝', title: 'IA e Pinnacle d\'accordo: nessuna regola', nums: 'a 100 partite l\'IA non aggiunge niente a Pinnacle' },
   { at: '2026-12-17', ic: '🧠', title: 'Motore indipendente da Pinnacle: non serve', nums: 'esame su 9.676 partite 2023-26: indovina 52,6% contro 54,3% di Pinnacle, unito a Pinnacle pesa zero' },
+  { at: '2026-12-28', ic: '⏱️', title: '⭐ trovate a meno di 2 ore: di nuovo a 1 €', nums: '17 vinte su 48, attese 24: resa −24% (le altre +27% su 140), male sia prima sia dopo il 21/11. Si rimisurano da zero' },
 ];
+
+/** ↩️ 28/12 (Christian: «Fai 1»): regole riaperte a mano. La decisione presa PRIMA di questa data non vale piu' (resta scritta nella storia)
+ *  e la misura riparte da zero con le partite viste da qui in poi: senza, la proposta di prima tornerebbe subito con i numeri vecchi.
+ *  late2h: le ⭐ trovate a meno di 2 ore tornano a 1 €. */
+const RESTART = { late2h: '2026-12-28T21:40:00.000Z' };
+const liveDecision = (decided, id) => { const d = (decided || {})[id]; return d && !(RESTART[id] && String(d.at) < RESTART[id]) ? d : null; };
 
 const r1 = x => (x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x) * 10) / 10);
 
@@ -100,10 +107,10 @@ function judge(idea, g) {
 const fmt = (x, d = 1) => (x == null ? '–' : (x > 0 ? '+' : '') + Number(x).toFixed(d).replace('.', ',') + '%');
 
 /** Puro: il quadro completo. profile = gruppi di tutta la banca dati; since(id) = gruppi dalla data della decisione (per il controllo dopo). */
-function build(profile, decided = {}, sinceProfile = {}) {
+function build(profile, decided = {}, sinceProfile = {}, fresh = {}) {
   const gOf = (p, l) => (p || []).find(x => x.label === l) || null;
   const ideas = IDEAS.map(idea => {
-    const j = judge(idea, gOf(profile, idea.group)), d = decided[idea.id] || null;
+    const j = judge(idea, gOf(fresh[idea.id] || profile, idea.group)), d = liveDecision(decided, idea.id);
     const proposal = j.verdict ? idea[j.verdict === 'si' ? 'yes' : 'no'] : null;
     let state = j.state, alarm = null;
     if (d) {
@@ -117,7 +124,7 @@ function build(profile, decided = {}, sinceProfile = {}) {
       flag: proposal && proposal.flag ? proposal.flag : null, decided: d, alarm };
   });
   const flags = {}, flagsAt = {};
-  for (const [id, d] of Object.entries(decided)) if (d && d.stato === 'applicata' && d.flag) { flags[d.flag] = true; flagsAt[d.flag] = d.at; }
+  for (const [id, d] of Object.entries(decided)) if (d && d.stato === 'applicata' && d.flag && liveDecision(decided, id)) { flags[d.flag] = true; flagsAt[d.flag] = d.at; }
   const storia = [...STORIA, ...Object.entries(decided).filter(([, d]) => d && d.stato).map(([id, d]) => {
     const idea = IDEAS.find(x => x.id === id) || { ic: '⚡', title: id };
     return { at: d.at.slice(0, 10), ic: idea.ic, title: d.stato === 'applicata' ? d.text : `${idea.title}: lasciata com'era`, nums: d.nums, nuova: true, id };
@@ -139,14 +146,15 @@ async function refresh(pool, { nowMs = Date.now(), force = false } = {}) {
 
 async function profiles(pool, decided) {
   const A = require('./aidb'), { profile } = await A.summary(pool);
-  const old = Object.entries(decided).filter(([, d]) => d && d.at), rows = old.length ? await A.loadRows(pool) : [];
-  const since = {};
+  const old = Object.entries(decided).filter(([id, d]) => d && d.at && liveDecision(decided, id)), rows = await A.loadRows(pool);
+  const since = {}, fresh = {};
+  for (const [id, at] of Object.entries(RESTART)) { const t = Date.parse(at), idea = IDEAS.find(x => x.id === id); if (idea) fresh[id] = A.summarize(rows.filter(r => Date.parse(r.seen_at) >= t), { only: new Set([idea.group]) }).profile; }
   for (const [id, d] of old) { const t = Date.parse(d.at), idea = IDEAS.find(x => x.id === id); since[id] = idea ? A.summarize(rows.filter(r => Date.parse(r.seen_at) >= t), { only: new Set([idea.group]) }).profile : []; }
-  return { profile, since };
+  return { profile, since, fresh };
 }
 
 async function getDecisioni(pool) {
-  const decided = await loadDecided(pool), { profile, since } = await profiles(pool, decided), out = build(profile, decided, since);
+  const decided = await loadDecided(pool), { profile, since, fresh } = await profiles(pool, decided), out = build(profile, decided, since, fresh);
   FL = out.flags; FA = out.flagsAt || {}; flAt = Date.now();
   return out;
 }
@@ -188,4 +196,4 @@ async function notify(pool, { nowMs = Date.now(), push = (m, o) => require('./al
   return n;
 }
 
-module.exports = { IDEAS, STORIA, judge, build, flag, flagSince, refresh, getDecisioni, decide, notify, Z };
+module.exports = { RESTART, IDEAS, STORIA, judge, build, flag, flagSince, refresh, getDecisioni, decide, notify, Z };

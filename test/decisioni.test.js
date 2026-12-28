@@ -31,15 +31,15 @@ let b = D.build(prof, {});
 assert.deepStrictEqual(b.flags, {});
 const late = b.ideas.find(x => x.id === 'late2h');
 assert.strictEqual(late.state, 'pronta'); assert.strictEqual(late.flag, 'late2h');
-b = D.build(prof, { late2h: { stato: 'applicata', verdict: 'si', at: '2026-12-18T09:00:00Z', text: 'Tornano a puntata normale', flag: 'late2h', nums: 'x' } });
+b = D.build(prof, { late2h: { stato: 'applicata', verdict: 'si', at: '2026-12-29T09:00:00Z', text: 'Tornano a puntata normale', flag: 'late2h', nums: 'x' } });
 assert.deepStrictEqual(b.flags, { late2h: true });
 assert.strictEqual(b.ideas.find(x => x.id === 'late2h').state, 'applicata');
-assert.strictEqual(b.storia[0].at, '2026-12-18'); assert.ok(b.storia[0].nuova);
-b = D.build(prof, { late2h: { stato: 'lasciata', verdict: 'si', at: '2026-12-18T09:00:00Z', text: 'x', flag: null } });
+assert.strictEqual(b.storia[0].at, '2026-12-29'); assert.ok(b.storia[0].nuova);
+b = D.build(prof, { late2h: { stato: 'lasciata', verdict: 'si', at: '2026-12-29T09:00:00Z', text: 'x', flag: null } });
 assert.deepStrictEqual(b.flags, {});
 // controllo dopo la decisione: dalla data, 20+ partite che dicono il contrario -> allarme
 const after = { late2h: [{ label: '⭐ trovata a meno di 2 ore dal via', ...g({ measured: 25, avgClvPct: -5, clvHalf1: -5, clvHalf2: -5, roiPct: -10 }) }] };
-b = D.build(prof, { late2h: { stato: 'applicata', verdict: 'si', at: '2026-12-18T09:00:00Z', text: 'x', flag: 'late2h' } }, after);
+b = D.build(prof, { late2h: { stato: 'applicata', verdict: 'si', at: '2026-12-29T09:00:00Z', text: 'x', flag: 'late2h' } }, after);
 assert.ok(b.ideas.find(x => x.id === 'late2h').alarm);
 
 // aidb: scarto e meta' nel tempo
@@ -77,3 +77,11 @@ assert.ok(labels.has('Tutte'));
   await D.refresh({ query: async () => ({ rows: [] }) }, { force: true });
   console.log('decisioni: ok');
 })();
+// ↩️ 28/12 (Christian: «Fai 1»): la decisione del 17/12 sulle ⭐ trovate tardi non vale piu': 1 €, misura da zero, storia intatta
+{
+  const old = { late2h: { stato: 'applicata', verdict: 'si', at: '2026-12-17T21:55:55.199Z', text: 'Tornano a puntata normale', flag: 'late2h', nums: 'x' } };
+  const b3 = D.build(prof, old, {}, { late2h: [] }), l = b3.ideas.find(x => x.id === 'late2h');
+  assert.deepStrictEqual(b3.flags, {}, 'puntata a 1 €'); assert.strictEqual(l.state, 'raccolta'); assert.strictEqual(l.n, 0); assert.strictEqual(l.decided, null);
+  assert.ok(b3.storia.some(x => x.at === '2026-12-28' && /di nuovo a 1 €/.test(x.title)) && b3.storia.some(x => x.at === '2026-12-17' && x.id === 'late2h'));
+  assert.deepStrictEqual(D.build([], { ...old, fav812: { stato: 'applicata', flag: 'fav812', at: '2026-12-19T18:10:31Z' } }).flags, { fav812: true }, 'le altre decisioni restano');
+}
