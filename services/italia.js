@@ -1528,14 +1528,17 @@ function realBudget(budget, bc, env = process.env, nowMs = Date.now()) {
   // (con 135 € versati = 60 €, come prima); freno del giorno 7% della cassa, della settimana 10% (con 145 € = 10 € e 15 €, come prima)
   const stop = Number(env.BUDGET_REAL_STOP) > 0 ? Number(env.BUDGET_REAL_STOP) : Math.round(start * 0.45), low = balance <= stop;
   const rule = { dayLossEur: Math.max(3, Math.round(balance * 0.07)), weekLossEur: Math.max(5, Math.round(balance * 0.10)), dayLossPct: 7, weekLossPct: 10 };
-  const dayStop = Number(budget.dayPnl) <= -rule.dayLossEur, weekStop = Number(budget.weekPnl) <= -rule.weekLossEur;
+  // 🧯 29/12 (Christian: «prepara»): i freni contano TUTTE le giocate vere (segnali, 👑, pacchetto, doppie chance, doppietta), per giorno della
+  // partita: gli stessi numeri di «oggi» e «settimana». Prima solo i segnali. Se quei numeri mancano (lettura non riuscita) si resta ai segnali
+  const per = bc.periodi, dayPnl = per ? Number(per.today.pnl) : Number(budget.dayPnl), weekPnl = per ? Number(per.week.pnl) : Number(budget.weekPnl);
+  const dayStop = dayPnl <= -rule.dayLossEur, weekStop = weekPnl <= -rule.weekLossEur;
   // 27/11 (Christian): tetto del giorno = 10% della cassa vera (minimo 5 €)
   // 20/12 sera (Christian: «nel weekend a cosa diamo priorità?» -> «prepara»): sabato e domenica 15%, le ⭐ sono il doppio
   const pct = require('./colpaccio').isWeekend(nowMs) ? 15 : 10;
   const dayCap = Math.max(5, Math.round(balance * pct / 100)), staked = Number(budget.stakedToday) || 0;
-  return { ...budget, real: true, start, stop, pnl, balance, dayCap, dayCapPct: pct, dayCapLeft: r2(Math.max(0, dayCap - staked)), dayStop, weekStop, stopRule: rule,
+  return { ...budget, real: true, start, stop, pnl, balance, dayCap, dayCapPct: pct, dayCapLeft: r2(Math.max(0, dayCap - staked)), dayPnl, weekPnl, dayStop, weekStop, stopRule: rule,
     stopped: !!(low || dayStop || weekStop),
-    stopWhy: low ? 'stop del budget' : weekStop ? `settimana a ${Number(budget.weekPnl).toFixed(2)} €: pausa fino a lunedì` : dayStop ? `oggi hai perso ${(-Number(budget.dayPnl)).toFixed(2).replace('.', ',')} € (limite ${rule.dayLossEur} €, il 7% della cassa): basta per oggi` : null };
+    stopWhy: low ? 'stop del budget' : weekStop ? `questa settimana hai perso ${(-weekPnl).toFixed(2).replace('.', ',')} € (limite ${rule.weekLossEur} €): pausa fino a lunedì` : dayStop ? `oggi hai perso ${(-dayPnl).toFixed(2).replace('.', ',')} € (limite ${rule.dayLossEur} €, il 7% della cassa): basta per oggi` : null };
 }
 
 // ------------------------------------------------------------------------------------------- riepilogo per l'app
@@ -1900,7 +1903,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
         x.sicura = !!(r && T(x.at) >= T(SIC.since) && isSicura({ ...r, fair_prob: Number(r.fair_prob) * 1.02, play: { odd: Number(x.odd) } }));
         if (x.sicura) x.svago = false; }
     } catch (e) { /* senza classificazione: tutto come prima */ }
-    // 30/11 (Christian): la scalata resta FUORI dal freno dei 10 €, dalla settimana e dal tetto (ha gia' il suo limite di 4 €)
+    // 29/12 (Christian): nei freni conta anche la 👑, con tutte le altre giocate (realBudget, dai numeri di bookcash.periodsOf); prima restava fuori
     let budget = budgetOf(playedSum, budgetCfg(env));
     budget = addScalata(budget, await pre.scalOpen);
     // 26/11/2026 (Christian): il budget in alto sono i soldi veri, come il termometro (versati -> sui siti), non 100 € + le giocate di prova

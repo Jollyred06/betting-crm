@@ -16,3 +16,15 @@ for (let i = 0; i < 3; i++) E.record(new Error('timeout exceeded when trying to 
 E.record(new Error('Connection terminated: saldo 99,50'), 'x', '', now + 120000); const S = E.snapshot(now + 180000);
 assert.deepStrictEqual(S.connessioni, [{ at: '2026-12-29T09:00:00.000Z', kind: 'connessione non arrivata in 10 s', where: 'services/italia.js:5', n: 3 }, { at: '2026-12-29T09:02:00.000Z', kind: 'connessione caduta', where: 'punto non trovato', n: 1 }]);
 assert.strictEqual(S.connessioniUltimaOra, 4); E.reset(); console.log('periodi: ok');
+// 29/12 sera: i freni contano tutte le giocate vere e fermano anche la 👑
+(async () => {
+  const I = require('../services/italia'), at = Date.parse('2026-12-29T20:00:00Z'), g = (x, y) => ({ deposited: 135, realPnl: 25, periodi: { today: { pnl: x }, week: { pnl: y } } });
+  const r = (x, y, b = { dayPnl: -3, weekPnl: -3 }) => I.realBudget(b, g(x, y), {}, at);
+  assert.deepStrictEqual([r(-10.99, -12).stopped, r(-13, -13).dayStop, r(-2, -16).weekStop], [false, true, true]);   // 160 €: 11 e 16
+  assert.ok(/oggi hai perso 13,00 € \(limite 11 €/.test(r(-13, -13).stopWhy)); assert.ok(/settimana hai perso 16,00 €/.test(r(-2, -16).stopWhy));
+  assert.strictEqual(r(5, 5, { dayPnl: -20, weekPnl: -20 }).stopped, false, 'segnali persi ma giornata in attivo: nessun freno');
+  assert.strictEqual(I.realBudget({ dayPnl: -20, weekPnl: 0 }, { deposited: 135, realPnl: 25, periodi: null }, {}, at).dayStop, true, 'numeri mancanti: si resta ai segnali');
+  const S = require('../services/scalata'), BC = require('../services/bookcash'), old = BC.getBookCash;
+  BC.getBookCash = async () => ({ pausa: 'oggi hai perso 13,00 €' }); assert.strictEqual(await S.totalStop({}), true); BC.getBookCash = async () => ({ pausa: null }); assert.strictEqual(await S.totalStop({}), false); BC.getBookCash = old;
+  console.log('freni: ok');
+})().catch(e => { console.error(e); process.exit(1); });

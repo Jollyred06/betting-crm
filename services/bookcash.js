@@ -128,6 +128,8 @@ async function getBookCash(pool, { nowMs = Date.now() } = {}) {
     const share = {}; for (const r of q.rows) { const k = r.k === '888sportit' ? '888sport' : r.k; share[k] = (share[k] || 0) + Number(r.n); }
     out.target = targetOf(share, books, r2(now)); out.moves = movesOf(books, out.target);
   } catch (e) { /* facoltativo */ }
+  // 🧯 29/12: il freno in corso (giorno, settimana o totale) in una riga: lo usano la scelta della 👑 e la sua scheda
+  try { const f = require('./italia').realBudget({}, out, process.env, nowMs); out.pausa = f.real && f.stopped ? f.stopWhy : null; } catch (e) { out.pausa = null; }
   for (const b of books) { const last = [...(st.log || [])].reverse().find(l => l.book === b.key); b.writtenDays = last ? Math.floor((nowMs - Date.parse(last.at)) / 86400000) : null; }
   // 13/12 sera (Christian: "ok" al 2% della cassa con freno): il massimo raggiunto, misurato sul guadagno (cosi' versamenti e prelievi
   // non sembrano vincite o perdite). Freno quando la cassa e' scesa del 20% sotto il massimo: la puntata passa dal 2% all'1%.

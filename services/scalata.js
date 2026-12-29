@@ -136,9 +136,10 @@ async function record(pool, merged, books, nowMs = Date.now()) {
     [dayOf(x.commence_time), x.event_id, x.selection, x.league, x.home, x.away, x.commence_time, x.prob, x.book, x.odd, x.edgePct, x.score, JSON.stringify(reasonsOf(x)), JSON.stringify(x.quotes || {})]);
   return r.rowCount;
 }
-/** 26/12: lo stop totale della cassa (45% del versato) ferma anche la 👑: niente scelta e niente notifica. I freni di giorno e settimana no (30/11). */
+/** 26/12: lo stop totale della cassa (45% del versato) ferma anche la 👑: niente scelta e niente notifica. 29/12 (Christian: «prepara»): anche i
+ *  freni del giorno e della settimana. Il gradino non si perde: alla ripresa la puntata e' quella di prima. */
 async function totalStop(pool) {
-  try { const bc = await require('./bookcash').getBookCash(pool), b = require('./italia').realBudget({}, bc); return !!(b.real && b.balance <= b.stop); } catch (e) { return false; }
+  try { return !!(await require('./bookcash').getBookCash(pool)).pausa; } catch (e) { return false; }
 }
 /** 26/12: «mai se il mercato si e' girato contro» anche per la 👑. La scelta resta (potresti averla gia' giocata), ma la scheda avvisa. */
 async function watchMarket(pool, all, merged) {
