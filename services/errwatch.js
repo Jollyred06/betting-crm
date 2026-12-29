@@ -17,10 +17,18 @@ function whereOf(stack) {
   const l = String(stack || '').split('\n').find(x => /\/(services|routes|server)[./]/.test(x) && !/errwatch|node_modules|db\/pool/.test(x));
   const m = l && l.match(/((?:services|routes)\/[\w.-]+|server\.js):(\d+)/); return m ? `${m[1]}:${m[2]}` : 'punto non trovato';
 }
+// 🕐 29/12: le richieste non riuscite con l'ora, il tipo e il punto (le ultime 40 raggruppate per minuto): cosi' si vede con cosa coincidono
+let log = [];
+const kindOf = (err, code) => { const m = String((err && err.message) || ''); return /timeout exceeded when trying to connect/i.test(m) ? 'connessione non arrivata in 10 s' : /query read timeout/i.test(m) ? 'risposta non arrivata in 90 s'
+  : /terminated|closed|ended/i.test(m) ? 'connessione caduta' : /max client|too many|remaining connection/i.test(m) ? 'troppe connessioni' : code ? 'codice ' + code : 'altro'; };   // mai il messaggio intero: potrebbe contenere un dato
+function note(err, code, where, nowMs) {
+  const at = new Date(Math.floor(nowMs / 60000) * 60000).toISOString(), kind = kindOf(err, code), x = log.find(l => l.at === at && l.kind === kind && l.where === where);
+  if (x) x.n++; else { log.push({ at, kind, where, n: 1 }); log = log.slice(-40); }
+}
 function record(err, sql, stack, nowMs = Date.now()) {
   try {
     const code = (err && err.code) || null; if (HARMLESS.has(code)) return;
-    if (!isHard(code)) { links.push(nowMs); links = links.filter(t => nowMs - t < HOUR).slice(-500); return; }
+    if (!isHard(code)) { links.push(nowMs); links = links.filter(t => nowMs - t < HOUR).slice(-500); note(err, code, whereOf(stack), nowMs); return; }
     const where = whereOf(stack), k = where + '|' + code, x = seen.get(k) || { where, code, n: 0, first: nowMs };
     // il messaggio solo per gli errori di scrittura (nomi di tabelle e colonne); negli altri potrebbe esserci un dato
     x.msg = /^42/.test(code) ? String(err.message || '').slice(0, 140) : 'dato non accettato'; x.sql = String(sql || '').replace(/\s+/g, ' ').trim().slice(0, 110); x.n++; x.last = nowMs;
@@ -36,6 +44,6 @@ function alerts(nowMs = Date.now()) {
   try { const f = require('./iabet').status().fontiFerme; if (f.length) out.push({ level: 'warn', title: 'IA Bet impara con meno dati', text: `Non riesce a leggere: ${f.join(', ')}. Il resto del CRM funziona: mandami lo screenshot.` }); } catch (e) { /* facoltativo */ }
   return out;
 }
-const snapshot = (nowMs = Date.now()) => ({ errori: list(nowMs).map(x => ({ ...x, first: new Date(x.first).toISOString(), last: new Date(x.last).toISOString() })), connessioniUltimaOra: links.filter(t => nowMs - t < HOUR).length });
-const reset = () => { seen.clear(); links = []; };
+const snapshot = (nowMs = Date.now()) => ({ errori: list(nowMs).map(x => ({ ...x, first: new Date(x.first).toISOString(), last: new Date(x.last).toISOString() })), connessioniUltimaOra: links.filter(t => nowMs - t < HOUR).length, connessioni: log.filter(l => nowMs - Date.parse(l.at) < 2 * DAY) });
+const reset = () => { seen.clear(); links = []; log = []; };
 module.exports = { record, list, alerts, snapshot, whereOf, reset };

@@ -92,13 +92,24 @@ function dayMoney(bets) {
 /** Tutti i giorni, o null se una lettura non e' riuscita (meglio nessun totale che un totale sbagliato). */
 async function moneyByDay(pool) { const failed = [], bets = await betsOf(pool, failed); return failed.length ? null : dayMoney(bets); }
 
+/** 📆 29/12 (Christian: «vedi cos'è successo»): oggi, settimana e mese con TUTTE le giocate vere, come il totale dei giorni in Archivio.
+ *  Prima in Oggi contavano solo i segnali (dicembre +3,05 € invece di +15,22 €). Vale il giorno della partita; le rimborsate non contano. Puro. */
+function periodsOf(bets, nowMs = Date.now()) {
+  const today = DAY_FMT.format(new Date(nowMs)), wd = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7;   // 0 = lunedi'
+  const monday = new Date(Date.parse(today + 'T12:00:00Z') - wd * 86400000).toISOString().slice(0, 10), month = today.slice(0, 7);
+  const L = (bets || []).filter(b => ['won', 'lost'].includes(b.result) && Number(b.stake) > 0 && Number.isFinite(Date.parse(b.kickoff))).map(b => ({ day: DAY_FMT.format(new Date(Date.parse(b.kickoff))), won: b.result === 'won', pnl: b.result === 'won' ? (Number(b.odd) - 1) * Number(b.stake) : -Number(b.stake) }));
+  const sum = X => ({ n: X.length, won: X.filter(x => x.won).length, pnl: Math.round(X.reduce((a, x) => a + x.pnl, 0) * 100) / 100 }), M = L.filter(x => x.day.slice(0, 7) === month);
+  return { today: sum(L.filter(x => x.day === today)), week: sum(L.filter(x => x.day >= monday && x.day <= today)), month: sum(M), days: new Set(M.map(x => x.day)).size };
+}
+
 async function getBookCash(pool, { nowMs = Date.now() } = {}) {
   // 17/12: saldi scritti, giocate e massimo della cassa letti insieme
   const C0 = require('./calib');
   // 26/12: anche «dove servono i soldi» parte insieme (prima un viaggio in fila)
   const tgP = pool.query(`SELECT lower(regexp_replace(book, '[^A-Za-z0-9]', '', 'g')) AS k, count(*) AS n FROM ai_db WHERE (best OR sicura) AND seen_at >= to_timestamp($1::double precision / 1000) - INTERVAL '30 days' GROUP BY 1`, [nowMs]);
   tgP.catch(() => {});
-  const [st, bets, pk0] = await Promise.all([loadSets(pool), betsOf(pool), C0.loadState(pool, 'cassa_peak').catch(() => undefined)]);
+  const failed = [];
+  const [st, bets, pk0] = await Promise.all([loadSets(pool), betsOf(pool, failed), C0.loadState(pool, 'cassa_peak').catch(() => undefined)]);
   const books = myBooks().map(k => {
     const set = st.books[k], mine = bets.filter(b => b.book === k);
     return { key: k, name: NAMES[k] || k, ...(set ? balanceOf(set, mine, nowMs) : { saldo: null, open: mine.filter(b => !b.result).reduce((a, b) => a + Number(b.stake || 0), 0) }) };
@@ -109,7 +120,8 @@ async function getBookCash(pool, { nowMs = Date.now() } = {}) {
     const extra = (st.deposits || []).filter(d => d.book === b.key).reduce((a, d) => a + Number(d.amount || 0), 0); if (b.deposit !== null) b.deposit = Math.round((b.deposit + extra) * 100) / 100; b.extraDeposits = Math.round(extra * 100) / 100; }
   const known = books.filter(b => b.saldo !== null), r2 = x => Math.round(x * 100) / 100;
   const deposited = known.reduce((a, b) => a + (b.deposit || 0), 0), now = known.reduce((a, b) => a + b.saldo + (b.open || 0), 0);
-  const out = { books, total: known.length ? r2(known.reduce((a, b) => a + b.saldo, 0)) : null, deposited: known.length ? r2(deposited) : null, realPnl: known.length ? r2(now - deposited) : null };
+  const out = { books, total: known.length ? r2(known.reduce((a, b) => a + b.saldo, 0)) : null, deposited: known.length ? r2(deposited) : null, realPnl: known.length ? r2(now - deposited) : null,
+    periodi: failed.length ? null : periodsOf(bets, nowMs) };   // una lettura non riuscita: meglio niente che un totale sbagliato
   // 🏦 20/12: dove servono i soldi (⭐ e 🎯 proposte negli ultimi 30 giorni per sito) e da quanto non scrivi il saldo vero
   try {
     const q = await tgP;
@@ -166,4 +178,4 @@ async function setBookCash(pool, book, saldo, versato = 0) {
   return { book: k, saldo: v, at, versato: dep };
 }
 
-module.exports = { dayMoney, moneyByDay, targetOf, movesOf, peakOf, colpBetsFrom, dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
+module.exports = { periodsOf, dayMoney, moneyByDay, targetOf, movesOf, peakOf, colpBetsFrom, dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };

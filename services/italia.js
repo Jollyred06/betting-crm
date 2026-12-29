@@ -777,6 +777,8 @@ async function tick(pool, { env = process.env, nowMs = Date.now(), http, notify,
   try { Object.assign(out, await S_('storico Highlightly per IA Bet', () => require('./highlightly').backfillAll(pool, { env, nowMs }))); } catch (e) { out.erroreIaBetStorico = e.message; }
   // 🎯 25/12: tiri in porta e xG delle partite finite, con le richieste gratuite che avanzano
   try { Object.assign(out, await S_('tiri per IA Bet', () => require('./tiri').collect(pool, { env, nowMs }))); } catch (e) { out.erroreTiri = e.message; }
+  // 🌙 29/12: IA Bet si addestra di notte, lontano dalle letture e da quando si apre il CRM
+  try { if (await S_('IA Bet di notte', () => require('./iabet').night(pool, { nowMs }))) out.iaBetNotte = true; } catch (e) { out.erroreIaBetNotte = e.message; }
   // 🔍 19/12: i risultati scritti a mano piu' vecchi di 3 giorni, confrontati con l'archivio Highlightly gia' scaricato (zero richieste)
   try { const v = await S_('controllo archivio', () => require('./highlightly').verifyFromArchive(pool, { limit: 200 })); if (v.controllate) out.controlliArchivio = v; } catch (e) { /* facoltativo */ }
   try { await S_('gol', () => require('./goals').settleGoals(pool)); } catch (e) { out.erroreGol = e.message; }

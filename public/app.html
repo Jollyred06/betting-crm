@@ -1921,7 +1921,7 @@
   async function loadOggi() {
     const el = $('oggi'); if (!el) return;
     try {
-      const [d0, P0, A, C] = await Promise.all([getJson('/api/tracker/italia'), getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/advice').catch(() => null), getJson('/api/tracker/credits').catch(() => null)]);
+      const [d0, P0, A, C, BCO] = await Promise.all([getJson('/api/tracker/italia'), getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/advice').catch(() => null), getJson('/api/tracker/credits').catch(() => null), getJson('/api/tracker/casse-siti').catch(() => null)]);
       const { d, P } = applyLocal(d0, P0);   // ⚡ 18/12: i salvataggi in coda (o appena confermati) si vedono subito
       (d.recent || []).forEach(adopt);
       if (Array.isArray(d.scanHours) && d.scanHours.length) SCAN_HOURS = d.scanHours;
@@ -1960,10 +1960,10 @@
         ${lv === 'ok' ? '' : `<section class="ostate ${lv}">${sdot(lv)}<b>${esc(head)}</b></section>`}
         <section class="obank card3 compact">
           ${(() => { const romeD = t => new Date(t).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }), td = romeD(Date.now());
-            const dayP = ((P && P.items) || []).filter(x => x.at && romeD(x.at) === td).reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0);
+            const dayP = BCO && BCO.periodi ? BCO.periodi.today.pnl : ((P && P.items) || []).filter(x => x.at && romeD(x.at) === td).reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0);
             return `<div class="orow1"><div class="omoney num">${money(b.balance)}</div><div class="odelta ${cls(b.pnl)}">${signedMoney(b.pnl)}<small class="muted"> · versati ${money(b.start)}</small></div></div>
           <div class="ometa1 tnum">oggi <b class="${cls(dayP)}">${signedMoney(dayP)}</b>${b.dayCap ? ` · in gioco <b>${money(b.stakedToday || 0)}</b> su ${money(b.dayCap)}` : b.open ? ` · in gioco ${money(b.open)}` : ''}</div>
-          ${periodLine(P)}
+          ${periodLine(BCO && BCO.periodi)}
           <div class="ostop"><div class="ostopbar"><i style="width:${pos}%"></i></div><span>stop a ${money(b.stop)}</span></div>
           ${b.real && b.balance >= 150 ? `<div class="ometa1">🎉 <b>Sui siti hai ${money(b.balance)}</b>: si può passare la scalata alla puntata fissa da 3 €. Dimmelo e la cambio.</div>` : ''}`; })()}
         </section>
@@ -2535,21 +2535,12 @@
         <p class="muted" style="margin:6px 0 0;font-size:13.5px">Settimana in corso: ⭐ prese ${C.proposed ? `${C.caught} su ${C.proposed}` : '–'}${C.fuori ? ` · ⚠️ ${C.fuori} fuori regola` : ''}.</p></div></details>`;
     window.__PAG = html; const box = $('pagellaBox'); if (box) box.innerHTML = html;
   }
-  function periodStats(items, nowMs = Date.now()) {
-    const ymd = t => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
-    const today = ymd(nowMs), wd = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7;   // 0 = lunedi'
-    const monday = new Date(Date.parse(today + 'T12:00:00Z') - wd * 86400000).toISOString().slice(0, 10), month = today.slice(0, 7);
-    const real = (items || []).filter(x => String(x.at || '') >= REAL_SINCE && (x.result === 'won' || x.result === 'lost'));
-    const sum = L => ({ n: L.length, won: L.filter(x => x.result === 'won').length, pnl: L.reduce((a, x) => a + Number(x.pnlEur || 0), 0) });
-    const week = sum(real.filter(x => ymd(x.at) >= monday)), mon = sum(real.filter(x => ymd(x.at).slice(0, 7) === month));
-    const days = new Set(real.filter(x => ymd(x.at).slice(0, 7) === month).map(x => ymd(x.at))).size;
-    return { week, month: mon, monthName: new Date(nowMs).toLocaleDateString('it-IT', { month: 'long', timeZone: 'Europe/Rome' }), perDay: days ? mon.pnl / days : 0, days };
-  }
-  function periodLine(P) {
+  // 29/12: i numeri arrivano dal server (services/bookcash.js, periodsOf): tutte le giocate vere, non solo i segnali
+  function periodLine(S) {
     try {
-      const S = periodStats(P && P.items);
-      if (!S.week.n && !S.month.n) return '';
-      return `<div class="operiod tnum"><span>settimana <b class="${cls(S.week.pnl)}">${signedMoney(S.week.pnl)}</b> <small class="muted">(${S.week.won} su ${S.week.n})</small></span><span>${esc(S.monthName)} <b class="${cls(S.month.pnl)}">${signedMoney(S.month.pnl)}</b> <small class="muted">(${S.month.won} su ${S.month.n})</small></span>${S.days ? `<span class="muted">media ${signedMoney(S.perDay)} al giorno giocato</span>` : ''}</div>`;
+      if (!S || (!S.week.n && !S.month.n)) return '';
+      const monthName = new Date().toLocaleDateString('it-IT', { month: 'long', timeZone: 'Europe/Rome' }), perDay = S.days ? S.month.pnl / S.days : 0;
+      return `<div class="operiod tnum"><span>settimana <b class="${cls(S.week.pnl)}">${signedMoney(S.week.pnl)}</b> <small class="muted">(${S.week.won} su ${S.week.n})</small></span><span>${esc(monthName)} <b class="${cls(S.month.pnl)}">${signedMoney(S.month.pnl)}</b> <small class="muted">(${S.month.won} su ${S.month.n})</small></span>${S.days ? `<span class="muted">media ${signedMoney(perDay)} al giorno giocato</span>` : ''}</div>`;
     } catch (e) { return ''; }
   }
   function thermoHtml() {

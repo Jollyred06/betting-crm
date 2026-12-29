@@ -8,7 +8,7 @@
  * squadre si sposta. Le quote di Pinnacle si usano SOLO per l'esame (chi indovina di piu' negli ultimi 30 giorni), mai per prevedere.
  */
 const C = require('./iabet-core');
-const REBUILD_MS = 24 * 3600000, INC_MS = 3600000, HIST_TTL = 24 * 3600000, EVAL_DAYS = 30, SNAP_KEY = 'iabet_snap', SNAP_V = 2;   // 21/12: v2 = con le partite di Highlightly; uno stato piu' vecchio si riaddestra subito
+const REBUILD_MS = 36 * 3600000, NIGHT_MIN = 12 * 3600000, INC_MS = 3600000, HIST_TTL = 24 * 3600000, EVAL_DAYS = 30, SNAP_KEY = 'iabet_snap', SNAP_V = 2;   // 21/12: v2 = con le partite di Highlightly; uno stato piu' vecchio si riaddestra subito
 // Traffico verso Supabase (11/11: limite di banda sforato): l'addestramento completo legge lo storico UNA volta al giorno e salva
 // lo stato (~350 KB compressi); dopo un riavvio si riparte dallo stato salvato e ogni ora si impara SOLO dalle partite nuove.
 let st = { ready: false, building: false, at: 0, S: null, W: null, preds: new Map(), eval: null, trained: 0, matches: 0, error: null, linked: 0 };
@@ -188,6 +188,17 @@ async function incremental(pool, { nowMs = Date.now() } = {}) {
   finally { st.building = false; }
   return n;
 }
+/** 🌙 29/12: l'addestramento completo si fa di notte (fra le 3 e le 5, ora italiana), chiamato dal giro automatico. Prima partiva «24 ore dopo
+ *  l'ultimo»: il 29/12 alle 8:37, mentre si apriva il CRM, e insieme alle pagine impegnava il server. Di giorno resta solo la riserva: se una
+ *  notte salta (server fermo), dopo 36 ore parte comunque. */
+const nightHour = ms => { const h = Number(new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }).format(new Date(ms))); return h >= 3 && h < 5; };
+const nightDue = (at, nowMs) => nightHour(nowMs) && nowMs - (at || 0) > NIGHT_MIN;
+async function night(pool, { nowMs = Date.now() } = {}) {
+  if (!nightHour(nowMs) || st.building || loading) return false;
+  if (!st.ready) { ensure(pool, { nowMs }); return false; }   // prima si carica lo stato salvato: al giro dopo si decide
+  if (!nightDue(st.at, nowMs)) return false;
+  await require('./perf').track('IA Bet: addestramento completo', () => rebuild(pool, { nowMs })); return true;
+}
 /** Non blocca mai: all'avvio lo stato salvato; ogni ora le partite nuove; una volta al giorno l'addestramento completo. */
 let loading = null;
 function ensure(pool, { nowMs = Date.now() } = {}) {
@@ -224,4 +235,4 @@ async function relevantFn(pool) {
   const I = require('./italia'), idx = relIdx;
   return name => { for (const t of C.teamKey(name).split(' ').filter(x => x.length >= 4)) for (const w of idx.get(t) || []) if (I.sameTeam(name, w)) return true; return false; };
 }
-module.exports = { noteStats, relevantFn, ensure, rebuild, incremental, opinion, status, linkNames, trainingRows, attachXg, loadSnap, saveSnap, _state: () => st, _src: { srcFail, srcOk } };
+module.exports = { night, nightDue, noteStats, relevantFn, ensure, rebuild, incremental, opinion, status, linkNames, trainingRows, attachXg, loadSnap, saveSnap, _state: () => st, _src: { srcFail, srcOk } };
