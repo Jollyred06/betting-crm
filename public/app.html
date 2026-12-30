@@ -603,7 +603,11 @@
   let key = '';
   try { key = localStorage.getItem(KEY_STORE) || ''; } catch (e) { /* memoria del browser non disponibile */ }
   let sigTab = 'next', lastRuns = [], bankMode = 'deposit', bankData = null, keyWaiter = null, lastLoad = 0;
-  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  // 31/12 (Christian: «Internazionale sarebbe Inter»): nomi all'italiana, solo per quello che si legge (stessa lista di services/teamIt.js)
+  const TEAM_IT = { 'internazionale': 'Inter', 'fc internazionale milano': 'Inter', 'inter milan': 'Inter', 'ac milan': 'Milan', 'as roma': 'Roma', 'ss lazio': 'Lazio', 'ssc napoli': 'Napoli', 'juventus fc': 'Juventus', 'hellas verona': 'Verona', 'atalanta bc': 'Atalanta', 'acf fiorentina': 'Fiorentina', 'bayern munich': 'Bayern Monaco', 'as monaco': 'Monaco', 'marseille': 'Marsiglia', 'nice': 'Nizza', 'lyon': 'Lione', 'lille': 'Lilla', 'strasbourg': 'Strasburgo', 'paris saint-germain': 'PSG', 'sevilla': 'Siviglia', 'fc barcelona': 'Barcellona', 'barcelona': 'Barcellona', 'fc koln': 'Colonia', 'freiburg': 'Friburgo', 'sc freiburg': 'Friburgo', 'stuttgart': 'Stoccarda', 'vfb stuttgart': 'Stoccarda', 'hamburger sv': 'Amburgo', 'salzburg': 'Salisburgo', 'basel': 'Basilea', 'fc zurich': 'Zurigo', 'copenhagen': 'Copenaghen', 'fc copenhagen': 'Copenaghen', 'slavia prague': 'Slavia Praga', 'sparta prague': 'Sparta Praga', 'dinamo zagreb': 'Dinamo Zagabria', 'dynamo kyiv': 'Dinamo Kiev', 'crvena zvezda': 'Stella Rossa', 'sporting cp': 'Sporting Lisbona' };
+  const itOne = t => { const k = t.trim().toLowerCase(), n = TEAM_IT[k]; if (n) return n; const m = / (ii|iii|u\d\d)$/.exec(k), b = m && TEAM_IT[k.slice(0, m.index)]; return b ? b + ' ' + m[1].toUpperCase() : t; };
+  const itTeam = s => { const t = String(s ?? ''); return t.length > 90 ? t : t.includes(' – ') ? t.split(' – ').map(itOne).join(' – ') : itOne(t); };
+  const esc = s => itTeam(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
   const num = (v, d = 1) => Number(v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
   const pct = (v, d = 1) => { if (v === null || v === undefined) return '—'; const r = Number(Number(v).toFixed(d)); return (r > 0 ? '+' : r < 0 ? '−' : '') + num(Math.abs(r), d) + '%'; };
   const money = v => (v < 0 ? '−' : '') + num(Math.abs(v), 2) + ' €';
@@ -1445,7 +1449,7 @@
   // Pallini: 🟢 da fare / tutto ok · 🟡 da controllare · 🔴 fermati · (le informazioni stanno in "Dettagli")
   const sdot = lv => `<i class="sdot ${lv}"></i>`;
   const pickTxt = r => r.pick === '1' ? '1' : r.pick === '2' ? '2' : 'X';
-  const pickLong = r => r.pick === '1' ? `1 · vince ${r.home}` : r.pick === '2' ? `2 · vince ${r.away}` : 'X · pareggio';
+  const pickLong = r => r.pick === '1' ? `1 · vince ${itTeam(r.home)}` : r.pick === '2' ? `2 · vince ${itTeam(r.away)}` : 'X · pareggio';
   // 🔗 apri il sito del bookmaker (se hai l'app, di solito si apre l'app) e copia il nome della squadra da cercare
   const BOOK_URL = { '888sport': 'https://www.888sport.it', 'Snai': 'https://www.snai.it', 'Netwin': 'https://www.netwin.it', 'Eurobet': 'https://www.eurobet.it', 'Goldbet': 'https://www.goldbet.it', 'Sisal': 'https://www.sisal.it', 'Fastbet': 'https://www.fastbet.it', 'Lottomatica': 'https://www.lottomatica.it', 'Winamax': 'https://www.winamax.it' };
   function bookLink(r) {
@@ -1894,7 +1898,7 @@
     const grid = !no && !r.played && !r.skipped;
     const ord = grid && r.__ord ? `<span class="ordn">${CIRC[r.__ord - 1] || r.__ord}</span>` : '';
     const head = `<div class="vline ${kind[0]}">${ord}${kind[1]}${no ? ` <span>· ${esc(no)}</span>` : grid ? '' : ` <span>· <b>${esc(pickLong(r))}</b></span>`}</div>`;
-    const what = r.pick === '1' ? `vince ${r.home}` : r.pick === '2' ? `vince ${r.away}` : 'pareggio';
+    const what = r.pick === '1' ? `vince ${itTeam(r.home)}` : r.pick === '2' ? `vince ${itTeam(r.away)}` : 'pareggio';
     // 6/12 (Christian: "quando gioco vado di fretta: sito, quota, euro devono essere chiarissimi"): le tre cose da fare in tre caselle
     // grandi (quanto, dove, quota minima), sotto il secondo sito e l'orario. La puntata si ricorda per "Ho giocato" (prima era sempre 1 €).
     if (!no && !r.played && !r.skipped) stakeShown[r.id] = { book, odd: Number(r.play ? r.play.odd : r.odd), stake: stake ? Number(stake.replace(/\./g, '').replace(',', '.')) : 1 };
@@ -2701,7 +2705,7 @@
     const detHtml = `
             <details class="tdet" data-k="t${r.id}"><summary>dettagli</summary>
               <div class="league">${esc(r.league || '')}</div><div class="livebox">${liveLink(r.home, r.away)}</div>
-              ${it && r.play && !r.played && live ? `<div class="avail">🔍 Su ${esc(r.play.book)} cerca <b>${esc(r.home)}</b> · <a class="tlink" href="https://www.google.com/search?q=${encodeURIComponent(r.play.book + ' ' + r.home + ' ' + r.away)}" target="_blank" rel="noopener" onclick="rememberSpot()">cerca la partita</a></div>` : ''}
+              ${it && r.play && !r.played && live ? `<div class="avail">🔍 Su ${esc(r.play.book)} cerca <b>${esc(shortTeam(r.home))}</b> · <a class="tlink" href="https://www.google.com/search?q=${encodeURIComponent(r.play.book + ' ' + r.home + ' ' + r.away)}" target="_blank" rel="noopener" onclick="rememberSpot()">cerca la partita</a></div>` : ''}
               ${it && r.min_odd ? `<div class="avail">Quote viste dal CRM${r.alt && Object.keys(r.alt).length ? ' · ' + Object.entries(r.alt).map(([b, v]) => `<span class="${v >= r.min_odd ? 'okq' : 'noq'}">${esc(b)} ${num(v, 2)}</span>`).join(' · ') : ''} · minimo ${num(r.min_odd, 2)}</div>` : ''}
               ${it && live && r.verdict && r.verdict.play !== 'yes' && !r.played && !r.skipped ? `<div class="todo-line no">Se la giochi lo stesso, segnala qui (conta nel budget)</div>${playActions(r)}` : ''}
               <div class="foot">${consChip(r)}${r.win_prob ? `<span>vince ${num(r.win_prob * 10, 1)} volte su 10</span>` : ''}<span>vantaggio ${pct(r.edge_pct)}</span>${r.result === 'void' ? '<span class="chip">annullata</span>' : ''}${r.clv_pct !== null ? `<span class="${cls(r.clv_pct)}">${pct(r.clv_pct)} vs chiusura</span>` : '<span>chiusura da misurare</span>'}</div>
@@ -2726,7 +2730,7 @@
           <div class="tmain">
             ${it && Date.parse(r.commence_time) > Date.now() && !r.played && !r.skipped ? (r.best ? '<div class="vbadge go">✅ DA GIOCARE</div>' : r.verdict && r.verdict.play === 'svago' ? '<div class="vbadge" style="border-color:#5b8def;color:#8fb3ff">🎈 SVAGO · 1 € se vuoi</div>' : '<div class="vbadge no">⛔ NON GIOCARE</div>') : ''}
             <div class="teams"><span class="dot" data-ko="${Date.parse(r.commence_time) || ''}" data-done="${r.result ? 1 : 0}" role="img"></span>${esc(r.home)} – ${esc(r.away)}</div>
-            <div class="pick"><span>${it && r.play ? `${r.verdict && r.verdict.play !== 'yes' ? '' : 'Punta '}<b>${esc(pickLong(r))}</b> su <b>${esc(r.play.book)}</b>` : `${r.verdict && r.verdict.play !== 'yes' ? '' : 'Punta '}<b>${esc(r.pick === '1' ? '1 (' + r.home + ')' : r.pick === '2' ? '2 (' + r.away + ')' : 'X (pareggio)')}</b> su <b>${esc(r.book)}</b>`}</span><span class="odd num">${num(it && r.play ? r.play.odd : r.odd, 2)}</span></div>
+            <div class="pick"><span>${it && r.play ? `${r.verdict && r.verdict.play !== 'yes' ? '' : 'Punta '}<b>${esc(pickLong(r))}</b> su <b>${esc(r.play.book)}</b>` : `${r.verdict && r.verdict.play !== 'yes' ? '' : 'Punta '}<b>${esc(r.pick === '1' ? '1 (' + itTeam(r.home) + ')' : r.pick === '2' ? '2 (' + itTeam(r.away) + ')' : 'X (pareggio)')}</b> su <b>${esc(r.book)}</b>`}</span><span class="odd num">${num(it && r.play ? r.play.odd : r.odd, 2)}</span></div>
             ${guessHtml}${favHtml}
             ${it && r.verdict ? `<div class="verdict ${r.verdict.play}"><b>${r.verdict.play === 'yes' ? `🟢 GIOCALA · ${heroImg(r.oceani ? 'oceani' : r.prova ? 'prova' : r.liquid ? 'oceano' : 'fascia', 22)} ${r.oceani ? 'Justice League' : r.prova ? '🧪 Prova (simulata)' : r.liquid ? 'Aquaman' : 'Capitan America'}${r.top ? ' · 💎 Top' : ''}` : r.verdict.play === 'wait' ? '🟡 ASPETTA' : r.verdict.play === 'svago' ? '🎈 SVAGO' : '🔴 NON GIOCARE'}</b><span>${esc(r.verdict.text)}</span></div>` : ''}
             ${it && r.paper && r.paper.length && !(r.verdict && r.verdict.play === 'yes') ? `<small class="muted">🧪 Misurata sulla carta (${r.paper.map(k => k === 'bassa' ? 'fascia bassa' : k === 'medi' ? 'mercati medi' : k === 'alte' ? 'quote alte' : esc(k)).join(', ')}): non si gioca</small>` : ''}

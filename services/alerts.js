@@ -41,7 +41,8 @@ async function markOpened(pool, key) {
 }
 
 /** Puro: il testo della notifica per una scheda di getItalia. */
-function messageOf(r, opts = {}) {
+function messageOf(r0, opts = {}) {
+  const r = require('./teamIt').itTeams(r0);   // 31/12: Inter, non Internazionale
   const who = r.pick === '1' ? r.home : r.pick === '2' ? r.away : null;
   const pick = `${r.pick} · ${who ? 'vince ' + who : 'pareggio'}`;
   const book = r.play ? r.play.book : r.book, odd = r.play ? r.play.odd : r.odd;
@@ -108,7 +109,7 @@ function batchMessageOf(rows, { svago = false, sic = false, ten = null } = {}) {
   // ⚡ 19/12 (backup del 18/12): prima le ⭐ dei siti dove la quota sparisce spesso (Snai 55%, Goldbet 47%), poi le altre;
   // dentro ogni gruppo dalla piu' robusta. Su 888sport la quota regge (scesa 13 volte su 106) anche dopo 50 minuti.
   const frag = r => { const s = ten && ten.byName && ten.byName[require('./tenuta').nameOf(r.play ? r.play.book : r.book)]; return s && s.fragile ? 1 : 0; };
-  const L = rows.slice().sort((a, b) => frag(b) - frag(a) || cushion(b) - cushion(a));
+  const L = rows.map(x => require('./teamIt').itTeams(x)).sort((a, b) => frag(b) - frag(a) || cushion(b) - cushion(a));
   const first = L[0], who = r => r.pick === '1' ? r.home : r.pick === '2' ? r.away : 'pareggio';
   const n = L.length, label = svago ? '🎈 Svago' : sic ? '🎯 Sicure' : '⭐ Da giocare';
   const sites = [...new Set(L.map(r => r.play ? r.play.book : r.book))];

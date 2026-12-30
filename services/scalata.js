@@ -157,7 +157,8 @@ async function openStake(pool) {
 /** Puro: la quota minima della 👑 (vantaggio dal 3%), mai sopra la quota proposta. */
 const minOddOf = (prob, odd) => Math.min(Math.ceil(100 * (1 + MIN_EDGE / 100) / Number(prob) - 1e-9) / 100, Number(odd));
 /** Puro: 🔔 26/12 l'avviso della 👑. Una partita scelta dalla 👑 esce dalle liste ⭐ e 🎯, quindi prima non avvisava nessuno. */
-function pickMessage(r, stake, bookName) {
+function pickMessage(r0, stake, bookName) {
+  const r = require('./teamIt').itTeams(r0);
   const it = v => Number(v).toFixed(2).replace('.', ','), who = r.selection === 'home' ? r.home : r.away;
   const hm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
   return { title: `👑 La più sicura di oggi: ${r.home} – ${r.away}`, message: `${PICK[r.selection]} · vince ${who} su ${bookName} a ${it(r.odd)} (minimo ${it(minOddOf(r.prob, r.odd))})\n💶 ${stake} € · inizia alle ${hm(r.commence_time)}` };
