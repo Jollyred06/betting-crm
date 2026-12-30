@@ -293,14 +293,14 @@ async function getScalata(pool, { nowMs = Date.now() } = {}) {
       quotes: Object.entries(r.quotes || {}).map(([k, q]) => ({ key: k, book: BN[k] || k, odd: Number(q), edgePct: (Number(q) * Number(r.prob) - 1) * 100 })).sort((a, b) => b.odd - a.odd) }));
   const C = await cassaP, L = ladder(rows, { ...(C || {}), nowMs }), next = rows.find(r => !['won', 'lost', 'skip', 'void'].includes(r.result));   // la giocata in corso (una alla volta)
   // ⚖️ 26/12: i pareri dei giudici anche sulla 👑 (dal segnale della stessa partita, dalla copia in memoria: nessuna lettura in piu')
-  if (next) { try { const sg = (await require('./sigstore').all(pool, s => s.event_id === next.event_id && s.selection === next.selection && s.strategy === 'I')).sort((a, b) => T(a.created_at) - T(b.created_at));
-    if (sg.length) next.judges = require('./italia').judgesOf(sg[sg.length - 1], sg[0]); } catch (e) { /* facoltativo */ } }
+  // 30/12: anche se la partita non e' un segnale, e anche dopo averla giocata (services/pareri.js)
+  let pareri = {}; try { pareri = await require('./pareri').pareri(pool, [next, ...(L.steps || [])], { nowMs }); if (next && pareri[next.event_id]) next.judges = pareri[next.event_id]; } catch (e) { /* facoltativo */ }
   // 22/11: le partite segnate da sole come non giocate oggi (per scrivere la quota se invece l'avevi giocata)
   const dayR = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), today = dayR(nowMs);
   const autoSkipped = rows.filter(r => r.auto_skip && r.result === 'skip' && dayR(T(r.commence_time)) === today).map(r => ({ id: r.id, home: r.home, away: r.away, pick: r.pick, odd: r.odd, commence_time: r.commence_time }));
   // 12/12: le rinviate degli ultimi 7 giorni, per riaprirle se sul sito la schedina e' ancora in corso
   const voided = rows.filter(r => r.result === 'void' && T(r.commence_time) > nowMs - 7 * 86400000).map(r => ({ id: r.id, home: r.home, away: r.away, pick: r.pick, commence_time: r.commence_time }));
-  return { since: SINCE, rules: { base: BASE, stop: STOP, minOdd: MIN_ODD, maxOdd: MAX_ODD, minEdge: MIN_EDGE }, ...L, next: next || null, autoSkipped, voided, autoSkipMin: AUTO_SKIP_MS / 60000 };
+  return { since: SINCE, rules: { base: BASE, stop: STOP, minOdd: MIN_ODD, maxOdd: MAX_ODD, minEdge: MIN_EDGE }, ...L, next: next || null, pareri, autoSkipped, voided, autoSkipMin: AUTO_SKIP_MS / 60000 };
 }
 
 /** 🪜 la cassa della scalata (dichiarata da Christian) e i ritiri. */

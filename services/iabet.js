@@ -217,6 +217,9 @@ function opinion(r) {
   return { ...p, pick: C.pickOf(p) };
 }
 
+/** 30/12: solo il parere calcolato prima della partita (per le giocate finite): se non c'e', null. */
+function before(id) { const p = st.ready ? st.preds.get(id) : null; return p && p.known ? { ...p, pick: C.pickOf(p) } : null; }
+
 function status() {
   const e = st.eval || {};
   return { ready: st.ready, building: st.building, at: st.at ? new Date(st.at).toISOString() : null, error: st.error, matches: st.matches, trained: st.trained, linked: st.linked, extra: st.extra || 0, withXg: st.withXg || 0, withShots: st.withShots || 0, prova: st.prova || null, fontiFerme: [...srcErr.keys()],
@@ -235,4 +238,4 @@ async function relevantFn(pool) {
   const I = require('./italia'), idx = relIdx;
   return name => { for (const t of C.teamKey(name).split(' ').filter(x => x.length >= 4)) for (const w of idx.get(t) || []) if (I.sameTeam(name, w)) return true; return false; };
 }
-module.exports = { night, nightDue, noteStats, relevantFn, ensure, rebuild, incremental, opinion, status, linkNames, trainingRows, attachXg, loadSnap, saveSnap, _state: () => st, _src: { srcFail, srcOk } };
+module.exports = { night, nightDue, noteStats, relevantFn, ensure, rebuild, incremental, opinion, before, status, linkNames, trainingRows, attachXg, loadSnap, saveSnap, _state: () => st, _src: { srcFail, srcOk } };

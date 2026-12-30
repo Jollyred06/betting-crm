@@ -1506,7 +1506,7 @@ const STOPS = { dayLossEur: 10, weekLossEur: 15 };
 function scalataItems(steps) {
   return (steps || []).map(x => {
     const placed = x.played_at && Number.isFinite(T(x.played_at)) ? new Date(x.played_at).toISOString() : new Date(T(x.commence_time) - 30 * 60000).toISOString();
-    return { scalata: true, at: placed, commence_time: x.commence_time, home: x.home, away: x.away, selection: x.selection, book: x.book,
+    return { scalata: true, event_id: x.event_id, league: x.league, at: placed, commence_time: x.commence_time, home: x.home, away: x.away, selection: x.selection, book: x.book,
       odd: Number(x.played_odd) > 1 ? Number(x.played_odd) : Number(x.odd), stake: Number(x.stake) || 0,
       result: x.open ? null : x.result, pnlEur: x.open ? null : (x.pnl ?? null), list: 'scalata' };
   });
@@ -2071,6 +2071,8 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   // 28/11: 🧬 banca dati IA (una scheda per partita ed esito, prima del calcio d'inizio)
   if (strategy === 'I' && out.recent) require('./aidb').record(pool, out.recent, { best: out.best || [], cupOf: r => { try { return isCoppe(r); } catch (e) { return false; } } }).catch(e => console.warn('aidb:', e.message));
   TM.totale = Date.now() - T0; out.timing = TM;
+  // ⚖️ 30/12: i giudici anche sulle schede di 📦 🛡️ 🎰 (⭐ 🎯 🎈 li hanno gia'), prima di giocarle
+  try { out.pareri = await require('./pareri').pareri(pool, [...((out.pacchetto && out.pacchetto.today) || []), ...((out.doppie && out.doppie.list) || []), ...((out.colpaccio && out.colpaccio.today && out.colpaccio.today.legs) || [])]); } catch (e) { out.pareri = {}; }
   return out;
 }
 

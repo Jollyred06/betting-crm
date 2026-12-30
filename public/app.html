@@ -412,6 +412,7 @@
   .gtab { font-size:13.5px; } .gtab td, .gtab th { padding:5px 3px 5px 0; vertical-align:top; } .gtab td.tnum { font-size:13.5px; white-space:nowrap; }
   .orow.sigrow, .orow.wide { flex-wrap:wrap; row-gap:4px; align-items:center; } .orow.sigrow > .oq, .orow.wide > .oq { margin-left:auto; } .orow.sigrow > .om, .orow.wide > .om { order:3; flex:1 1 100%; } .orow.sigrow .vbadge { margin-top:2px; }
   .rinv { display:block; background:none; border:0; padding:8px 0 2px; font:inherit; font-size:13.5px; cursor:pointer; text-align:left; }
+  .opin { display:flex; flex-wrap:wrap; gap:0 10px; font-size:13px; line-height:1.45; color:var(--muted); margin-top:5px; } .prow2 > .opin { grid-column:2 / -1; margin-top:0; } .opin b, .prow2 .opin b { display:inline; margin:0; font-size:13px; } .opin .nb { white-space:nowrap; }
   .judges { margin:8px 0 0; font-size:13.5px; line-height:1.45; color:var(--muted); } .judges b { font-weight:700; }
   .twinup { margin:8px 0 0; padding:7px 10px; border-radius:10px; background:rgba(229,83,75,.12); border:1px solid rgba(229,83,75,.4); font-size:13.5px; line-height:1.35; }
   .jgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.jgrid>div{background:var(--card2, rgba(255,255,255,.04));border-radius:12px;padding:8px 10px}.jgrid small{display:block;color:var(--muted);font-size:12.5px}.jgrid b{font-size:20px}
@@ -1854,6 +1855,13 @@
     const ia = !J.iab ? '🤖 IA Bet <span class="muted">si prepara</span>' : J.iab.known ? one('🤖 IA Bet', J.iab) : `🤖 IA Bet <span class="muted">non conosce ancora le squadre</span>`;
     return `<div class="judges">⚖️ ${one('Pinnacle', J.pin)} · ${one('🅢 SBOBet', J.sbo)} · ${ia}</div>`;
   };
+  // ⚖️ 30/12 (Christian: «puoi fare uscire i giudici su tutte le giocate?»): la stessa riga su ogni giocata. J: parere della partita (services/pareri.js);
+  // me: il segno giocato (1 X 2, o 1X X2 12). Da giocare: verde se il giudice e' con te, rosso se contro. Finita: ✅ se aveva ragione, ❌ se no.
+  const outOf = (score, result, me) => { const m = /^(\d+)\D+(\d+)/.exec(String(score || '')); return m ? (+m[1] > +m[2] ? '1' : +m[1] === +m[2] ? 'X' : '2') : result === 'won' && String(me).length === 1 ? me : null; };
+  const opinLine = (J, me, o = {}) => { if (!J || !(J.pin || J.sbo || J.iab)) return '';
+    const fin = o.result === 'won' || o.result === 'lost', ex = fin ? outOf(o.score, o.result, me) : null;
+    const one = (lab, j) => j ? `<span class="nb">${lab} <b class="${fin ? '' : String(me).includes(j.pick) ? 'pos' : 'neg'}">${esc(j.pick)}</b> ${Math.round(100 * j.prob)}%${ex ? (j.pick === ex ? ' ✅' : ' ❌') : ''}</span>` : '';
+    return `<div class="opin tnum">${[one('⚖️ Pinnacle', J.pin), one('🅢 SBOBet', J.sbo), J.iab ? one('🤖 IA Bet', J.iab) : fin ? '' : '<span class="nb">🤖 IA Bet senza dati</span>'].filter(Boolean).join('')}</div>`; };
   const iabContro = r => !!(DEC.iab_contro && r && r.judges && r.judges.iab && r.judges.iab.known && r.judges.iab.pick !== SIGN3[r.selection]);
   const treAccordo = r => { const J = r && r.judges, me = r && SIGN3[r.selection]; return !!(J && J.pin && J.sbo && J.iab && J.iab.known && J.pin.pick === me && J.sbo.pick === me && J.iab.pick === me); };
   // ⚠️ 19/12: partita gemella alla stessa ora (stesso nome in una squadra): si controlla l'avversario prima di giocare
@@ -1986,9 +1994,9 @@
           const fresh = x => !isDone(x) || Date.now() - Date.parse(x.commence_time) < 18 * 3600000;
           const U = [
             ...mine.map(x => ({ ...x, tag: TAG[x.list] || '✍️', pick: sel2[x.selection] || '', mk: x.signalId ? 'sig' : null, mid: x.signalId })),
-            ...(((d.pacchetto || {}).mine) || []).filter(fresh).map(x => ({ home: x.home, away: x.away, commence_time: x.commence_time, tag: '🎈', pick: x.pick, book: x.bookName, odd: x.played_odd, stake: x.played_stake, result: x.result, score: x.score,
+            ...(((d.pacchetto || {}).mine) || []).filter(fresh).map(x => ({ home: x.home, away: x.away, commence_time: x.commence_time, event_id: x.event_id, tag: '🎈', pick: x.pick, book: x.bookName, odd: x.played_odd, stake: x.played_stake, result: x.result, score: x.score,
               pnlEur: x.result === 'won' ? (x.played_odd - 1) * x.played_stake : x.result === 'lost' ? -x.played_stake : x.result === 'void' ? 0 : null, mk: 'ev', mid: x.event_id })),
-            ...(((d.doppie || {}).mine) || []).filter(fresh).map(x => ({ home: x.home, away: x.away, commence_time: x.commence_time, tag: '🛡️', pick: x.dc, book: x.bookName, odd: x.played_odd, stake: 1, result: x.result, score: x.score,
+            ...(((d.doppie || {}).mine) || []).filter(fresh).map(x => ({ home: x.home, away: x.away, commence_time: x.commence_time, event_id: x.event_id, tag: '🛡️', pick: x.dc, book: x.bookName, odd: x.played_odd, stake: 1, result: x.result, score: x.score,
               pnlEur: x.result === 'won' ? Number(x.played_odd) - 1 : x.result === 'lost' ? -1 : x.result === 'void' ? 0 : null, mk: 'ev', mid: x.event_id }))
           ];
           const C0 = d.colpaccio && d.colpaccio.today, colp = C0 && C0.played_stake > 0 && (!C0.result || C0.legs.some(l => Date.now() - Date.parse(l.commence_time) < 18 * 3600000)) ? C0 : null;
@@ -1998,6 +2006,7 @@
           const manBox = (kind, id, home, away, sc) => !kind || id == null ? '' : kind === 'ev' && MAN.has(String(id))
             ? `<small class="muted mman">✍️ scritto da te · domattina il controllo con quello ufficiale · <a class="tlink" href="#" onclick="manClear('${esc(String(id))}', this);return false">annulla</a></small>`
             : `<a class="tlink mopen" href="#" onclick="const f=this.nextElementSibling;f.style.display=f.style.display==='flex'?'none':'flex';return false">✏️ scrivi risultato</a><div class="mform" style="display:none"><span class="mt">${esc(home)}</span><input type="number" inputmode="numeric" min="0" max="30" aria-label="gol ${esc(home)}"><i>–</i><input type="number" inputmode="numeric" min="0" max="30" aria-label="gol ${esc(away)}"><span class="mt">${esc(away)}</span><button class="chipbtn" onclick="manSave(this, '${kind}', '${esc(String(id))}')">Salva</button></div>`;
+          const PAR = { ...(d.pareri || {}), ...((P && P.pareri) || {}) };
           const icOf = (x, ph) => x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : x.rinvio ? '⏸️' : ph === 'wait' ? '🏁' : ph === 'live' ? '⏳' : '🕒';
           const dayIt = t => new Date(t).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'numeric' });
           const row = x => { const st = Date.parse(x.commence_time), fin = isDone(x), ph = phaseOf(st, fin), odd = Number(x.odd) || 0, stake = Number(x.stake) || 0;
@@ -2011,12 +2020,12 @@
             const right = fin ? `<b class="pr ${cls(x.pnlEur)}">${signedMoney(x.pnlEur || 0)}</b>` : `<div class="pr2"><small class="muted">${ph === 'wait' ? 'finita' : ph === 'live' ? '🔴 in corso' : 'alle ' + hm2(st)}</small><b class="pos">→ ${money(odd * stake)}</b></div>`;
             return `<div class="prow2"><span class="pi">${icOf(x, ph)}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b>
               <small class="muted tnum">${x.tag} <b class="pk">${esc(x.pick)}</b> · ${esc(x.book)} ${num(odd, 2)} · ${money(stake)}${x.score ? ' · ' + esc(x.score) : ''}</small>
-              ${go}${!fin && ph !== 'pre' && x.signalId ? `<button class="tlink muted rinv" onclick="voidBet('star', ${Number(x.signalId)}, this)">↩️ rinviata?</button>` : ''}${ask}</div>${right}</div>`; };
+              ${opinLine(PAR[x.event_id], x.pick, x)}${go}${!fin && ph !== 'pre' && x.signalId ? `<button class="tlink muted rinv" onclick="voidBet('star', ${Number(x.signalId)}, this)">↩️ rinviata?</button>` : ''}${ask}</div>${right}</div>`; };
           const colpRow = C => { const fin = C.result === 'won' || C.result === 'lost', first = Math.min(...C.legs.map(l => Date.parse(l.commence_time)));
             const ph = fin ? 'done' : first > Date.now() ? 'pre' : 'live', pnl = C.result === 'won' ? (C.odd - 1) * C.played_stake : C.result === 'lost' ? -C.played_stake : null;
             const legs = C.legs.slice().sort((a, b) => Date.parse(a.commence_time) - Date.parse(b.commence_time)).map(l => { const lp = phaseOf(Date.parse(l.commence_time), !!l.result);
               const lk = l.id != null ? 'sig' : 'ev', lid = l.id != null ? l.id : l.event_id, lman = lk === 'ev' && MAN.has(String(lid));
-              return `<div class="mleg"><small class="muted tnum cl2">${l.result === 'won' ? '✅' : l.result === 'lost' ? '❌' : lp === 'live' ? '⏳' : lp === 'wait' ? '🏁' : '🕒'} ${hm2(l.commence_time)} ${esc(l.home)} – ${esc(l.away)} · <b class="pk">${esc(l.pick)}</b> ${num(l.odd, 2)}${l.score ? ' · <b class="pk">' + esc(l.score) + '</b>' : ''}</small>
+              return `<div class="mleg"><small class="muted tnum cl2">${l.result === 'won' ? '✅' : l.result === 'lost' ? '❌' : lp === 'live' ? '⏳' : lp === 'wait' ? '🏁' : '🕒'} ${hm2(l.commence_time)} ${esc(l.home)} – ${esc(l.away)} · <b class="pk">${esc(l.pick)}</b> ${num(l.odd, 2)}${l.score ? ' · <b class="pk">' + esc(l.score) + '</b>' : ''}</small>${opinLine(PAR[l.event_id], l.pick, l)}
                 ${lp !== 'pre' ? `<div class="mrow"><a class="tlink" href="${liveUrl(l.home, l.away, l.commence_time)}" target="_blank" rel="noopener" onclick="rememberSpot()">🔎 ${l.result || lp === 'wait' ? 'com\'è finita' : 'in diretta'}</a>${!l.result || lman ? ' · ' + manBox(lk, lid, l.home, l.away, l.score) : ''}</div>` : ''}</div>`; }).join('');
             return `<div class="prow2"><span class="pi">${C.result === 'won' ? '✅' : C.result === 'lost' ? '❌' : ph === 'live' ? '⏳' : '🕒'}</span><div class="pm"><b>🎰 Doppietta</b>
               <small class="muted tnum">${esc(BOOKN[C.book] || C.book)} ${num(C.odd, 2)} · ${money(C.played_stake)}</small>${legs}</div>
@@ -2041,8 +2050,8 @@
         ${sicHtml(d)}
         <h3 class="grp">🎲 Piccole a 1 € <small>· per divertimento · ${FUN.full ? `oggi ${money(FUN.today)} giocati: finito per oggi` : `oggi ${money(FUN.today)}, massimo ${money(FUN.cap)} al giorno`}</small></h3>
         ${FUN.skip && !FUN.full ? `<div class="callout" style="margin:0 0 8px">⏭️ <strong>Salta lo svago</strong>: il tetto di oggi serve alle ⭐ e alle 🎯 ancora da giocare (restano ${money(FUN.capLeft)} in gioco possibili).</div>` : ''}
-        ${doppieHtml(FUN.full ? { ...(d.doppie || {}), list: [] } : d.doppie)}
-        ${colpaccioHtml(d.colpaccio)}
+        ${doppieHtml(FUN.full ? { ...(d.doppie || {}), list: [] } : d.doppie, d.pareri)}
+        ${colpaccioHtml(d.colpaccio, d.pareri)}
         ${(() => { const sb = d.svagoBudget; if (!sb || !sb.on) return '';
           const sv = FUN.full ? [] : (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
           const left = Math.max(0, sb.monthLossEur + Math.min(0, sb.pnlMonth));
@@ -2200,7 +2209,7 @@
       if (kb) kb.hidden = false;
       // Scalata
       const n = S.next, lossNow = S.lostInCycle || 0; try { window.__SCAL = { stake: ((S.steps || []).find(x => x.open) || {}).stake || S.nextStake }; } catch (e) { /* facoltativo */ }
-      const stepsHtml = (S.steps || []).slice(0, 8).map(x => `<div class="prow"><span class="sdot ${x.open ? 'info' : x.pnl >= 0 ? 'ok' : 'bad'}"></span><div><b>${esc(x.home)} – ${esc(x.away)}</b> <span class="muted tnum">· ${esc(x.pick || '')} a ${num(Number(x.played_odd) > 1 ? x.played_odd : x.odd, 2)} · gradino ${x.step} · ${num(x.stake, x.stake % 1 ? 2 : 0)} €${x.open ? ' · in corso' : ` · ${x.result === 'won' ? '✅' : '❌'} ${x.result_score || ''} · ${signedMoney(x.pnl)}`}${x.cycleEnd === 'tetto' ? ' · 🔝 a 4 €, si resta' : ''}</span></div></div>`).join('');
+      const stepsHtml = (S.steps || []).slice(0, 8).map(x => `<div class="prow"><span class="sdot ${x.open ? 'info' : x.pnl >= 0 ? 'ok' : 'bad'}"></span><div><b>${esc(x.home)} – ${esc(x.away)}</b> <span class="muted tnum">· ${esc(x.pick || '')} a ${num(Number(x.played_odd) > 1 ? x.played_odd : x.odd, 2)} · gradino ${x.step} · ${num(x.stake, x.stake % 1 ? 2 : 0)} €${x.open ? ' · in corso' : ` · ${x.result === 'won' ? '✅' : '❌'} ${x.result_score || ''} · ${signedMoney(x.pnl)}`}${x.cycleEnd === 'tetto' ? ' · 🔝 a 4 €, si resta' : ''}</span>${opinLine((S.pareri || {})[x.event_id], x.pick, { result: x.result, score: x.result_score })}</div></div>`).join('');
       // 12/12: la scalata e' una riga tra le Altre giocate (aperta solo se c'e' da giocare o da segnare), non piu' una scheda grande come una ⭐
       { const nn = S.next, pl = nn && Number(nn.played_odd) > 1, pa = nn && Date.parse(nn.commence_time) < Date.now();
         const pk = nn ? `${esc(nn.pick || '')} ${esc(nn.pick === '1' ? nn.home : nn.pick === '2' ? nn.away : 'pareggio')}${Number(nn.prob) > 0 ? ` · vince ${Math.round(Number(nn.prob) * 10)} su 10` : ''}` : '';
@@ -2233,7 +2242,7 @@
             : played ? `<div class="ostake">💶 <b>${num(st, 0)} €</b> su <b>${esc(n.book)}</b> a <b>${num(n.played_odd, 2)}</b> · alle ${hm(t)}<div class="pladder mini">${Array.from({ length: S.stop }, (_, i) => `${i ? '<i>→</i>' : ''}<span class="${i + 1 === S.step ? 'now' : i + 1 < S.step ? 'done' : ''}">${num(S.base * [1, 2, 4][i], 0)} €</span>`).join('')}</div><span class="muted">✅ vinci: la prossima è ${num(S.step >= S.stop ? S.maxStake : S.base * [1, 2, 4][S.step], 0)} € · ❌ perdi: torni a ${num(S.base, 0)} €</span></div><div style="margin-top:4px"><a class="tlink muted" style="font-size:13px" href="#" onclick="this.parentNode.nextElementSibling.style.display='flex';this.parentNode.remove();return false">✏️ cambia sito o quota</a></div>${scalOddForm(n, true)}`
             : pausa ? scalOddForm(n, false)
             : `<div class="ostake">💶 <b>${num(st, 0)} €</b> su <b>${esc(use.book)}</b> a ${num(use.odd, 2)} · quota minima <b>${num(Math.min(n.minOdd || use.odd, use.odd), 2)}</b>${(() => { const q2 = (n.quotes || []).find(q => q.book !== use.book); return q2 ? `<br><span class="muted">🥈 oppure <b>${esc(q2.book)} ${num(q2.odd, 2)}</b>${ok.includes(q2) ? '' : ' · qui non conviene'}</span>` : ''; })()}<br><span class="muted">⏱️ entro le ${hm(t - 30 * 60000)}</span></div>${cashWarn(use.book, st)}${bookLink(rr)}${scalOddForm(n, false)}<div style="margin-top:6px"><button class="chipbtn" onclick="scalataResult(${n.id}, 'skip', this)">🚫 Non la gioco</button></div>`;
-          return `<article class="orow wide${past ? '' : ' now'}" style="margin-top:10px"><div class="ot"><b>${hm(t)}</b><span>${dt(n.commence_time, { weekday: 'short', day: 'numeric' })}</span></div><div class="om"><div class="oteams">${esc(n.home)} – ${esc(n.away)}</div>${head}${against}${n.judges && !played && !past ? judgesLine(n) : ''}${body}
+          return `<article class="orow wide${past ? '' : ' now'}" style="margin-top:10px"><div class="ot"><b>${hm(t)}</b><span>${dt(n.commence_time, { weekday: 'short', day: 'numeric' })}</span></div><div class="om"><div class="oteams">${esc(n.home)} – ${esc(n.away)}</div>${head}${against}${n.judges ? opinLine(n.judges, n.pick, n) : ''}${body}
             <details class="why"><summary>perché</summary><small class="muted">${(n.reasons || []).map(esc).join(' · ')}</small></details></div><div class="oq">${num(use.odd, 2)}</div></article>`; })()
           : `<p class="muted">${S.waiting ? 'In attesa del risultato della giocata in corso.' : `Nessuna partita adatta per ora: la cerca a ogni scansione${Date.now() < Date.parse(S.since) ? ` (si parte dal ${liveDay(S.since)})` : ''}.`}</p>`}
         <details class="pmore"><summary>come funziona${stepsHtml ? ' · ultimi gradini' : ''}</summary><p class="muted" style="font-size:13.5px">Dal 13/12 sera: una partita al giorno, la favorita più probabile a quota 1,40–2,00 (dal 20/12; prima fino a 1,80), pagata più del giusto (valore dal 3%), mai il pareggio. Paroli 2 → 4 → 8 €: vinci e sali; dopo 3 vinte di fila incassi e riparti da 2; perdi e torni a 2. Sull'archivio (48 giorni): +34,5 €, calo peggiore −17 €. Prima: Una partita alla volta (anche più nello stesso giorno), scelta per perdere il meno possibile: pagata più del giusto (vantaggio dal 5%, dal 6/12; prima dal 3%), solo l'esito favorito (dal 25/11), mai il pareggio (dal 29/11), quota 2–4, la più probabile (meglio se favorita, in casa, con la quota ferma). Metodo Paroli 1-2-4 (dal 26/11, puntate solo in euro interi perché 888sport non accetta i centesimi): si parte da ${num(S.base, 0)} €; dopo una vinta si sale (${num(S.base, 0)} → ${num(S.base * 2, 0)} → ${num(S.maxStake, 0)} €) e si resta a ${num(S.maxStake, 0)} € finché si vince; alla prima persa si torna a ${num(S.base, 0)} €. Si sale solo con i soldi appena vinti: 9 perse di fila costano 9 €. La partenza è la cassa ÷ 250 (con 250 € è 1 €, con 500 € sono 2 €). Sulle 89 partite della scalata (dal 16/10 al 25/11): +55 €, calo peggiore −26 €; con quote 4% più basse +46 €. Rimescolando l'ordine 3.000 volte: tipico +24 €, mai un calo oltre 40 €. La D'Alembert 1→5 rendeva di più solo perché puntava molto di più (calo fino a −76 €). Con 150 € sui siti si passa alla puntata fissa da 3 € (tipico +41 €).</p>${stepsHtml}</details>`;
@@ -2307,7 +2316,7 @@
     const dcN = d && d.doppie && !d.doppie.stopped ? (d.doppie.list || []).length : 0, C = d && d.colpaccio && d.colpaccio.today, coOk = C && !C.played_stake && !C.skipped && !C.result;
     const card = x => `<article class="dcard"><div class="dtop"><span class="dcsign">${esc(x.pick || '')}</span><div><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted">vince ${esc(x.selection === 'home' ? x.home : x.away)} · ${esc(x.league || '')} · ${hm(x.commence_time)}</small></div></div>
       <div class="pgrid"><div><small>Su</small><b>${esc(x.bookName)}</b></div><div class="min"><small>Gioca solo da</small><b>${num(x.min_odd, 2)}</b></div></div>
-      <p class="muted" style="margin:4px 0 6px;font-size:13.5px">Esce circa <b>${num(x.prob * 10, 1)} volte su 10</b> · quota letta ${num(x.odd, 2)} · 1 €</p>
+      <p class="muted" style="margin:4px 0 6px;font-size:13.5px">Esce circa <b>${num(x.prob * 10, 1)} volte su 10</b> · quota letta ${num(x.odd, 2)} · 1 €</p>${opinLine((d && d.pareri || {})[x.event_id], x.pick)}
       <div class="pact">${bookLink({ play: { book: x.bookName }, home: x.home, away: x.away, selection: x.selection })}
         <label class="dcodd">Quota trovata<input autocomplete="off" id="pko_${x.id}" type="number" inputmode="decimal" step="0.01" placeholder="${num(x.odd, 2)}"></label>
         <button class="quickbtn" onclick="pkPlayed(${Number(x.id)}, this)">✅ Fatto: 1 €</button><button class="playbtn skipbtn" onclick="pkSkip(${Number(x.id)}, this)">🚫 Non c'era a ${num(x.min_odd, 2)}</button></div></article>`;
@@ -2351,13 +2360,13 @@
   async function pkSkip(id, b) {
     if (await enqueue({ kind: 'pk-skip', ref: id, url: `/api/tracker/pacchetto/${id}/skip`, body: {}, label: 'Pacchetto: non giocata' })) { b.disabled = true; b.textContent = '🚫 Saltata'; }
   }
-  function doppieHtml(D) {
+  function doppieHtml(D, PAR = {}) {
     if (!D) return '';
     (D.list || []).forEach(x => { DCBY[x.id] = x; });
     const S = D.stats || {}, nm = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'una delle due, niente pareggio' };
     const card = x => `<article class="dcard"><div class="dtop"><span class="dcsign">${esc(x.dc)}</span><div><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted">${esc(nm[x.dc])} · ${esc(x.league || '')} · ${new Date(x.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })} ${dt(x.commence_time, { weekday: 'short', day: 'numeric' })}</small></div></div>
       <div class="pgrid"><div><small>Su</small><b>${esc(x.bookName)}</b></div><div class="min"><small>Gioca solo da</small><b>${num(dcMin(x), 2)}</b></div></div>
-      <p class="muted" style="margin:4px 0 6px;font-size:13.5px">Esce circa <b>${num(x.prob * 10, 1)} volte su 10</b> · quota stimata ${num(x.est, 2)} · 1 €</p>
+      <p class="muted" style="margin:4px 0 6px;font-size:13.5px">Esce circa <b>${num(x.prob * 10, 1)} volte su 10</b> · quota stimata ${num(x.est, 2)} · 1 €</p>${opinLine(PAR[x.event_id], x.dc)}
       <div class="pact">${bookLink({ play: { book: x.bookName }, home: x.home, away: x.away, selection: x.dc === 'X2' ? 'away' : 'home' })}
         <label class="dcodd">Quota trovata<input autocomplete="off" id="dco_${x.id}" type="number" inputmode="decimal" step="0.01" placeholder="${num(dcMin(x) + 0.02, 2)}"></label>
         <button class="quickbtn" onclick="dcPlayed(${Number(x.id)}, this)">✅ Fatto: 1 €</button><button class="playbtn skipbtn" onclick="dcSkip(${Number(x.id)}, this)">🚫 Non c'era a ${num(dcMin(x), 2)}</button></div></article>`;
@@ -2451,7 +2460,7 @@
   }
   function openFold(k) { const d = document.querySelector('#oggi details.fold.' + k); if (!d) return; d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   const BOOKN = { '888sport_it': '888sport', snai: 'Snai', goldbet: 'Goldbet', eurobet: 'Eurobet', sisal: 'Sisal' };   // 18/12: niente "888sport_it"
-  function colpaccioHtml(C) {
+  function colpaccioHtml(C, PAR = {}) {
     if (!C) return '';
     const T0 = C.today, H = C.history || {};
     const hist = H.n ? `<p class="muted" style="margin:8px 0 0;font-size:13.5px">Multiple giocate: ${H.n}${H.settled ? ` · vinti ${H.won} su ${H.settled} · <b class="${cls(H.pnl)}">${signedMoney(H.pnl)}</b>` : ''} · rimasti questo mese: ${money(C.capLeft)} su ${money(C.cap)}</p>` : `<p class="muted" style="margin:8px 0 0;font-size:13.5px">Tetto del mese: ${money(C.capLeft)} su ${money(C.cap)}.</p>`;
@@ -2459,7 +2468,7 @@
     // una riga tra le Altre giocate, aperta solo quando c'e' una multipla da giocare
     if (!T0) return `<details class="fold quiet colp"><summary><span>🎰 Doppietta</span><small>oggi ancora niente · 2 partite in multipla, 1 €</small></summary><p class="muted" style="margin:2px 0 0;font-size:13.5px">Le 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito. Il CRM ci riprova a ogni lettura.</p>${hist}</details>`;
     const started = T0.legs.some(l => Date.parse(l.commence_time) <= Date.now());
-    const legs = T0.legs.map(l => `<div class="cleg"><span class="sign sm">${esc(l.pick)}</span><div><b>${esc(l.pick === '1' ? l.home : l.pick === '2' ? l.away : 'pareggio')}</b> <small class="muted">${esc(l.home)} – ${esc(l.away)} · ${new Date(l.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })} · min ${num(l.min_odd, 2)}</small></div><b class="cq">${num(l.odd, 2)}</b>${!l.result && !T0.skipped ? `<button class="ccopy" title="copia per la ricerca" onclick="copyTeam(${JSON.stringify(shortTeam(l.selection === 'away' ? l.away : l.home)).replace(/"/g, '&quot;')}, this)">📋</button>` : ''}${l.result ? `<span class="cres">${l.result === 'won' ? '✅' : '❌'}</span>` : ''}</div>`).join('');
+    const legs = T0.legs.map(l => `<div class="cleg"><span class="sign sm">${esc(l.pick)}</span><div><b>${esc(l.pick === '1' ? l.home : l.pick === '2' ? l.away : 'pareggio')}</b> <small class="muted">${esc(l.home)} – ${esc(l.away)} · ${new Date(l.commence_time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })} · min ${num(l.min_odd, 2)}</small></div><b class="cq">${num(l.odd, 2)}</b>${!l.result && !T0.skipped ? `<button class="ccopy" title="copia per la ricerca" onclick="copyTeam(${JSON.stringify(shortTeam(l.selection === 'away' ? l.away : l.home)).replace(/"/g, '&quot;')}, this)">📋</button>` : ''}${l.result ? `<span class="cres">${l.result === 'won' ? '✅' : '❌'}</span>` : ''}</div>${T0.skipped ? '' : opinLine(PAR[l.event_id], l.pick, l)}`).join('');
     const one = Math.max(1, Math.round(1 / T0.prob));
     const head = T0.result ? (T0.result === 'won' ? `<div class="ckv ok">🎉 <b>DOPPIETTA VINTA</b>${T0.played_stake ? `: +${money((T0.odd - 1) * T0.played_stake)}` : ' (non giocato)'}</div>` : `<div class="ckv bad">❌ Doppietta persa${T0.played_stake ? `: −${money(T0.played_stake)}` : ' (non giocato)'}</div>`) : '';
     const acts = T0.played_stake ? `<p style="margin:10px 0 0">✅ <b>Giocato: ${money(T0.played_stake)}</b> → possibile vincita <b>${money(T0.odd * T0.played_stake)}</b></p>`
@@ -3083,16 +3092,17 @@
     const verdictTxt = !V ? '' : V.verdict === 'good' ? 'stai battendo il mercato' : V.verdict === 'bad' ? 'quote peggiori del mercato' : V.need ? `giudizio dopo 20 giocate (ne mancano ${V.need})` : 'ancora incerto';
     // 29/11: lista compatta per giorno, con il totale del giorno; ultimi 7 giorni aperti, gli altri in "mostra tutte"
     const byDay = []; for (const x of d.items) { const k = dayLabel(x.commence_time); let g = byDay.find(z => z.k === k); if (!g) byDay.push(g = { k, t: Date.parse(x.commence_time), xs: [] }); g.xs.push(x); }
+    const PARG = d.pareri || {};
     const DCN = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'non pareggio' };
     const rowX = x => { const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : x.rinvio ? '⏸️' : '⏳';
       const what = x.kind === 'pacchetto' ? `📦 <span class="bi">${esc(x.pick || '')}</span> pacchetto dei feriali` : x.kind === 'doppia' ? `🛡️ <span class="bi">${esc(x.dc)}</span> ${esc(DCN[x.dc] || '')}` : `🎰 multipla di ${(x.legs || []).length}: ${(x.legs || []).map(l => `${l.result === 'won' ? '✅' : l.result === 'lost' ? '❌' : ''}${esc(shortTeam(l.home))}–${esc(shortTeam(l.away))} ${esc(l.pick || '')}`).join(' · ')}`;
       return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${x.kind === 'doppia' || x.kind === 'pacchetto' ? `${esc(x.home)} – ${esc(x.away)}` : 'Doppietta'}</b><small class="muted tnum">${what} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}</small></div>
-        <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b></div>`; };
+        <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b>${x.kind === 'colpaccio' ? (x.legs || []).map(l => PARG[l.event_id] ? opinLine(PARG[l.event_id], l.pick, l).replace('⚖️', `⚖️ ${esc(shortTeam(l.home))} ·`) : '').join('') : opinLine(PARG[x.event_id], x.kind === 'doppia' ? x.dc : x.pick, x)}</div>`; };
     const rowOf = x => { if (x.kind === 'doppia' || x.kind === 'colpaccio' || x.kind === 'pacchetto') return rowX(x);
       const past = Date.parse(x.commence_time) < Date.now(), fin = x.result === 'won' || x.result === 'lost' || x.result === 'void';
       const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : x.rinvio ? '⏸️' : '⏳';
       return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel[x.selection] || ''} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.clvPct != null ? ` · <span class="${cls(x.clvPct)}">${pct(x.clvPct, 1)}</span>` : ''}${x.score ? ' · ' + esc(x.score) : ''} <button class="pedbtn" aria-label="modifica" onclick="const e=this.closest('.pm').querySelector('.pedit');e.hidden=!e.hidden">✏️</button></small><div class="pedit" hidden>${past ? resEdit(x.signalId, x.home, x.away, fin) : ''}<button class="linkbtn" onclick="deletePlay(${x.id})">🗑️ Cancella giocata</button></div></div>
-        <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b></div>`; };
+        <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b>${opinLine(PARG[x.event_id], sel[x.selection] || '', x)}</div>`; };
     const dayHtml = g => { const dn2 = g.xs.filter(x => x.result === 'won' || x.result === 'lost'), w2 = dn2.filter(x => x.result === 'won').length, pl2 = dn2.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0);
       return `<h4 class="dayh">${esc(g.k)} <small class="muted tnum">· ${g.xs.length} ${g.xs.length === 1 ? 'giocata' : 'giocate'}${dn2.length ? ` · ${w2} ${w2 === 1 ? 'vinta' : 'vinte'} su ${dn2.length}, <span class="${cls(pl2)}">${signedMoney(pl2)}</span>` : ''}</small></h4>${g.xs.map(rowOf).join('')}`; };
     // 4/12 (Christian: "chiudile e archiviale, senza troppe righe e senza appesantire"): aperto solo oggi (e i giorni con partite

@@ -59,7 +59,7 @@ function summarize(rows, minEdgePct = 2, nowMs = Date.now()) {
     const clv = fairClose ? (odd * fairClose - 1) * 100 : null;
     const pnl = r.result === 'won' ? stake * (odd - 1) : r.result === 'lost' ? -stake : null;
     return {
-      id: r.id, signalId: r.signal_id, at: r.created_at, home: r.home, away: r.away, selection: r.selection, commence_time: r.commence_time,
+      id: r.id, signalId: r.signal_id, event_id: r.event_id, league: r.league, at: r.created_at, home: r.home, away: r.away, selection: r.selection, commence_time: r.commence_time,
       book: r.book, odd, stake, signalOdd: sigOdd, signalBook: PLAYABLE[r.signal_book] || r.signal_book, minOdd,
       okMin: minOdd ? odd >= minOdd - 1e-9 : null, slipPct: sigOdd ? (odd / sigOdd - 1) * 100 : null,
       clvPct: clv, expectedEur: clv === null ? null : stake * clv / 100, result: r.result || null, score: r.result_score || null, pnlEur: pnl,
