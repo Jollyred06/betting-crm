@@ -11,7 +11,8 @@ assert.strictEqual(w.pin.pick, '2'); assert.strictEqual(w.sbo, null); assert.str
 assert.strictEqual(parereOf(e, [], null, null), null, 'senza dati nessuna riga');
 // la riga nella pagina
 const s = require('fs').readFileSync(require('path').join(__dirname, '../public/app.html'), 'utf8');
-const a = s.indexOf('  const outOf = (score'), b = s.indexOf('  const iabContro', a), line = new Function('esc', s.slice(a, b) + '; return opinLine;')(x => String(x));
+const a = s.indexOf('  const outOf = (score'), b = s.indexOf('  const iabContro', a), x0 = s.indexOf('  const exSpans ='), x1 = s.indexOf('  const judgesLine', x0);
+const line = new Function('esc', 'num', s.slice(x0, x1) + s.slice(a, b) + '; return opinLine;')(x => String(x), (v, d) => v.toFixed(d));
 const pre = line(j, '2'); assert.ok(/class="neg">1</.test(pre) && /class="pos">2</.test(pre) && /41%/.test(pre) && !/✅|❌/.test(pre));
 assert.ok(/class="pos">2</.test(line(w, 'X2')) && /IA Bet senza dati/.test(line(w, 'X2')), 'doppia chance: con te se il segno e\' dentro');
 const fin = line(j, '2', { result: 'lost', score: '2-1' }); assert.strictEqual((fin.match(/✅/g) || []).length, 2); assert.strictEqual((fin.match(/❌/g) || []).length, 1); assert.ok(!/class="neg"/.test(fin));
@@ -19,4 +20,9 @@ assert.ok(!/✅|❌/.test(line(j, '2', { result: 'lost' })), 'persa senza risult
 assert.strictEqual(line(null, '1'), ''); assert.strictEqual((s.match(/opinLine\(/g) || []).length >= 9, true);
 // a partita finita IA Bet non parla mai con il senno di poi
 assert.ok(/IA\.before\(id\)/.test(require('fs').readFileSync(require.resolve('../services/pareri'), 'utf8')));
+// 🧭 Singbet e Betfair: solo sul segno letto, verde se la quota valeva, rosso se no
+const jx = { ...j, ex: { 2: { sing: 1.011 / 2.5, bf: 0.933 / 2.5, odd: 2.5 } } }, a25 = line(jx, '2', { odd: 2.5 }), a21 = line(jx, '2', { odd: 2.1 });
+assert.ok(/Singbet <b class="pos">con te<\/b> 40%/.test(a25) && /Betfair <b class="neg">contro<\/b> 37%/.test(a25), a25);
+assert.ok(/Singbet <b class="neg">contro<\/b> 40%/.test(a21), 'presa a 2,10 per Singbet non conviene'); assert.strictEqual(line(jx, '2'), a25, 'senza quota presa: quella letta');
+assert.ok(!/Singbet/.test(line(jx, '1')) && !/Singbet/.test(line(j, '2')));
 console.log('giudici su tutte le giocate: ok');

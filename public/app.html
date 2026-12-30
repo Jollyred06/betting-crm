@@ -1848,20 +1848,23 @@
   // ⚡ 19/12: sulla scheda (⭐ 🎯 🅱️) dei siti fragili: «giocala per prima» e, se su un sito che regge la quota e' sopra la minima, la riserva
   // ⚖️ 19/12: i tre giudici sulla scheda (Pinnacle · SBOBet · IA Bet), verde se d'accordo con la giocata, rosso se contro
   const SIGN3 = { home: '1', draw: 'X', away: '2' };
+  // 🧭 30/12 («e gli altri giudici?»): Singbet e Betfair, solo dove letti (⭐ 🎯 👑): quanto danno al tuo segno. «con te» se alla quota
+  // presa (o proposta) conviene anche per loro, «contro» se per loro quella quota e' troppo bassa
+  const exSpans = (J, me, odd) => { const x = J && J.ex && J.ex[me], o = Number(odd) > 1 ? Number(odd) : x && x.odd; return !x ? [] : [['Singbet', x.sing], ['Betfair', x.bf]].filter(([, p]) => p > 0).map(([n, p]) => { const si = p * o >= 0.9995; return `<span class="nb">🧭 ${n} <b class="${si ? 'pos' : 'neg'}">${si ? 'con te' : 'contro'}</b> ${Math.round(100 * p)}%</span>`; }); };
   const judgesLine = (r, no) => {
     const J = r.judges; if (no || r.played || r.skipped || !J || !J.pin) return '';
     const me = SIGN3[r.selection] || r.pick, pc = x => x == null ? '' : ` <span class="muted">${Math.round(100 * x)}%</span>`;
     const one = (lab, j, extra = '') => j ? `${lab} <b class="${j.pick === me ? 'pos' : 'neg'}">${esc(j.pick)}</b>${pc(j.prob)}${extra}` : `${lab} <span class="muted">—</span>`;
     const ia = !J.iab ? '🤖 IA Bet <span class="muted">si prepara</span>' : J.iab.known ? one('🤖 IA Bet', J.iab) : `🤖 IA Bet <span class="muted">non conosce ancora le squadre</span>`;
-    return `<div class="judges">⚖️ ${one('Pinnacle', J.pin)} · ${one('🅢 SBOBet', J.sbo)} · ${ia}</div>`;
+    return `<div class="judges">⚖️ ${one('Pinnacle', J.pin)} · ${one('🅢 SBOBet', J.sbo)} · ${[ia, ...exSpans(J, me, r.play ? r.play.odd : r.odd)].join(' · ')}</div>`;
   };
   // ⚖️ 30/12 (Christian: «puoi fare uscire i giudici su tutte le giocate?»): la stessa riga su ogni giocata. J: parere della partita (services/pareri.js);
   // me: il segno giocato (1 X 2, o 1X X2 12). Da giocare: verde se il giudice e' con te, rosso se contro. Finita: ✅ se aveva ragione, ❌ se no.
   const outOf = (score, result, me) => { const m = /^(\d+)\D+(\d+)/.exec(String(score || '')); return m ? (+m[1] > +m[2] ? '1' : +m[1] === +m[2] ? 'X' : '2') : result === 'won' && String(me).length === 1 ? me : null; };
-  const opinLine = (J, me, o = {}) => { if (!J || !(J.pin || J.sbo || J.iab)) return '';
+  const opinLine = (J, me, o = {}) => { if (!J || !(J.pin || J.sbo || J.iab || (J.ex && J.ex[me]))) return '';
     const fin = o.result === 'won' || o.result === 'lost', ex = fin ? outOf(o.score, o.result, me) : null;
     const one = (lab, j) => j ? `<span class="nb">${lab} <b class="${fin ? '' : String(me).includes(j.pick) ? 'pos' : 'neg'}">${esc(j.pick)}</b> ${Math.round(100 * j.prob)}%${ex ? (j.pick === ex ? ' ✅' : ' ❌') : ''}</span>` : '';
-    return `<div class="opin tnum">${[one('⚖️ Pinnacle', J.pin), one('🅢 SBOBet', J.sbo), J.iab ? one('🤖 IA Bet', J.iab) : fin ? '' : '<span class="nb">🤖 IA Bet senza dati</span>'].filter(Boolean).join('')}</div>`; };
+    return `<div class="opin tnum">${[one('⚖️ Pinnacle', J.pin), one('🅢 SBOBet', J.sbo), J.iab ? one('🤖 IA Bet', J.iab) : fin ? '' : '<span class="nb">🤖 IA Bet senza dati</span>', ...exSpans(J, me, Number(o.played_odd) > 1 ? o.played_odd : o.odd)].filter(Boolean).join('')}</div>`; };
   const iabContro = r => !!(DEC.iab_contro && r && r.judges && r.judges.iab && r.judges.iab.known && r.judges.iab.pick !== SIGN3[r.selection]);
   const treAccordo = r => { const J = r && r.judges, me = r && SIGN3[r.selection]; return !!(J && J.pin && J.sbo && J.iab && J.iab.known && J.pin.pick === me && J.sbo.pick === me && J.iab.pick === me); };
   // ⚠️ 19/12: partita gemella alla stessa ora (stesso nome in una squadra): si controlla l'avversario prima di giocare
@@ -2209,7 +2212,7 @@
       if (kb) kb.hidden = false;
       // Scalata
       const n = S.next, lossNow = S.lostInCycle || 0; try { window.__SCAL = { stake: ((S.steps || []).find(x => x.open) || {}).stake || S.nextStake }; } catch (e) { /* facoltativo */ }
-      const stepsHtml = (S.steps || []).slice(0, 8).map(x => `<div class="prow"><span class="sdot ${x.open ? 'info' : x.pnl >= 0 ? 'ok' : 'bad'}"></span><div><b>${esc(x.home)} – ${esc(x.away)}</b> <span class="muted tnum">· ${esc(x.pick || '')} a ${num(Number(x.played_odd) > 1 ? x.played_odd : x.odd, 2)} · gradino ${x.step} · ${num(x.stake, x.stake % 1 ? 2 : 0)} €${x.open ? ' · in corso' : ` · ${x.result === 'won' ? '✅' : '❌'} ${x.result_score || ''} · ${signedMoney(x.pnl)}`}${x.cycleEnd === 'tetto' ? ' · 🔝 a 4 €, si resta' : ''}</span>${opinLine((S.pareri || {})[x.event_id], x.pick, { result: x.result, score: x.result_score })}</div></div>`).join('');
+      const stepsHtml = (S.steps || []).slice(0, 8).map(x => `<div class="prow"><span class="sdot ${x.open ? 'info' : x.pnl >= 0 ? 'ok' : 'bad'}"></span><div><b>${esc(x.home)} – ${esc(x.away)}</b> <span class="muted tnum">· ${esc(x.pick || '')} a ${num(Number(x.played_odd) > 1 ? x.played_odd : x.odd, 2)} · gradino ${x.step} · ${num(x.stake, x.stake % 1 ? 2 : 0)} €${x.open ? ' · in corso' : ` · ${x.result === 'won' ? '✅' : '❌'} ${x.result_score || ''} · ${signedMoney(x.pnl)}`}${x.cycleEnd === 'tetto' ? ' · 🔝 a 4 €, si resta' : ''}</span>${opinLine((S.pareri || {})[x.event_id], x.pick, { result: x.result, score: x.result_score, odd: x.odd, played_odd: x.played_odd })}</div></div>`).join('');
       // 12/12: la scalata e' una riga tra le Altre giocate (aperta solo se c'e' da giocare o da segnare), non piu' una scheda grande come una ⭐
       { const nn = S.next, pl = nn && Number(nn.played_odd) > 1, pa = nn && Date.parse(nn.commence_time) < Date.now();
         const pk = nn ? `${esc(nn.pick || '')} ${esc(nn.pick === '1' ? nn.home : nn.pick === '2' ? nn.away : 'pareggio')}${Number(nn.prob) > 0 ? ` · vince ${Math.round(Number(nn.prob) * 10)} su 10` : ''}` : '';

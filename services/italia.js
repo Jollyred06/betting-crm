@@ -2073,6 +2073,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   TM.totale = Date.now() - T0; out.timing = TM;
   // ⚖️ 30/12: i giudici anche sulle schede di 📦 🛡️ 🎰 (⭐ 🎯 🎈 li hanno gia'), prima di giocarle
   try { out.pareri = await require('./pareri').pareri(pool, [...((out.pacchetto && out.pacchetto.today) || []), ...((out.doppie && out.doppie.list) || []), ...((out.colpaccio && out.colpaccio.today && out.colpaccio.today.legs) || [])]); } catch (e) { out.pareri = {}; }
+  try { const ex = await require('./pareri').extra(pool); for (const r of out.recent || []) if (r.judges && ex.has(r.event_id)) r.judges.ex = ex.get(r.event_id); } catch (e) { /* facoltativo */ }
   return out;
 }
 
