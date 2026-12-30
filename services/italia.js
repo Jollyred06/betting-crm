@@ -74,7 +74,7 @@ function cfg(env = process.env) {
     // Piu' letture non trovano piu' partite al giorno: trovano le STESSE prima (il valore delle ⭐ sparisce in 20-60 minuti).
     // Christian: "se i crediti ci sono, sfruttali": ogni ora dalle 9 alle 19 (355 crediti al 14/12, ~3 chiusure al giorno: ne avanzano
     // circa 95 alla ricarica). Se non bastassero, il paracadute torna da solo a ITALIA_SCAN_HOURS.
-    scanHoursPlus: String(env.ITALIA_SCAN_HOURS_PLUS === undefined ? '9,10,11,12,13,14,15,16,17,18,19' : env.ITALIA_SCAN_HOURS_PLUS).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
+    scanHoursPlus: String(env.ITALIA_SCAN_HOURS_PLUS === undefined ? '8,9,10,11,12,13,14,15,16,17,19' : env.ITALIA_SCAN_HOURS_PLUS).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
     scanPlus: String(env.ITALIA_SCAN_PLUS || '').trim().toLowerCase() !== 'false',
     // 20/11/2026: nel weekend (500-950 partite al giorno, il valore sparisce in 1-2 ore) una scansione ogni ora, se i crediti reggono
     // 14/12: weekend, ⭐ e Sicure nuove a lettura (dal 16/11): 9 -> 3,1 · 10 -> 1,0 · 11-13 -> 0,7 · 14-15 -> 0,12 · 16-19 -> 0,25 · 20 -> 0 · 21 -> 0,14.
@@ -83,6 +83,13 @@ function cfg(env = process.env) {
     // (alle 9 del weekend arrivano 3,1 ⭐/Sicure a lettura: il valore si accumula di notte). Ora 8 = finestra 8:30-8:49.
     scanHoursWeekend: String(env.ITALIA_SCAN_HOURS_WEEKEND === undefined ? '8,9,10,11,12,13,14,15,16,17,18,19,20,21' : env.ITALIA_SCAN_HOURS_WEEKEND).split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(x => Number.isFinite(x) && x >= 0 && x < 24),
     scanWeekend: String(env.ITALIA_SCAN_WEEKEND || '').trim().toLowerCase() !== 'false',
+    // 30/12 (Christian: "prima lettura tutti i giorni alle 8.30, cosi' ho piu' tempo per giocare"): anche nei feriali 8:30, al posto delle 18
+    // (dal 22/11 alle 18: 4 segnali, nessuno da giocare). Stesse 11 letture, stesso consumo.
+    weekdayStart: hm(env.ITALIA_WEEKDAY_START, '8:30'),
+    // 30/12: se le richieste non bastano per tutto il mese (gennaio: 500 per 31 giorni e 10 giorni di weekend) si scende a passi, non di colpo
+    // a 5 letture. Si tolgono prima le ore che dal 22/11 non hanno trovato quasi niente: weekend 17, 18, 20, 21; feriali 14 e 16, poi 10, poi 12 e 17.
+    scanSteps: String(env.ITALIA_SCAN_STEPS || '').trim().toLowerCase() === 'false' ? [] : [{ wk: [8, 9, 10, 11, 12, 13, 14, 15, 16, 19] }, { wd: [8, 9, 10, 11, 12, 13, 15, 17, 19], wk: [8, 9, 10, 11, 12, 13, 14, 15, 16, 19] },
+      { wd: [8, 9, 11, 12, 13, 15, 17, 19], wk: [8, 9, 10, 11, 12, 13, 14, 15, 16, 19] }, { wd: [8, 9, 11, 13, 15, 19], wk: [8, 9, 10, 11, 12, 13, 14, 15, 16, 19] }],
     weekendStart: hm(env.ITALIA_WEEKEND_START, '8:30'),   // minuti dalla mezzanotte: prima lettura del sabato e della domenica
     monthlyCap: n('ITALIA_MONTHLY_CAP', 400),
     closeReserve: n('ITALIA_CLOSE_RESERVE', 60),
@@ -504,8 +511,8 @@ async function fetchOdds(pool, c, params, kind, http = axios) {
 
 const ROME_WD = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Rome', weekday: 'short' });
 function isWeekendRome(t) { return ['Sat', 'Sun'].includes(ROME_WD.format(new Date(t))); }
-/** Da che minuto della giornata si legge (weekend: ITALIA_WEEKEND_START, se prima di fromHour). Parte pura. */
-function startMinOf(c, nowMs) { const base = c.fromHour * 60; return c.scanWeekend && c.weekendStart !== null && c.weekendStart !== undefined && c.weekendStart < base && isWeekendRome(nowMs) ? c.weekendStart : base; }
+/** Da che minuto della giornata si legge (weekend: ITALIA_WEEKEND_START, feriali: ITALIA_WEEKDAY_START, se prima di fromHour). Parte pura. */
+function startMinOf(c, nowMs) { const base = c.fromHour * 60, s = isWeekendRome(nowMs) ? (c.scanWeekend ? c.weekendStart : null) : c.scanPlus ? c.weekdayStart : null; return s !== null && s !== undefined && s < base ? s : base; }
 /** Il piano di oggi, dai numeri del registro (chiusure medie degli ultimi 7 giorni). */
 async function planOf(pool, c, rem, nowMs = Date.now()) {
   const { rows } = await pool.query(`SELECT COUNT(*) FILTER (WHERE kind = 'close' AND at >= NOW() - INTERVAL '7 days')::int AS closes,
@@ -524,17 +531,23 @@ function basketPerDay() { let n = 0; try { n += require('./basket').activeSlots(
 function choosePlan(mk, c, { weekendDays = 0, isWeekend = false } = {}) {
   const base = mk(c.scanHours);
   if (!c.scanPlus || !c.scanHours.length || !c.scanHoursPlus.length) return { ...base, plus: false };
-  const plus = mk(c.scanHoursPlus);
+  const plus = mk(c.scanHoursPlus), min = p => Math.max(PLUS_MIN_LEFT, p.reserve);
   // 20/11/2026: ogni ora nel weekend, solo se anche contando tutti i weekend fino alla ricarica restano almeno 30 richieste
-  const wk = c.scanWeekend && (c.scanHoursWeekend || []).length > c.scanHoursPlus.length ? c.scanHoursWeekend : null;
-  if (wk && weekendDays > 0) {
-    const extra = wk.length - c.scanHoursPlus.length, left = plus.leftAtReset - extra * weekendDays;
-    if (left >= Math.max(PLUS_MIN_LEFT, plus.reserve)) {
-      return isWeekend ? { ...plus, hours: wk, scansPerDay: wk.length, perDay: plus.perDay + extra, leftAtReset: left, plus: true, weekend: true }
-        : { ...plus, leftAtReset: left, plus: true, weekendHours: wk };
+  // 30/12: dal piano pieno in giu' a passi (scanSteps): si prende il primo che regge fino alla ricarica, contando feriali e weekend
+  const full = c.scanWeekend && (c.scanHoursWeekend || []).length > c.scanHoursPlus.length ? c.scanHoursWeekend : null;
+  if (full && weekendDays > 0) {
+    const steps = [{ wd: c.scanHoursPlus, wk: full }, ...(c.scanSteps || []).map(x => ({ wd: x.wd || c.scanHoursPlus, wk: x.wk || full }))];
+    for (const [k, x] of steps.entries()) {
+      if (k && (x.wd.length > c.scanHoursPlus.length || x.wk.length > full.length)) continue;
+      const p = mk(x.wd), extra = x.wk.length - x.wd.length, left = p.leftAtReset - extra * weekendDays;
+      if (!(p.leftAtReset > 0) || left < min(p)) continue;
+      return isWeekend ? { ...p, hours: x.wk, scansPerDay: x.wk.length, perDay: p.perDay + extra, leftAtReset: left, plus: true, weekend: true, step: k }
+        : { ...p, leftAtReset: left, plus: true, weekendHours: x.wk, step: k };
     }
+  } else if (!weekendDays) {
+    for (const [k, h] of [c.scanHoursPlus, ...(c.scanSteps || []).map(x => x.wd).filter(h => h && h.length < c.scanHoursPlus.length)].entries()) { const p = mk(h); if (p.leftAtReset >= min(p)) return { ...p, plus: true, step: k }; }
   }
-  if (plus.leftAtReset >= Math.max(PLUS_MIN_LEFT, plus.reserve)) return { ...plus, plus: true };
+  if (plus.leftAtReset >= min(plus)) return { ...plus, plus: true };
   return { ...base, plus: false, fallback: `con ${c.scanHoursPlus.length} scansioni al giorno alla ricarica resterebbero ${plus.leftAtReset} richieste (riserva ${Math.max(PLUS_MIN_LEFT, plus.reserve)}): restano ${c.scanHours.length}` };
 }
 
@@ -563,7 +576,8 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   // (9:03 e 9:50: crediti in piu') e spostava i successivi (le 10 diventavano le 10:40). Con gli orari fissi: un giro per ora.
   { const why = timeGate({ hours, retry, lastOk, nowMs, every, fromMin: h === Math.floor(start / 60) ? start % 60 : 0 }); if (why) return { scan: why }; }
   if (lastKo > lastOk && nowMs - lastKo < 30 * 60000) return { scan: 'in pausa dopo un errore' };    // chiave sbagliata o servizio giu': non insistere ogni 10 minuti
-  if (await usedThisMonth(pool) >= c.monthlyCap - c.closeReserve) return { scan: 'tetto mensile' };
+  // 30/12: il conto vero di odss (rem) comanda; il tetto fisso vale solo quando quel numero manca (in un mese pieno avrebbe fermato le letture prima)
+  if (rem === null && await usedThisMonth(pool) >= c.monthlyCap - c.closeReserve) return { scan: 'tetto mensile' };
   const probe = resetProbe(nowMs, c.resetDay, (await pool.query(`SELECT COUNT(*)::int AS n FROM italia_requests WHERE ok AND quota_remaining IS NOT NULL AND at >= date_trunc('day', NOW() AT TIME ZONE 'Europe/Rome') AT TIME ZONE 'Europe/Rome'`)).rows[0].n);   // giorno di ricarica: una lettura per scoprire i crediti nuovi
   if (!probe && rem !== null && rem <= (plan ? plan.reserve : c.closeReserve)) return { scan: 'quota odss quasi finita: restano solo le chiusure' };
   // 1° novembre 2026: richieste distribuite fino alla ricarica. Budget di oggi = rimaste / giorni alla ricarica;
@@ -696,7 +710,7 @@ async function captureClosing(pool, c, { nowMs = Date.now(), http } = {}) {
   if (!triggers.length) return { chiusure: 0 };
   // si aspetta che almeno una partita importante sia vicina: cosi' una sola richiesta copre il gruppo e la chiusura e' piu' fedele
   if (!triggers.some(r => T(r.commence_time) - nowMs <= c.closeTriggerMin * 60000)) return { chiusure: 0, nota: 'non ancora' };
-  if (await usedThisMonth(pool) >= c.monthlyCap) return { chiusure: 0, nota: 'tetto mensile' };
+  if (await usedThisMonth(pool) >= c.monthlyCap && await lastRemaining(pool) === null) return { chiusure: 0, nota: 'tetto mensile' };
   const rem = await lastRemaining(pool);
   if (rem !== null && rem <= 3) return { chiusure: 0, nota: 'quota odss finita' };
   const { batches } = closeBatches(cand, opts);

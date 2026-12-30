@@ -8,7 +8,7 @@ Module._load = function (request) {
 };
 const I = require('../services/italia');
 const c = I.cfg({ ODSS_API_KEY: 'x' });
-assert.deepStrictEqual(c.scanHours, [9, 12, 15, 18, 21]); assert.deepStrictEqual(c.scanHoursPlus, [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]); assert.ok(c.scanPlus);   // 14/12: ogni ora 9-19 ("se i crediti ci sono, sfruttali")
+assert.deepStrictEqual(c.scanHours, [9, 12, 15, 18, 21]); assert.deepStrictEqual(c.scanHoursPlus, [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19]); assert.ok(c.scanPlus);   // 14/12: ogni ora 9-19 ("se i crediti ci sono, sfruttali")
 const mk = rem => hours => ({ ...I.planScans({ remaining: rem, daysLeft: 26, closesPerDay: 4, hours, maxReserve: 60 }) });
 // 435 rimaste, 26 giorni: con 7 scansioni + 5 chiusure = 12 al giorno -> 435 - 312 = 123 >= riserva: ogni 2 ore
 const a = I.choosePlan(mk(500), c);
@@ -35,7 +35,7 @@ console.log('scansioni ogni 2 ore con paracadute: ok');
 {
   const sat = h => Date.parse(`2026-12-19T${h}:00Z`), mon = h => Date.parse(`2026-12-14T${h}:00Z`);   // inverno: Roma = UTC+1
   assert.strictEqual(c.weekendStart, 510); assert.strictEqual(I.hm('8.30'), 510); assert.strictEqual(I.hm('x'), null);
-  assert.strictEqual(I.startMinOf(c, sat('07:35')), 510); assert.strictEqual(I.startMinOf(c, mon('07:35')), 540, 'lunedi\' si parte alle 9');
+  assert.strictEqual(I.startMinOf(c, sat('07:35')), 510); assert.strictEqual(I.startMinOf(c, mon('07:35')), 510, '30/12: anche lunedi\' alle 8:30'); assert.strictEqual(I.startMinOf({ ...c, scanPlus: false }, mon('07:35')), 540); assert.strictEqual(I.startMinOf(I.cfg({ ITALIA_WEEKDAY_START: '9:00' }), mon('07:35')), 540);
   assert.strictEqual(I.startMinOf({ ...c, scanWeekend: false }, sat('07:35')), 540);
   assert.strictEqual(I.scanTooSoon(0, sat('07:35'), 30), null, '8:35 sabato: si legge');
   assert.ok(I.scanTooSoon(0, sat('07:10'), 30), '8:10 sabato: troppo presto');
@@ -50,4 +50,15 @@ console.log('scansioni ogni 2 ore con paracadute: ok');
   assert.strictEqual(I.timeGate({ hours: [], lastOk: at, nowMs: at + 30 * 60000, every: 180 }), 'non ancora');
   console.log('riprova dopo Pinnacle vecchio: ok');
 }
+}
+// 30/12 (Christian: «prima lettura tutti i giorni alle 8.30»): se le richieste non bastano per il mese si scende a passi, non a 5 letture
+{
+  const jan = (left, day, cl, isWeekend, o = {}) => { let wk = 0; for (let d = day; d <= 31; d++) if ([0, 6].includes(new Date(Date.UTC(2027, 0, d)).getUTCDay())) wk++;
+    return I.choosePlan(hours => ({ ...I.planScans({ remaining: left, daysLeft: 32 - day, closesPerDay: cl, hours, maxReserve: 60 }) }), { ...c, ...o }, { weekendDays: wk, isWeekend }); };
+  const d1 = jan(500, 1, 4, false), d2 = jan(486, 2, 4, true); assert.deepStrictEqual(d1.hours, [8, 9, 11, 12, 13, 15, 17, 19]); assert.ok(d1.plus && d1.leftAtReset >= 60);
+  assert.deepStrictEqual(d2.hours, [8, 9, 10, 11, 12, 13, 14, 15, 16, 19]); assert.ok(d2.weekend);
+  assert.strictEqual(jan(500, 1, 4, false, { scanSteps: [] }).hours.length, 5, 'prima: subito a 5');
+  // un mese intero simulato: mai sotto zero, mai a 5 letture prima della fine
+  let left = 500, minR = 99, days = []; for (let d = 1; d <= 31; d++) { const we = [0, 6].includes(new Date(Date.UTC(2027, 0, d)).getUTCDay()), p = jan(left, d, 4, we); days.push(p.hours.length); left -= p.hours.length + 4 + (we ? 0 : 1); }
+  assert.ok(left > 0 && Math.min(...days) >= 6, JSON.stringify({ left, days })); console.log('gennaio a passi: ok', left, days.join(' '));
 }

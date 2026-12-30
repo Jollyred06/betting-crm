@@ -542,7 +542,7 @@
       <div id="more-info" style="display:none;">
         <h3>Impostazioni attuali</h3><div id="config" class="list"></div>
         <h3 style="margin-top:30px;">Come funziona</h3>
-        <p class="muted" style="font-size:15px;">Più volte al giorno (nei feriali alle 9, 13, 15, 19 e 21; nel weekend anche ogni ora la mattina) il CRM legge le quote dei siti italiani e le confronta con il prezzo giusto di Pinnacle (senza margine). Quando un sito paga di più del giusto nasce un segnale; se rispetta le regole della squadra diventa una ⭐ in Oggi, con il verdetto 🟢 / 🟡 / 🔴 e il livello: 💎 Top, ⭐ Buona o ⚪ Debole (non si gioca). Sotto trovi quante volte vince e il guadagno atteso.</p>
+        <p class="muted" style="font-size:15px;">Più volte al giorno (la prima alle 8:30, poi quasi ogni ora) il CRM legge le quote dei siti italiani e le confronta con il prezzo giusto di Pinnacle (senza margine). Quando un sito paga di più del giusto nasce un segnale; se rispetta le regole della squadra diventa una ⭐ in Oggi, con il verdetto 🟢 / 🟡 / 🔴 e il livello: 💎 Top, ⭐ Buona o ⚪ Debole (non si gioca). Sotto trovi quante volte vince e il guadagno atteso.</p>
         <p class="muted" style="font-size:15px;">Poco prima del calcio d'inizio il CRM rilegge Pinnacle (la chiusura): se la quota presa batte la chiusura, il valore era vero. Poi chiude da solo il risultato e aggiorna la pagella della squadra.</p>
         <p style="font-weight:600;">Si gioca solo le ⭐ in Oggi, con la puntata indicata, a quota almeno il 🎯. Lo stop del budget ferma tutto se si scende troppo.</p>
         <h3 style="margin-top:30px;">Mettere al sicuro la chiave</h3>
@@ -1170,7 +1170,7 @@
       ${li('🎰', '<b>Doppietta</b> (era il Colpaccio): sabato e domenica, una multipla delle 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito, solo se esce almeno 50 volte su 100; 1 €, massimo 15 € di perdita al mese.')}
       ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno (15% sabato e domenica), compresa la 👑; freno al 7% della cassa perso nel giorno e al 10% nella settimana, con tutte le giocate vere e anche per la 👑 (il gradino resta dov\'è); stop al 45% del versato. Tutto si adatta alla cassa. Puntate sempre in euro interi, uguali su tutti i siti.')}
       ${li('⛔', '<b>Mai</b>: pareggi e sfavorite (solo sulla carta), partite già iniziate, quote sotto il minimo, mercato girato contro.')}
-      ${li('🕘', '<b>Letture</b>: nei feriali ogni ora dalle 9 alle 19, guardando le partite delle prossime 12 ore (anche nel weekend: alle 8:30-10 si vede quasi tutta la giornata); sabato e domenica alle 8:30 e poi ogni ora dalle 9 alle 21. Se Pinnacle arriva vecchio, si rilegge 20 minuti dopo; 🚨 la sentinella avvisa se 2 letture di fila vanno a vuoto o se una lettura prevista non parte.')}
+      ${li('🕘', '<b>Letture</b>: la prima tutti i giorni alle 8:30; nei feriali poi ogni ora dalle 9 alle 17 e alle 19, guardando le partite delle prossime 12 ore (anche nel weekend: alle 8:30-10 si vede quasi tutta la giornata); sabato e domenica fino alle 21. Se a fine mese le richieste non bastano, si tolgono prima le ore che trovano di meno. Se Pinnacle arriva vecchio, si rilegge 20 minuti dopo; 🚨 la sentinella avvisa se 2 letture di fila vanno a vuoto o se una lettura prevista non parte.')}
       ${li('⏸️', '<b>Fermati</b>: il 6/12 Piano B (vantaggio 3–5%, +0% su 161 partite) e basket; il 13/12 le 🐺 Sfavorite, sostituite dalle 🎯 Sicure. Restano solo sulla carta; i dati sono conservati.')}
     </div></details>`;
   }
@@ -1738,7 +1738,8 @@
     return `<div class="minline${ok ? '' : ' low'}">🎯 Gioca solo da <b>${num(r.min_odd, 2)}</b> in su${ok ? '' : ' · ora è sotto'}</div>`;
   }
   let SCAN_HOURS = [9, 11, 13, 15, 17, 19, 21];
-  const scanTxt = () => { const h = SCAN_HOURS.slice(); return h.length > 1 ? 'alle ' + h.slice(0, -1).join(', ') + ' e ' + h[h.length - 1] : h.length ? 'alle ' + h[0] : 'più volte al giorno'; };
+  const hLab = h => h === 8 ? '8:30' : h;   // 30/12: la prima lettura e' alle 8:30 tutti i giorni
+  const scanTxt = () => { const h = SCAN_HOURS.map(hLab); return h.length > 1 ? 'alle ' + h.slice(0, -1).join(', ') + ' e ' + h[h.length - 1] : h.length ? 'alle ' + h[0] : 'più volte al giorno'; };
   // 28/11 (Christian: "troppe informazioni"): scheda MINIMAL. Un solo verdetto (gioca / piano B / svago / non giocare), poi dove,
   // quanto, quota minima e orario; tutto il resto (probabilità, IA, Pinnacle, mercato, Loki, etichette) dentro "perché", chiuso.
   // 29/11 (Christian): i primi due siti dove conviene giocare; gli altri nei dettagli
@@ -1972,7 +1973,7 @@
           <h3>⭐ Da giocare <small class="muted">${b.stopped ? '' : best.length ? `· ${best.length} adesso` : ''}</small></h3>
           ${b.stopped ? (dayOnly ? `<div class="callout warn"><strong>⏸️ In pausa${pausaFino(b.stopWhy)}.</strong> Si riparte da soli. Si ferma anche la 👑: il gradino resta dov'è.</div>` : `<div class="callout warn"><b>Stop a ${money(b.stop)} raggiunto.</b> Niente giocate finché non controlliamo i numeri insieme: mandami il backup.</div>`)
             : best.length ? best.map(oggiRow).join('')
-            : `<div class="oempty">${room ? `Nessuna ⭐ adesso · prossimo controllo ${(() => { const h = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false }) * 1, nx = SCAN_HOURS.find(x => x > h); return nx != null ? 'alle ' + nx : 'domattina alle ' + SCAN_HOURS[0]; })()}` : 'Hai già fatto le giocate di oggi.'}</div>`}
+            : `<div class="oempty">${room ? `Nessuna ⭐ adesso · prossimo controllo ${(() => { const h = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false }) * 1, m = new Date().getMinutes(), nx = SCAN_HOURS.find(x => x > h || (x === 8 && h === 8 && m < 30)); return nx != null ? 'alle ' + hLab(nx) : 'domattina alle ' + hLab(SCAN_HOURS[0]); })()}` : 'Hai già fatto le giocate di oggi.'}</div>`}
           ${quickStrip(d)}
         </section>
         ${(() => {
