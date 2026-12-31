@@ -282,6 +282,8 @@ async function keepManual(pool, id) {
   const s = (await pool.query(`SELECT event_id, commence_time FROM italia_signals WHERE id = $1`, [id])).rows[0];
   if (!s) { const e = new Error('Segnale non trovato.'); e.status = 404; throw e; }
   await pool.query(`UPDATE italia_signals SET verify = COALESCE(verify, '{}'::jsonb) || jsonb_build_object('status', 'kept', 'keptAt', NOW()) WHERE event_id = $1 AND ${require('./samematch').nearSql('commence_time', '$2::timestamptz')}`, [s.event_id, s.commence_time]);
+  // 31/12: vale anche per pacchetto, doppie chance e doppietta (stessa domanda, una risposta sola)
+  try { await require('./goals').decideScore(pool, s.event_id, true); } catch (e) { if (!e.status) console.warn('tieni il mio:', e.message); }
   return { kept: true };
 }
 /** Partite con il risultato scritto diverso da quello ufficiale, ancora da decidere. */

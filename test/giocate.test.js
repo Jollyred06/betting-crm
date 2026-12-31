@@ -17,5 +17,5 @@ const gj = fn('getJson');
 assert.ok(/li\.at > savedAt/.test(gj) && /OLD_MS/.test(gj) && /asked >= forceUntil/.test(gj), 'copia vecchia solo se piu\' recente dell\'ultimo salvataggio');
 assert.ok(/pr\.then\(mark, mark\)/.test(app), 'il salvataggio segna l\'ora anche quando finisce');
 console.log('copia rapida: ok');
-// 28/12: avviso della correzione su due righe, con «Ho capito»
-assert.ok(/corrOk\(this\)/.test(app) && !/callout" style="margin:0 0 8px">⚠️ <b>/.test(app)); console.log('avviso: ok');
+// 31/12: risultati diversi: decide Christian con due tasti (prima «Ho capito»)
+assert.ok(/decideCorr\(this, true\)/.test(app) && /decideCorr\(this, false\)/.test(app) && !/conti corretti/.test(app)); console.log('avviso: ok');

@@ -363,4 +363,4 @@ async function fillExtra(pool) {
   if (up.length) await setMany(pool, [['close_ok', 'boolean']], up);
 }
 
-module.exports = { summary, spread, loadRows, sboEdge, SBO, fillPinRise, boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk };
+module.exports = { summary, spread, loadRows, sboEdge, SBO, fillPinRise, boost2530, boostFrom, BOOST, bookKey, ensure, backfill, snapshot, record, summarize, getAidb, resultOf, booksAbove, closeOk, forgetRows };

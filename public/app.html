@@ -125,7 +125,7 @@
   .callout { border-left:5px solid var(--muted); background:var(--tint); border-radius:0 12px 12px 0; padding:12px 14px; margin:12px 0; } .callout.plausible { border-left-color:var(--ok); } .callout.close, .callout.mixed { border-left-color:var(--bad); } .callout.none { border-left-color:var(--warn); }
   .callout.ok { border-left-color:var(--ok); } .callout.warn { border-left-color:var(--warn); }
   .thermo { border-left:5px solid var(--ok); background:var(--tint); border-radius:0 12px 12px 0; padding:12px 14px; margin:10px 0; } .thermo.warn { border-left-color:var(--warn); } .thermo.bad { border-left-color:var(--bad); } .thermo .th1 { font-size:15px; } .thermo .th1 small { color:var(--muted); } .thermo .th2 { margin-top:6px; font-size:14px; color:var(--muted); } .thermo .th2 b { color:var(--ink); }
-  .callout.corr > div { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:6px; } .callout.corr .cs { color:inherit; font-size:inherit; white-space:nowrap; } .callout.corr .chipbtn { flex:none; white-space:nowrap; }
+  .callout.corr > div { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:6px; } .callout.corr .cs { color:inherit; font-size:inherit; white-space:nowrap; } .callout.corr small { display:block; color:var(--muted); margin:4px 0 0; line-height:1.45; } .callout.corr small b { display:inline; } .callout.corr > .pact { justify-content:flex-start; margin-top:10px; }
   .callout b { display:block; } .callout span { color:var(--muted); font-size:14.5px; }
   .hash { font:12.5px ui-monospace,Menlo,Consolas,monospace; color:var(--muted); margin-top:10px; word-break:break-all; }
   .rule ul { padding-left:18px; margin:8px 0 0; } .rule li { margin:7px 0; color:var(--muted); font-size:14.5px; }
@@ -678,12 +678,22 @@
     const mo = new MutationObserver(fix); mo.observe(root, { childList: true, subtree: true });
     setTimeout(() => mo.disconnect(), 5000);
   }
-  // 28/12 (Christian: «ma questo adesso sparisce?»): «Ho capito» toglie l'avviso della correzione su questo dispositivo; se no va via da solo dopo 36 ore
+  // 28/12: gli avvisi gia' chiusi con «Ho capito» (prima del 31/12) restano chiusi
   const corrKey = c => `${c.event_id}|${c.official}`;
   const corrSeen = () => { try { const a = JSON.parse(localStorage.getItem('corrOk') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
-  function corrOk(btn) {
-    const k = btn.dataset.k; try { localStorage.setItem('corrOk', JSON.stringify([...corrSeen().filter(x => x !== k), k].slice(-30))); } catch (e) { /* telefono pieno: torna alla prossima apertura */ }
-    const box = btn.closest('.callout'); if (box) box.remove();
+  // 31/12 (Christian, Makeni – Trident: il suo 1-2 era giusto): se i due risultati non combaciano decide lui
+  const corrDone = new Set();
+  const corrSrc = c => c.src === 'hl' ? 'Highlightly' : c.src === 'storico' ? 'lo storico' : 'la fonte ufficiale';
+  async function decideCorr(btn, keep) {
+    if (!(await ensureKey())) return;
+    const box = btn.closest('.corr'), all = box.querySelectorAll('button'); all.forEach(b => { b.disabled = true; });
+    try {
+      const r = await postRetry('/api/tracker/partita/' + encodeURIComponent(box.dataset.ev) + '/decidi', { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ keep }) }, btn);
+      if (r.status === 401) { lock(); alert('La chiave non è più valida: riprova.'); all.forEach(b => { b.disabled = false; }); return; }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok && r.status !== 409) { alert('Errore: ' + (j.error || r.status)); all.forEach(b => { b.disabled = false; }); return; }
+      corrDone.add(box.dataset.k); box.innerHTML = r.status === 409 ? '✅ già deciso' : keep ? '✅ tenuto il tuo risultato' : '✅ corretto in ' + esc(j.score); refreshViews(); try { loadScalata(); } catch (e) { /* facoltativo */ }
+    } catch (e) { alert('Errore di connessione: ' + e.message); all.forEach(b => { b.disabled = false; }); }
   }
   function redraw() {
     clearTimeout(redrawTimer);
@@ -2041,11 +2051,13 @@
             ...(colp ? [{ t: Math.min(...colp.legs.map(l => Date.parse(l.commence_time))), done: colp.result === 'won' || colp.result === 'lost', html: colpRow(colp), won: colp.result === 'won', pnl: colp.result === 'won' ? (colp.odd - 1) * colp.played_stake : colp.result === 'lost' ? -colp.played_stake : 0 }] : [])]
             .sort((a, b) => a.t - b.t);
           const open2 = all.filter(x => !x.done), dn = all.filter(x => x.done), w = dn.filter(x => x.won).length, pl = dn.reduce((a2, x) => a2 + Number(x.pnl || 0), 0);
-          const corr = (d.correzioni || []).filter(c => !corrSeen().includes(corrKey(c))).map(c => `<div class="callout corr" style="margin:0 0 8px"><strong>⚠️ ${esc(c.home)} – ${esc(c.away)} <span class="cs">${esc(c.official)}</span></strong><div><span>avevi scritto ${esc(c.mine)} · conti corretti</span><button class="chipbtn" data-k="${esc(corrKey(c))}" onclick="corrOk(this)">Ho capito</button></div></div>`).join('');   // 28/12: su due righe e con «Ho capito»
+          const inChecks = c => (d.checks || []).some(x => x.home === c.home && x.away === c.away);   // gia' chiesto in «Risultati da ricontrollare»
+          const corr = (d.correzioni || []).filter(c => !corrDone.has(corrKey(c)) && !(c.old && corrSeen().includes(corrKey(c))) && !inChecks(c)).map(c => `<div class="callout corr" data-ev="${esc(c.event_id)}" data-k="${esc(corrKey(c))}" style="margin:0 0 8px"><b>⚠️ ${esc(c.home)} – ${esc(c.away)}</b><small>Hai scritto <b>${esc(c.mine)}</b>, per ${corrSrc(c)} è <b>${esc(c.official)}</b> (90 minuti). <a class="tlink" href="${resUrl(c.home, c.away, c.commence_time)}" target="_blank" rel="noopener">🔎 verifica</a></small>
+            <div class="pact"><button class="playbtn" onclick="decideCorr(this, true)">Il mio è giusto</button><button class="playbtn skipbtn" onclick="decideCorr(this, false)">Usa ${esc(c.official)}</button></div></div>`).join('');
           return `<section class="block"><h3>🎯 Le tue giocate${open2.length ? ` <small class="muted">· ${open2.length} in gioco</small>` : ''}</h3>${corr}<div class="card3 mine2">
             ${open2.length ? open2.map(x => x.html).join('') : '<p class="muted" style="margin:4px 0">Niente in corso adesso.</p>'}
             ${dn.length ? `<details class="pmore fin"><summary><b>✅ Finite oggi: ${w} ${w === 1 ? 'vinta' : 'vinte'} su ${dn.length} · <span class="${cls(pl)}">${signedMoney(pl)}</span></b> <span class="muted">vedi</span></summary>${dn.map(x => x.html).join('')}</details>` : ''}
-            <p class="muted mnote">I risultati ufficiali arrivano la mattina dopo. Per chiudere prima, leggi la partita (🔎) e scrivilo tu (✏️): poi il CRM lo controlla.</p>
+            <p class="muted mnote">I risultati ufficiali arrivano la mattina dopo. Per chiudere prima, leggi la partita (🔎) e scrivilo tu (✏️): poi il CRM lo controlla e, se non combacia, decidi tu.</p>
           </div></section>`; })()}
         ${todo.length ? `<section class="block"><h3>✏️ Da segnare</h3><div class="card3">${todo.slice(0, 6).map(x => `<div class="otodo">${esc(x.home)} – ${esc(x.away)}<small>${esc(x.book)} ${num(x.odd, 2)}</small></div>`).join('')}<button class="primary wide" onclick="show('bankroll')">Segna i risultati</button></div><p class="muted">Quelle delle serie maggiori si chiudono da sole entro domattina.</p></section>` : ''}
         ${(d.checks || []).filter(x => !checksDone.has(x.id)).length ? `<section class="block"><h3>🔍 Risultati da ricontrollare</h3><div class="card3">${d.checks.filter(x => !checksDone.has(x.id)).map(x => `<div class="ocheck"><b>${esc(x.match)}</b><small>Hai scritto <b>${esc(x.mine)}</b>, per ${esc(x.src || 'la fonte ufficiale')} è <b>${esc(x.official)}</b> (90 minuti). <a class="tlink" href="${resUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener">🔎 verifica</a></small>

@@ -311,6 +311,13 @@ router.post('/partita/:eventId/risultato', async (req, res) => {
     res.json({ success: true, ...(b.clear ? await require('../services/goals').clearManualScore(pool, req.params.eventId) : await require('../services/goals').setManualScore(pool, req.params.eventId, b.homeGoals, b.awayGoals)) }); }
   catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
+// 31/12: il risultato scritto a mano e quello della fonte non combaciano: decide Christian
+router.post('/partita/:eventId/decidi', async (req, res) => {
+  if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
+  const k = (req.body || {}).keep; if (typeof k !== 'boolean') return res.status(400).json({ error: 'Scelta mancante' });
+  try { res.json({ success: true, ...(await require('../services/goals').decideScore(pool, req.params.eventId, k)) }); }
+  catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+});
 router.post('/pacchetto/:id/result', async (req, res) => {
   if (!require('../services/auth').authorized(req)) return res.status(401).json({ error: 'Chiave non valida o mancante' });
   try { const r = await require('../services/pacchetto').markResult(pool, req.params.id, (req.body || {}).result); res.status(r.error ? 400 : 200).json(r); } catch (err) { res.status(500).json({ error: err.message }); }

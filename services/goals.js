@@ -172,6 +172,16 @@ async function ensureGoals(pool) {
   await pool.query(`ALTER TABLE goal_watch ADD COLUMN IF NOT EXISTS result_src TEXT`);
   await pool.query(`ALTER TABLE goal_watch ADD COLUMN IF NOT EXISTS verify JSONB`);
   ready = true;
+  try { await fixMakeni(pool); } catch (e) { console.warn('correzione Makeni – Trident:', e.message); }
+}
+/** 31/12, una volta sola: Makeni All Stars – Trident del 30/12 e' finita 1-2 (Christian aveva ragione), la fonte diceva 1-1. */
+async function fixMakeni(pool) {
+  const C = require('./calib'), K = 'fix_makeni_3012'; await C.ensureCalib(pool);
+  if (await C.loadState(pool, K)) return;
+  const rows = (await pool.query(`SELECT event_id FROM goal_watch WHERE home ILIKE 'Makeni%' AND away ILIKE 'Trident%' AND commence_time >= '2026-12-30T00:00:00Z' AND commence_time < '2026-12-31T00:00:00Z'
+    AND verify->>'mine' = '1-2' AND verify->>'official' = '1-1' AND verify->>'status' IN ('diff', 'corretto')`)).rows;
+  for (const r of rows) await decideScore(pool, r.event_id, true);
+  await C.saveState(pool, K, { at: new Date().toISOString(), partite: rows.length });
 }
 
 /** Dalla scansione 1X2 (righe gia' unite con Pinnacle): salva il prezzo di ogni partita. Nessuna richiesta in piu'. */
@@ -235,6 +245,7 @@ async function setManualScore(pool, eventId, homeGoals, awayGoals) {
     const e = new Error(x ? `C'è già il risultato ufficiale: ${x.result_score}` : 'Partita non trovata'); e.status = x ? 409 : 404; throw e;
   }
   await copyToSignals(pool, eventId, Number(homeGoals), Number(awayGoals));
+  await realign(pool, eventId, sc);
   return { score: sc };
 }
 /**
@@ -254,6 +265,7 @@ async function copyFromSignal(pool, eventId, commence, h, a) {
   await ensureGoals(pool);
   const q = await pool.query(`UPDATE goal_watch SET result_score = $2, goals = $3, settled_at = NOW(), result_src = 'mano', verify = NULL
     WHERE event_id = $1 AND (result_score IS NULL OR result_src = 'mano') AND ${require('./samematch').nearSql('commence_time', '$4::timestamptz')}`, [String(eventId), `${h}-${a}`, h + a, commence]);
+  if (q.rowCount) await realign(pool, eventId, `${h}-${a}`);
   return q.rowCount;
 }
 /** Toglie il risultato scritto a mano (solo se ancora a mano). */
@@ -265,16 +277,57 @@ async function clearManualScore(pool, eventId) {
     WHERE g.event_id = $1 AND g.result_score IS NULL AND s.event_id = g.event_id AND ${require('./samematch').nearSql('s.commence_time', 'g.commence_time')} AND s.result_src = 'mano' AND s.verify IS NULL AND s.result IN ('won', 'lost')`, [String(eventId)]);
   return { ok: true };
 }
-/** Risultato ufficiale arrivato: se c'era quello a mano lo controlla (uguale: ok; diverso: vale l'ufficiale e resta l'avviso), altrimenti lo scrive. */
+/**
+ * 31/12: le strategie copiano il risultato quando chiudono la giocata: se poi il punteggio cambia, si riallineano (solo righe gia' chiuse
+ * vinta/persa con un punteggio diverso, stessa partita). Pacchetto, doppie chance e doppietta leggono goal_watch e non ne hanno bisogno.
+ */
+const COPIES = ['bivio_paper', 'sicure_paper', 'concordi_paper', 'migliori_paper', 'ai_db', 'scalata_picks', 'dc_signals'];
+async function realign(pool, eventId, sc) {
+  const m = /^(\d+)-(\d+)$/.exec(String(sc)); if (!m) return 0;
+  const h = +m[1], a = +m[2], sign = h > a ? '1' : h === a ? 'X' : '2', side = { 1: 'home', X: 'draw', 2: 'away' }[sign];
+  const near = require('./samematch').nearSql('x.commence_time', 'g.commence_time'); let n = 0;
+  for (const t of COPIES) {
+    try {   // una tabella puo' non esserci ancora
+      const won = t === 'dc_signals' ? `POSITION($3 IN x.selection) > 0` : `x.selection = $3`;
+      n += (await pool.query(`UPDATE ${t} x SET result = CASE WHEN ${won} THEN 'won' ELSE 'lost' END, result_score = $2 FROM goal_watch g
+        WHERE g.event_id = $1 AND x.event_id = g.event_id AND ${near} AND x.result IN ('won', 'lost') AND x.result_score ~ '^[0-9]+-[0-9]+$' AND x.result_score <> $2`,
+        [String(eventId), String(sc), t === 'dc_signals' ? sign : side])).rowCount || 0;
+    } catch (e) { if (e.code !== '42P01') console.warn(`riallineo ${t}:`, e.message); }
+  }
+  try { n += (await pool.query(`UPDATE goal_signals x SET goals = g.goals, result = CASE WHEN (x.side = 'over' AND g.goals > x.line) OR (x.side = 'under' AND g.goals < x.line) THEN 'won' ELSE 'lost' END
+      FROM goal_watch g WHERE g.event_id = $1 AND x.event_id = g.event_id AND ${near} AND x.result IN ('won', 'lost') AND x.goals <> g.goals`, [String(eventId)])).rowCount || 0;
+  } catch (e) { console.warn('riallineo goal_signals:', e.message); }
+  if (n) { try { require('./aidb').forgetRows(); } catch (e) { /* facoltativo */ } }
+  return n;
+}
+/**
+ * 31/12 (Christian, Makeni – Trident: aveva scritto 1-2, giusto, e la fonte lo aveva cambiato in 1-1): quando i due punteggi non
+ * combaciano decide lui. keepMine = true: resta il suo e non si ricontrolla piu'; false: vale quello della fonte.
+ */
+async function decideScore(pool, eventId, keepMine) {
+  await ensureGoals(pool);
+  const w = (await pool.query(`SELECT commence_time, verify FROM goal_watch WHERE event_id = $1`, [String(eventId)])).rows[0], v = w && w.verify;
+  if (!v || !['diff', 'corretto'].includes(v.status)) { const e = new Error('Questo risultato è già stato deciso.'); e.status = 409; throw e; }
+  const sc = keepMine ? v.mine : v.official, g = goalsOf(sc); if (g === null) { const e = new Error('Punteggio non valido'); e.status = 400; throw e; }
+  const src = keepMine ? 'mano' : (v.src || 'hl'), done = JSON.stringify({ ...v, status: keepMine ? 'kept' : 'usato', keptAt: new Date().toISOString() });
+  await pool.query(`UPDATE goal_watch SET result_score = $2, goals = $3, result_src = $4, verify = $5 WHERE event_id = $1`, [String(eventId), sc, g, src, done]);
+  const M = require('./samematch'), R = require('./results'); await R.ensureResults(pool);
+  const [h, a] = sc.split('-').map(Number);
+  // le rinviate/rimborsate non si toccano
+  const rows = (await pool.query(`SELECT id, selection, commence_time FROM italia_signals WHERE event_id = $1 AND (result IS NULL OR result IN ('won', 'lost', 'notfound'))`, [String(eventId)])).rows.filter(r => M.near(r.commence_time, w.commence_time));
+  for (const r of rows) await pool.query(`UPDATE italia_signals SET result = $2, result_score = $3, settled_at = COALESCE(settled_at, NOW()), result_src = $4, verify = $5 WHERE id = $1`, [r.id, R.outcome(r.selection, h, a), sc, src, done]);
+  await realign(pool, eventId, sc);
+  return { score: sc, kept: !!keepMine };
+}
+/** Risultato ufficiale arrivato: se c'era quello a mano lo controlla (uguale: ok; diverso: 31/12 resta il suo e si chiede a lui), altrimenti lo scrive. */
 async function officialScore(pool, eventId, sc, src = 'hl', nowMs = Date.now()) {
   const g = goalsOf(sc); if (g === null) return null;
   const w = (await pool.query(`SELECT result_score, result_src, verify FROM goal_watch WHERE event_id = $1`, [String(eventId)])).rows[0];
   if (w && w.result_src === 'mano' && !w.verify) {
     const same = String(w.result_score) === String(sc), at = new Date(nowMs).toISOString();
     if (same) await pool.query(`UPDATE goal_watch SET verify = $2 WHERE event_id = $1`, [String(eventId), JSON.stringify({ status: 'ok', official: sc, src, at })]);
-    else await pool.query(`UPDATE goal_watch SET result_score = $2, goals = $3, result_src = $4, verify = $5 WHERE event_id = $1`,
-      [String(eventId), sc, g, src, JSON.stringify({ status: 'corretto', mine: w.result_score, official: sc, src, at })]);
-    return same ? 'ok' : 'corretto';
+    else await pool.query(`UPDATE goal_watch SET verify = $2 WHERE event_id = $1`, [String(eventId), JSON.stringify({ status: 'diff', mine: w.result_score, official: sc, src, at })]);
+    return same ? 'ok' : 'diff';
   }
   await pool.query(`UPDATE goal_watch SET result_score = $2, goals = $3, settled_at = NOW(), result_src = $4 WHERE event_id = $1 AND result_score IS NULL`, [String(eventId), sc, g, src]);
   return 'nuovo';
@@ -284,11 +337,12 @@ async function manualIds(pool) {
   try { await ensureGoals(pool); return (await pool.query(`SELECT event_id FROM goal_watch WHERE result_src = 'mano' AND verify IS NULL AND commence_time > NOW() - INTERVAL '3 days'`)).rows.map(r => r.event_id); }
   catch (e) { return []; }
 }
-/** Le partite scritte a mano e corrette dal risultato ufficiale nelle ultime 36 ore (per l'avviso in Oggi). */
+/** Le partite con il risultato scritto a mano diverso da quello della fonte, da decidere (piu' quelle corrette da sole prima del 31/12, per 36 ore). */
 async function recentCorrections(pool, nowMs = Date.now()) {
   try { await ensureGoals(pool);
-    return (await pool.query(`SELECT event_id, home, away, verify FROM goal_watch WHERE verify->>'status' = 'corretto' AND (verify->>'at')::timestamptz > to_timestamp($1::double precision / 1000) - INTERVAL '36 hours'`, [nowMs])).rows
-      .map(r => ({ event_id: r.event_id, home: r.home, away: r.away, mine: r.verify.mine, official: r.verify.official }));
+    return (await pool.query(`SELECT event_id, home, away, commence_time, verify FROM goal_watch WHERE verify->>'status' = 'diff'
+      OR (verify->>'status' = 'corretto' AND (verify->>'at')::timestamptz > to_timestamp($1::double precision / 1000) - INTERVAL '36 hours')`, [nowMs])).rows
+      .map(r => ({ event_id: r.event_id, home: r.home, away: r.away, commence_time: r.commence_time, mine: r.verify.mine, official: r.verify.official, src: r.verify.src, old: r.verify.status === 'corretto' }));
   } catch (e) { return []; }
 }
 async function setWatchScore(pool, eventId, sc) {
@@ -410,4 +464,4 @@ async function getGoals(pool, env = process.env) {
 }
 
 module.exports = { ouEdges, saveEdges, valangaOdds, OU_MARKETS, FORMULA, RULES, VALANGA, GSTAR, REFERENCE, fair1x2, expGoals, isValanga, noVig2, goalsOf, sideWon, parseTotals, findGoalSignals, overStats,
-  ensureGoals, watch, settleGoals, pendingWatch, setWatchScore, setManualScore, copyToSignals, copyFromSignal, clearManualScore, officialScore, recentCorrections, manualIds, scanTotals, ouCheck, getGoals };
+  ensureGoals, watch, settleGoals, pendingWatch, setWatchScore, setManualScore, copyToSignals, copyFromSignal, clearManualScore, officialScore, decideScore, realign, recentCorrections, manualIds, scanTotals, ouCheck, getGoals };
