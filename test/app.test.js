@@ -97,7 +97,7 @@ const okRun = { run_at: '2026-10-05T09:00:00Z', success: true, value_bets_found:
   vm.runInContext('loadArchiveA()', ctx); await tick();
   assert.ok(/Troppo presto/.test(els.verdict.innerHTML));
   assert.ok(/Tappa 100/.test(els.milestones.innerHTML) && /34 su 100 segnali chiusi/.test(els.milestones.innerHTML) && /La regola della decisione/.test(els.milestones.innerHTML));
-  assert.ok(/114,40 €/.test(els.bankMini.innerHTML) && /\+4,40 € dai segnali/.test(els.bankMini.innerHTML) && /depositi e prelievi \+10,00 €/.test(els.bankMini.innerHTML) && /polyline/.test(els.bankMini.innerHTML), els.bankMini.innerHTML);   // saldo, guadagno dai segnali e depositi separati
+  assert.ok(/114,40\s€/.test(els.bankMini.innerHTML) && /\+4,40\s€ dai segnali/.test(els.bankMini.innerHTML) && /depositi e prelievi \+10,00\s€/.test(els.bankMini.innerHTML) && /polyline/.test(els.bankMini.innerHTML), els.bankMini.innerHTML);   // saldo, guadagno dai segnali e depositi separati
   const snap = ms.buildSnapshot(Array.from({ length: 300 }, (_, i) => ({ id: i, odd: 4 + (i % 3), status: i % 5 ? 'lost' : 'won', edge_pct: 2 + (i % 8), clv_pct: ((i % 11) - 4) * 1.1, est_prob: 0.2, league_code: i % 2 ? 'SA' : 'SP2', selection: 'home', sharp_source: 'pinnacle' })), { pendingNow: 3 });
   vm.runInContext('renderMilestones(' + JSON.stringify({ rule: ms.RULE, targets: [{ target: 100, reached: true, reachedAt: '2026-11-12T10:00:00Z', hash: 'abcdef1234', snapshot: snap, decision: null }, { target: 200, reached: false, progress: 150 },
     { target: 300, reached: true, reachedAt: '2026-12-20T10:00:00Z', hash: '<b>x</b>', snapshot: snap, decision: { level: 'none', title: 'Nessun vantaggio dimostrato', text: 'La fascia include lo zero.' } }] }) + ')', ctx);
@@ -114,7 +114,7 @@ const okRun = { run_at: '2026-10-05T09:00:00Z', success: true, value_bets_found:
   // 8/12: le strategie vecchie (sezione nascosta) non si scaricano e non si disegnano piu'
   assert.ok(!els.strategies || !/Migliore quota contro Pinnacle/.test(els.strategies.innerHTML || ''));
   vm.runInContext("show('bankroll')", ctx); await tick();
-  assert.ok(!els.bankFull || !/114,40 €/.test(els.bankFull.innerHTML || ''), '21/11: il bankroll di carta della strategia A non si carica piu\'');
+  assert.ok(!els.bankFull || !/114,40\s€/.test(els.bankFull.innerHTML || ''), '21/11: il bankroll di carta della strategia A non si carica piu\'');
   assert.ok(/Quota vicina a questa offerta da 3 bookmaker/.test(els.signals.innerHTML));                                       // quota ottenibile
   assert.ok(/class="avail lone">Un solo bookmaker offre questa quota/.test(els.signals.innerHTML));                              // quota da sola: avviso
   console.log('Segnali, Strategie, Bankroll: ok');
@@ -135,7 +135,7 @@ const okRun = { run_at: '2026-10-05T09:00:00Z', success: true, value_bets_found:
   assert.strictEqual(store.crmKey, 'segreta123'); assert.strictEqual(els.keyModal.className, 'modal');
   // ...e l'azione che l'aveva richiesta riparte da sola, con la chiave nell'intestazione e l'importo giusto
   const dep = calls.find(c => c.url === '/api/bankroll/adjust'); assert.ok(dep && dep.method === 'POST' && dep.key === 'segreta123' && !dep.url.includes('key=') && JSON.parse(dep.body).amount === 10);
-  assert.ok(/Nuovo saldo: 124,40 €/.test(els.bankMsg.textContent));
+  assert.ok(/Nuovo saldo: 124,40\s€/.test(els.bankMsg.textContent));
   // modalità: preleva e imposta saldo (il saldo attuale e' 114,40)
   vm.runInContext("setBankMode({ dataset: { m: 'withdraw' }, classList: { add() {} } })", ctx); els.bankAmount.value = '4'; await vm.runInContext("submitBank()", ctx);
   assert.strictEqual(JSON.parse(calls.filter(c => c.url === '/api/bankroll/adjust')[1].body).amount, -4);

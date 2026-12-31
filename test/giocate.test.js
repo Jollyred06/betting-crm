@@ -19,3 +19,10 @@ assert.ok(/pr\.then\(mark, mark\)/.test(app), 'il salvataggio segna l\'ora anche
 console.log('copia rapida: ok');
 // 31/12: risultati diversi: decide Christian con due tasti (prima «Ho capito»)
 assert.ok(/decideCorr\(this, true\)/.test(app) && /decideCorr\(this, false\)/.test(app) && !/conti corretti/.test(app)); console.log('avviso: ok');
+// 31/12: grafico, conteggio e lista con TUTTE le giocate vere (👑 compresa); in alto i soldi veri = saldi dei siti; il simbolo € non va a capo
+const ep = new Function(app.slice(app.indexOf('  const extraPlays ='), app.indexOf('\n', app.indexOf('  const extraPlays ='))) + '; return extraPlays;')();
+const EX = ep({ doppie: [{ kind: 'doppia', id: 1 }], colpaccio: [{ kind: 'colpaccio', id: 1 }], pacchetto: [{ kind: 'pacchetto', id: 1 }], scalata: [{ played: true, pnlEur: 1 }, { played: false }] });
+assert.deepStrictEqual(EX.map(x => x.list), ['doppia', 'colpaccio', 'pacchetto', 'scalata'], 'la 👑 non giocata non conta'); assert.strictEqual(ep(null).length, 0);
+assert.ok(/extraPlays\(P\)/.test(fn('contanoDraw')) && /extraPlays\(d\)/.test(fn('loadPlayed')) && /'👑 Scalata', 'scalata'/.test(fn('loadPlayed')));
+assert.ok(/bcP\.then/.test(fn('loadPlayed')) && !/await bcP/.test(fn('loadPlayed')), 'la lista non aspetta i saldi');
+assert.ok(/num\(Math\.abs\(v\), 2\) \+ '\\u00a0€'/.test(app)); console.log('giocate, conti completi: ok');

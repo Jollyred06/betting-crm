@@ -3,7 +3,7 @@ const assert = require('assert'), P = require('../services/oddspapi'), I = requi
 const D = s => Date.parse(s + 'T10:00:00Z');
 assert.strictEqual(P.spare(12, D('2026-12-26')), true); assert.strictEqual(P.spare(206, D('2026-12-26')), false); assert.strictEqual(P.spare(205, D('2026-12-26')), true); assert.strictEqual(P.spare(110, D('2027-01-01')), false); assert.strictEqual(P.spare(100, D('2027-01-01')), true);
 (async () => {
-  const now = Date.now(), t = h => new Date(now + h * 3600000), row = (id, canon, home) => ({ event_id: id, selection: 'home', home, away: 'Nissa', commence_time: t(4), odd: 1.6, canon });
+  const now = D('2026-12-26'), t = h => new Date(now + h * 3600000), row = (id, canon, home) => ({ event_id: id, selection: 'home', home, away: 'Nissa', commence_time: t(4), odd: 1.6, canon });
   let used = 0, asked = [], par = null; const rows = [row('s', true, 'Ragusa'), row('g', false, 'Lucchese'), row('c', false, 'Prato')];
   const pool = { query: async (q, a) => { if (/FROM scalata_picks/.test(q)) return { rows: [{ event_id: 'c', selection: 'home' }] }; if (/FROM ai_db\s+WHERE \(canon OR sicura/.test(q)) { par = a; assert.ok(/ORDER BY canon DESC/.test(q)); return { rows }; } if (/AS n FROM papi_requests/.test(q)) return { rows: [{ n: used }] }; if (/UPDATE ai_db/.test(q)) asked.push(a[0]); return { rows: [] }; } };
   const http = { get: async u => /fixtures/.test(u) ? { status: 200, data: rows.map(r => ({ fixtureId: 'f' + r.event_id, participant1Name: r.home, participant2Name: r.away, startTime: r.commence_time.toISOString() })) } : { status: 200, data: {} } };

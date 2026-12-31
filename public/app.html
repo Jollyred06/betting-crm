@@ -610,7 +610,7 @@
   const esc = s => itTeam(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
   const num = (v, d = 1) => Number(v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
   const pct = (v, d = 1) => { if (v === null || v === undefined) return '—'; const r = Number(Number(v).toFixed(d)); return (r > 0 ? '+' : r < 0 ? '−' : '') + num(Math.abs(r), d) + '%'; };
-  const money = v => (v < 0 ? '−' : '') + num(Math.abs(v), 2) + ' €';
+  const money = v => (v < 0 ? '−' : '') + num(Math.abs(v), 2) + '\u00a0€';   // 31/12: spazio fisso, il simbolo non va piu' a capo da solo
   const signedMoney = v => (v > 0 ? '+' : '') + money(v);
   const cls = v => v === null || v === undefined ? '' : (v >= 0 ? 'pos' : 'neg');
   const dt = (d, o) => new Date(d).toLocaleString('it-IT', o);
@@ -2126,8 +2126,11 @@
       if (P) contanoDraw(P, BC); else if (!$('contano').querySelector('.ktiles')) $('contano').innerHTML = '<div class="empty">Conti non disponibili: riprova tra poco.</div>';   // mai «0 giocate» quando la lettura non riesce
     } catch (e) { $('contano').innerHTML = ''; }
   }
+  // 31/12 (Christian: «controlla la sezione giocate» → «prepara»): TUTTE le giocate vere. Prima grafico e conteggio vedevano solo i segnali
+  // (mancavano 👑 🛡️ 🎰 📦) e la 👑 non era nemmeno nella lista per giorno.
+  const extraPlays = P => [...((P && P.doppie) || []), ...((P && P.colpaccio) || []), ...((P && P.pacchetto) || []), ...((P && P.scalata) || []).filter(x => x.played).map(x => ({ ...x, kind: 'scalata' }))].map(x => ({ ...x, list: x.kind, clvPct: null }));
   function contanoDraw(P, BC) {
-      const all = (P && P.items) || [], real = all.filter(x => String(x.at || '') >= REAL_SINCE), test = all.filter(x => String(x.at || '') < REAL_SINCE);
+      const all = [...((P && P.items) || []), ...extraPlays(P)], real = all.filter(x => String(x.at || '') >= REAL_SINCE), test = all.filter(x => String(x.at || '') < REAL_SINCE);
       const dn = real.filter(x => x.result === 'won' || x.result === 'lost'), won = dn.filter(x => x.result === 'won').length;
       const cl = real.filter(x => x.clvPct != null), clv = cl.length ? cl.reduce((a2, x) => a2 + Number(x.clvPct), 0) / cl.length : null;
       const tpnl = test.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0);
@@ -3069,7 +3072,7 @@
     loadContano(); loadPlayed();
   }
   async function loadPlayed() {
-    const scP = getJson('/api/tracker/scalata').catch(() => null);   // 26/12: insieme alle giocate, non dopo
+    const bcP = getJson('/api/tracker/casse-siti').catch(() => null);   // 31/12: i soldi veri sono i saldi dei siti
     let d; try { d = await getJson('/api/tracker/played'); } catch (e) { $('playedBox').innerHTML = '<div class="empty">Giocate non disponibili: ' + esc(e.message) + '</div>'; return; }
     if (!d.count) { $('playedBox').innerHTML = '<div class="empty">Nessuna giocata ancora. Quando giochi un segnale, tocca <b>✍️ Ho giocato</b> sulla sua scheda (Segnali) e scrivi quota e bookmaker.</div>'; return; }
     const sel = { home: '1', draw: 'X', away: '2' };
@@ -3083,7 +3086,7 @@
         ci: sd !== null ? [mean - 1.96 * sd / Math.sqrt(c.length), mean + 1.96 * sd / Math.sqrt(c.length)] : null,
         avgSlipPct: sl2.length ? sl2.reduce((a, x) => a + Number(x.slipPct), 0) / sl2.length : null, okMinPct: om.length ? 100 * om.filter(x => x.okMin).length / om.length : null, ms }; };
     // 10/12: doppie chance e colpaccio dentro conti e lista (il valore alla chiusura resta solo per ⭐, piano B e svago: per loro non si misura)
-    const extras = [...(d.doppie || []), ...(d.colpaccio || []), ...(d.pacchetto || [])].map(x => ({ ...x, list: x.kind, clvPct: null }));   // 📦 17/12: + pacchetto dei feriali
+    const extras = extraPlays(d);   // 📦 17/12: + pacchetto dei feriali; 👑 31/12
     // 19/12: la risposta e' in memoria (cache): prima si aggiungevano le extra allo STESSO oggetto a ogni apertura -> doppie chance,
     // doppietta e pacchetto contati 2, 3 volte. Ora una copia nuova, l'originale non si tocca.
     d = { ...d, items: [...(d.items || []), ...extras].sort((a, b) => Date.parse(b.commence_time) - Date.parse(a.commence_time)) };
@@ -3110,14 +3113,15 @@
       <div class="ktile ${d.measured ? (d.avgClvPct > 0 ? 'ok' : 'bad') : ''}"><small>Valore</small><b>${d.measured ? pct(d.avgClvPct, 1) : '—'}</b><span>tue quote vs chiusura</span></div></div>`;
     const verdictTxt = !V ? '' : V.verdict === 'good' ? 'stai battendo il mercato' : V.verdict === 'bad' ? 'quote peggiori del mercato' : V.need ? `giudizio dopo 20 giocate (ne mancano ${V.need})` : 'ancora incerto';
     // 29/11: lista compatta per giorno, con il totale del giorno; ultimi 7 giorni aperti, gli altri in "mostra tutte"
-    const byDay = []; for (const x of d.items) { const k = dayLabel(x.commence_time); let g = byDay.find(z => z.k === k); if (!g) byDay.push(g = { k, t: Date.parse(x.commence_time), xs: [] }); g.xs.push(x); }
+    const byDay = []; for (const x of d.items) { const k = dayLabel(x.commence_time), tst = String(x.at || '') < REAL_SINCE; let g = byDay.find(z => z.k === k && z.tst === tst);   // 22/11: la 👑 vera non si mescola con le prove del mattino
+      if (!g) byDay.push(g = { k, tst, t: Date.parse(x.commence_time), xs: [] }); g.xs.push(x); }
     const PARG = d.pareri || {};
     const DCN = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'non pareggio' };
     const rowX = x => { const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : x.rinvio ? '⏸️' : '⏳';
-      const what = x.kind === 'pacchetto' ? `📦 <span class="bi">${esc(x.pick || '')}</span> pacchetto dei feriali` : x.kind === 'doppia' ? `🛡️ <span class="bi">${esc(x.dc)}</span> ${esc(DCN[x.dc] || '')}` : `🎰 multipla di ${(x.legs || []).length}: ${(x.legs || []).map(l => `${l.result === 'won' ? '✅' : l.result === 'lost' ? '❌' : ''}${esc(shortTeam(l.home))}–${esc(shortTeam(l.away))} ${esc(l.pick || '')}`).join(' · ')}`;
-      return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${x.kind === 'doppia' || x.kind === 'pacchetto' ? `${esc(x.home)} – ${esc(x.away)}` : 'Doppietta'}</b><small class="muted tnum">${what} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}</small></div>
-        <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b>${x.kind === 'colpaccio' ? (x.legs || []).map(l => PARG[l.event_id] ? opinLine(PARG[l.event_id], l.pick, l).replace('⚖️', `⚖️ ${esc(shortTeam(l.home))} ·`) : '').join('') : opinLine(PARG[x.event_id], x.kind === 'doppia' ? x.dc : x.pick, x)}</div>`; };
-    const rowOf = x => { if (x.kind === 'doppia' || x.kind === 'colpaccio' || x.kind === 'pacchetto') return rowX(x);
+      const what = x.kind === 'scalata' ? `👑 <span class="bi">${sel[x.selection] || ''}</span> la più sicura di oggi` : x.kind === 'pacchetto' ? `📦 <span class="bi">${esc(x.pick || '')}</span> pacchetto dei feriali` : x.kind === 'doppia' ? `🛡️ <span class="bi">${esc(x.dc)}</span> ${esc(DCN[x.dc] || '')}` : `🎰 multipla di ${(x.legs || []).length}: ${(x.legs || []).map(l => `${l.result === 'won' ? '✅' : l.result === 'lost' ? '❌' : ''}${esc(shortTeam(l.home))}–${esc(shortTeam(l.away))} ${esc(l.pick || '')}`).join(' · ')}`;
+      return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${x.kind !== 'colpaccio' ? `${esc(x.home)} – ${esc(x.away)}` : 'Doppietta'}</b><small class="muted tnum">${what} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.score ? ' · ' + esc(x.score) : ''}</small></div>
+        <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b>${x.kind === 'colpaccio' ? (x.legs || []).map(l => PARG[l.event_id] ? opinLine(PARG[l.event_id], l.pick, l).replace('⚖️', `⚖️ ${esc(shortTeam(l.home))} ·`) : '').join('') : opinLine(PARG[x.event_id], x.kind === 'doppia' ? x.dc : x.kind === 'scalata' ? sel[x.selection] || '' : x.pick, x)}</div>`; };
+    const rowOf = x => { if (x.kind === 'doppia' || x.kind === 'colpaccio' || x.kind === 'pacchetto' || x.kind === 'scalata') return rowX(x);
       const past = Date.parse(x.commence_time) < Date.now(), fin = x.result === 'won' || x.result === 'lost' || x.result === 'void';
       const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : x.rinvio ? '⏸️' : '⏳';
       return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel[x.selection] || ''} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.clvPct != null ? ` · <span class="${cls(x.clvPct)}">${pct(x.clvPct, 1)}</span>` : ''}${x.score ? ' · ' + esc(x.score) : ''} <button class="pedbtn" aria-label="modifica" onclick="const e=this.closest('.pm').querySelector('.pedit');e.hidden=!e.hidden">✏️</button></small><div class="pedit" hidden>${past ? resEdit(x.signalId, x.home, x.away, fin) : ''}<button class="linkbtn" onclick="deletePlay(${x.id})">🗑️ Cancella giocata</button></div></div>
@@ -3148,8 +3152,6 @@
     // 29/11: "Dove hai giocato" sui soldi veri (dal 21/11), con i nomi di adesso
     const realIt = d.items.filter(x => String(x.at || '') >= REAL_SINCE), grp = k => { const xs = realIt.filter(x => x.list === k), dn3 = xs.filter(x => x.result === 'won' || x.result === 'lost'), pnl3 = dn3.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0), st3 = dn3.reduce((a2, x) => a2 + Number(x.stake || 0), 0); return { n: xs.length, settled: dn3.length, pnl: pnl3, roiPct: st3 ? 100 * pnl3 / st3 : 0 }; };
     // 4/12 (Christian: "fai ordine"): una riga per tipo, come era la giocata nella banca dati; il primo weekend a parte, in grigio
-    const SC = window.__SCAL && window.__SCAL.pnl != null ? window.__SCAL : await scP;
-    const scRow = SC && SC.staked ? `<div class="prow"><span class="sdot info"></span><div><b>🪜 Scalata</b> <span class="muted tnum">puntati ${money(SC.staked)} · saldo ${signedMoney(SC.pnl)} · conto nella pagina Oggi</span></div></div>` : '';
     // 19/12 (Christian: «qui come aggiustiamo?»): il pallino era fisso per tipo (verde/vuoto/rosso) e non diceva niente.
     // Ora: totale in alto, saldo a destra colorato (verde guadagno, rosso perdita), due gruppi (con valore / per divertimento),
     // «1 giocata» al singolare e la giocata fuori regola scritta per nome.
@@ -3158,15 +3160,14 @@
       <div class="lrv tnum">${g.settled ? `<b class="${cls(g.pnl)}">${signedMoney(g.pnl)}</b><small class="muted">${pct(g.roiPct, 0)}</small>` : '<small class="muted">in corso</small>'}</div></div>`;
     const fuoriXs = realIt.filter(x => x.list === 'fuori'), fuoriNote = fuoriXs.slice(0, 2).map(x => esc(`${x.home} – ${x.away}`)).join(', ') + (fuoriXs.length > 2 ? '…' : '');
     const VAL = [['⭐ Stelle', 'stelle', 'favorita, vantaggio dal 5%', true], ['🎯 Sicure', 'sicure', 'favorite a quota bassa, dal 13/12'], ['🅱️ Piano B', 'pianoB', 'fermo dal 6/12', false, true]];
-    const FUN = [['🎈 Svago', 'svago', '', true], ['🛡️ Doppia chance', 'doppia', '1 €'], ['🎰 Doppietta', 'colpaccio', 'multipla di 2, 1 €'], ['📦 Pacchetto dei feriali', 'pacchetto', '1 €, dal 17/12']];
+    const FUN = [['🎈 Svago', 'svago', '', true], ['🛡️ Doppia chance', 'doppia', '1 €'], ['🎰 Doppietta', 'colpaccio', 'multipla di 2, 1 €'], ['📦 Pacchetto dei feriali', 'pacchetto', '1 €, dal 17/12'], ['👑 Scalata', 'scalata', 'una al giorno, conto in Oggi']];
     const rowsOf = L => L.filter(([, k, , always]) => always || grp(k).n).map(([nm, k, note, , dim]) => lrow2(nm, grp(k), note, dim)).join('');
-    const scRow2 = SC && SC.staked ? `<div class="lrow2"><div class="lrn"><b>🪜 Scalata</b><small class="muted">puntati ${money(SC.staked)} · conto nella pagina Oggi</small></div><div class="lrv tnum"><b class="${cls(SC.pnl)}">${signedMoney(SC.pnl)}</b></div></div>` : '';
     const allK = [...VAL, ...FUN].map(x => x[1]).concat('fuori'), tot = allK.reduce((a2, k) => { const g = grp(k); return { n: a2.n + g.n, pnl: a2.pnl + (g.settled ? g.pnl : 0) }; }, { n: 0, pnl: 0 });
-    const totPnl = tot.pnl + (SC && SC.staked ? Number(SC.pnl || 0) : 0);
+    const totPnl = tot.pnl;
     const listsBox2 = `<div class="block" style="margin:4px 0 4px"><h4 style="margin:0 0 6px">Dove hai giocato <small class="muted">· soldi veri dal 22/11</small></h4>
-      <div class="ltot"><span>Totale · ${nG(tot.n)}</span><b class="tnum ${cls(totPnl)}">${signedMoney(totPnl)}</b></div>
+      <div id="ltSiti"></div><div class="ltot"><span>Giocate segnate · ${tot.n}</span><b class="tnum ${cls(totPnl)}">${signedMoney(totPnl)}</b></div>
       <div class="lgrp">Con valore</div>${rowsOf(VAL)}
-      <div class="lgrp">Per divertimento</div>${rowsOf(FUN)}${scRow2}
+      <div class="lgrp">Per divertimento</div>${rowsOf(FUN)}
       ${fuoriXs.length ? `<div class="lgrp">Da evitare</div>${lrow2('⚠️ Fuori regola', grp('fuori'), fuoriNote || 'giocate fuori dalle liste')}` : ''}
       ${grp('primo').n ? lrow2('🧪 Primo weekend', grp('primo'), 'prima delle regole: non le giudica', true) : ''}</div>`;
     const listsBox = L3 ? `<div class="block" style="margin:10px 0 4px"><h4 style="margin:0 0 4px">Dove hai giocato</h4>${lrow('ok', '⭐ Le liste del CRM', L3.stelle, 'Justice League, Prova e Coppe')}${lrow('info', '🎈 Svago', L3.svago, 'per divertimento, in media −7%')}${lrow(L3.fuori.n ? 'bad' : 'ok', '⚠️ Fuori lista', L3.fuori, 'in media perdono circa il 9%: meglio lo Svago')}</div>` : '';
@@ -3179,6 +3180,9 @@
         <div><dt>Guadagno atteso (senza fortuna)</dt><dd class="${d.measured ? cls(d.expectedEur) : ''}">${d.measured ? signedMoney(d.expectedEur) : '—'}</dd></div>
         <div><dt>Quota presa rispetto al segnale</dt><dd>${d.avgSlipPct !== null ? pct(d.avgSlipPct) : '—'}${d.okMinPct !== null ? ` · sopra la minima ${num(d.okMinPct, 0)}%` : ''}</dd></div>
         ${d.skipped && d.skipped.count ? `<div><dt>Non giocate</dt><dd>${d.skipped.count} · ${d.skipped.byReason.map(b => esc(b.label) + ' ' + b.n).join(', ')}${d.skipped.playablePct !== null ? ` · <b>prese ${num(d.skipped.playablePct, 0)}%</b> delle tentate${d.skipped.realPlayed !== undefined ? ` (${d.skipped.realPlayed} su ${d.skipped.realPlayed + d.skipped.realSkipped})` : ''}` : ''}</dd></div>` : ''}</dl><p class="muted" style="font-size:13px">Solo soldi veri, dal 22/11.</p>${testLine}</details>`;
+    // 31/12 (Christian: «i soldi veri sono quelli che vedi nei bookmaker»): sopra il guadagno vero dei siti, sotto le giocate segnate, e la differenza
+    bcP.then(B => { const el = $('ltSiti'); if (!el || !B || B.realPnl == null) return; const df = Math.round(100 * (B.realPnl - totPnl)) / 100;
+      el.innerHTML = `<div class="ltot"><span><b style="font-size:inherit">Soldi veri sui siti</b><small class="muted" style="display:block">saldi ${money(B.deposited + B.realPnl)} · versati ${money(B.deposited)}</small></span><b class="tnum ${cls(B.realPnl)}">${signedMoney(B.realPnl)}</b></div>${Math.abs(df) >= 0.5 ? `<p class="muted" style="font-size:13px;margin:0 0 8px">Tra siti e giocate segnate ci sono ${signedMoney(df)}: valgono i saldi dei siti.</p>` : ''}`; });
   }
   // 🔍 risultato scritto a mano diverso da quello ufficiale: si sceglie quale tenere (il CRM non cambia niente da solo)
   async function fixCheck(id, sc, btn) {
