@@ -3377,17 +3377,26 @@
     if (st.focus) { const box = el.querySelector(`.resform[data-sid="${st.focus.sid}"]`), inp = box && box.querySelectorAll('input')[st.focus.idx]; if (inp) try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); } }
     if (Math.abs((window.scrollY || 0) - st.y) > 2 && window.scrollTo) window.scrollTo(0, st.y);
   }
+  /** 31/12: i risultati appena scritti (in coda o appena salvati) si vedono subito anche nell'Archivio, senza ripassare dalla riga vecchia. */
+  function applyArch(d0) {
+    const Q = [...LOC.filter(x => x.until > Date.now()), ...OBX].filter(o => (o.kind === 'man-sig' || o.kind === 'man-ev') && o.patch && o.patch.sc); if (!Q.length || !d0 || !Array.isArray(d0.days)) return d0;
+    const d = JSON.parse(JSON.stringify(d0)), all = d.days.flatMap(g => g.items || []);
+    for (const o of Q) { const m = all.find(r => o.kind === 'man-sig' ? Number(r.id) === Number(o.ref) : String(r.event_id) === String(o.ref)); if (!m) continue; const s1 = signOf(o.patch.sc);
+      for (const r of all) if (!r.result && s1 && (r === m || sameMatch(r, m))) { r.result_score = o.patch.sc; r.result = r.pick === s1 ? 'won' : 'lost'; } }
+    return d;
+  }
   async function loadArchive(reset) {
     const el = $('signals');
     const tb = $('todoBtn'); if (tb) { tb.style.display = ''; tb.classList.toggle('on', todoOnly); }
     const had = reset && el.querySelector('.arow'), st = had ? captureForms(el) : null;
-    if (reset) { archNext = null; if (!had) el.innerHTML = '<div class="sk box"></div>'; }
+    const nextWas = archNext;
+    if (reset) { archNext = null; if (!had) { el.innerHTML = '<div class="sk box"></div>'; el.__view = null; } }
     try {
-      const d = await getJson('/api/tracker/archive?days=7' + (archNext ? '&before=' + archNext : ''));
+      const d = applyArch(await getJson('/api/tracker/archive?days=7' + (archNext ? '&before=' + archNext : '')));
       if (sigTab !== 'archive') return;   // 27/12: intanto sei tornato su Da giocare
       const sel = r => (!sixOnly || r.six) && (!todoOnly || (needsResult(r) && todoKey(r)));
       const dayName = s => { const t = new Date(s + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }); return t.charAt(0).toUpperCase() + t.slice(1); };
-      const html = d.days.map((g, i) => {
+      const dayH = d.days.map((g, i) => {
         const items = g.items.filter(sel).sort((x, y) => todoOnly ? ((!!y.played - !!x.played) || (y.final4 - x.final4)) : 0);
         // 💶 24/12 (Christian: «la vincita e la perdita della giornata»): tutte le giocate vere del giorno, divise per tipo
         const MV = g.money, PN = { segnali: 'segnali', pacchetto: 'pacchetto', doppie: 'doppia chance', scalata: 'scalata', doppietta: 'doppietta' };
@@ -3437,17 +3446,30 @@
             return `<span class="jlline old">🗂️ Regola di allora (Justice League): <b>${j.count} ${j.count === 1 ? 'partita' : 'partite'}</b>${j.settled ? ` · <b>${j.won} ${j.won === 1 ? 'vinta' : 'vinte'} su ${j.settled}</b> · <span class="${cls(j.pnlEur)}">${signedMoney(j.pnlEur)}</span>` : ''} · 💎 ${j.top ? `${j.top}${j.topSettled ? ` (${j.topWon} su ${j.topSettled})` : ''}` : '0'}</span>`; })()}`;
         return `<details class="aday" data-day="${esc(g.day)}" data-mine="${mvData}"${reset && i === 0 ? ' open' : ''}><summary><b>${esc(dayName(g.day))}</b>${g.tracked ? sumNew.replace('<span class="mineline">', mvLine + '<span class="mineline">') : sumOld + mvLine}<small class="muted allline">tutti i segnali: ${items.length}${g.avgClvPct !== null ? ` · <span class="${cls(g.avgClvPct)}">${pct(g.avgClvPct, 1)}</span> vs chiusura` : ''}${res}</small></summary>
           ${top.map(rowOf).join('')}${rest.length ? `<details class="pmore aother"><summary>Altri segnali, non proposti (${rest.length})</summary>${rest.map(rowOf).join('')}</details>` : ''}</details>`;
-      }).join('');
+      }), html = dayH.join('');
       const todoN = d.days.reduce((n, g) => n + g.items.filter(r => needsResult(r) && (r.final4 || r.played)).length, 0);
       const todoAllN = d.days.reduce((n, g) => n + g.items.filter(needsResult).length, 0);
       const intro = reset && todoOnly ? `<p class="muted sub">✏️ <b>${todoN} risultati importanti da scrivere</b> (le tue giocate e le più importanti) in questi giorni. Tocca "🔎 vedi il risultato", poi "✏️ scrivi il risultato". ${todoAll ? `Stai vedendo anche le altre (${todoAllN} in tutto): non servono alle decisioni. <button class="linkbtn" onclick="toggleTodoAll()">Solo quelle importanti</button>` : `Le altre ${todoAllN - todoN} non servono alle decisioni: <button class="linkbtn" onclick="toggleTodoAll()">mostrale lo stesso</button>`}</p>`
         : reset ? `<p class="muted sub">${todoN ? `<button class="linkbtn" onclick="toggleTodo()">✏️ ${todoN} risultati importanti da scrivere</button> · ` : ''}Tutte le partite giocate, dalla più recente.</p><details class="why ahint"><summary>come si legge</summary><p class="muted" style="margin:4px 0 0;font-size:13.5px">Niente viene cancellato: servono alle misure e all'IA che impara. Il sito indicato è quello con la quota più alta in quel momento, anche se non hai il conto. A destra l'esito della puntata, sotto chi aveva ragione e il valore alla chiusura.</p></details>` : '';
       const more = d.more ? `<button class="sixbtn" id="archMore" onclick="loadArchive(false)">Mostra i 7 giorni prima</button>` : '';
       archNext = d.next;
-      if (reset) { const st2 = had ? captureForms(el) : st; el.innerHTML = intro + '<div class="daystrip" id="dayStrip"></div>' + (html || '<div class="empty">Nessuna partita in archivio con questi filtri.</div>') + more; if (had) restoreForms(el, st2); }
-      else { const b = $('archMore'); if (b) b.remove(); el.insertAdjacentHTML('beforeend', html + more); }
+      // 31/12 (Christian: «sfarfalla ed è un po' instabile»): prima ogni aggiornamento rifaceva tutta la lista, anche identica (la striscia dei
+      // giorni scattava, i riquadri aperti si chiudevano, «i 7 giorni prima» sparivano). Ora si cambiano solo i giorni con qualcosa di nuovo
+      const A0 = el.__arch, full = dayH.filter(Boolean);
+      if (reset && had && el.__view === 'arch' && A0 && A0.intro === intro && A0.days.length === full.length && (A0.extra || A0.more === more)) {
+        if (A0.extra) archNext = nextWas;
+        const cards = [...el.querySelectorAll('details.aday')]; let n = 0;
+        if (full.some((h, i) => h !== A0.days[i])) { const st2 = captureForms(el);
+          full.forEach((h, i) => { if (h === A0.days[i] || !cards[i]) return; n++;
+            const inner = [...cards[i].querySelectorAll('details')].map(x => x.open), t = document.createElement('template'); t.innerHTML = h; const nu = t.content.firstElementChild;
+            nu.open = cards[i].open; [...nu.querySelectorAll('details')].forEach((x, k) => { if (inner[k]) x.open = true; }); cards[i].replaceWith(nu); });
+          restoreForms(el, st2); }
+        el.__arch = { ...A0, days: full }; if (n) paintDayStrip(el); return;
+      }
+      if (reset) { const st2 = had ? captureForms(el) : st; el.innerHTML = intro + '<div class="daystrip" id="dayStrip"></div>' + (html || '<div class="empty">Nessuna partita in archivio con questi filtri.</div>') + more; if (had) restoreForms(el, st2); el.__view = 'arch'; el.__arch = { intro, more, days: full, extra: false }; }
+      else { const b = $('archMore'); if (b) b.remove(); el.insertAdjacentHTML('beforeend', html + more); if (el.__arch) el.__arch.extra = true; }
       paintDayStrip(el);
-    } catch (e) { if (sigTab !== 'archive') return; el.innerHTML = '<div class="empty">Non riesco a caricare l\'archivio: ' + esc(e.message) + '</div>'; }
+    } catch (e) { if (sigTab !== 'archive') return; el.__view = null; el.innerHTML = '<div class="empty">Non riesco a caricare l\'archivio: ' + esc(e.message) + '</div>'; }
   }
   // 7/12 (Christian: idea presa da un'app, "si"): la striscia dei giorni in cima all'Archivio. Un tocco apre quel giorno (e chiude
   // gli altri); sotto la data quanto hai vinto o perso con i tuoi soldi.
@@ -3466,11 +3488,15 @@
       list.push({ day, d, i }); });
     const val = d => { const v = d.dataset.mine; if (v === '' || v === undefined) return '<span class="dv">–</span>'; const x = Math.round(Number(v) * 10) / 10, a = Math.abs(x);
       return `<span class="dv ${x > 0 ? 'pos' : x < 0 ? 'neg' : ''}">${x > 0 ? '+' : x < 0 ? '−' : ''}${num(a, a >= 100 ? 0 : 1)}</span>`; };
-    bar.innerHTML = list.map(({ day, d, i }) => { const dt0 = new Date(day + 'T12:00:00Z');
+    const strip = list.map(({ day, d, i }) => { const dt0 = new Date(day + 'T12:00:00Z');
       const wd = dt0.toLocaleDateString('it-IT', { weekday: 'short', timeZone: 'Europe/Rome' }).replace('.', ''), n = dt0.getUTCDate();
       if (!d) return `<span class="dchip vuoto" title="nessun segnale"><small>${esc(wd)}</small><b>${n}</b><span class="dv">–</span></span>`;
       return `<button class="dchip${d.open ? ' on' : ''}" onclick="jumpDay(${i})"><small>${esc(wd)}</small><b>${n}</b>${val(d)}</button>`; }).reverse().join('');
-    const on = bar.querySelector('.dchip.on');
+    // 31/12: uguale = non si tocca; cambiata = resta dov'era, e si sposta sul giorno solo se hai aperto un giorno diverso
+    if (bar.__h === strip) return; const first = bar.__h === undefined, was = bar.scrollLeft, onWas = bar.__on;
+    bar.innerHTML = strip; bar.__h = strip;
+    const on = bar.querySelector('.dchip.on'); bar.__on = on ? on.getAttribute('onclick') : null;
+    if (!first && bar.__on === onWas) { bar.scrollLeft = was; return; }
     requestAnimationFrame(() => { try { if (on) bar.scrollLeft = on.offsetLeft - bar.clientWidth + on.offsetWidth + 8; else bar.scrollLeft = bar.scrollWidth; } catch (e) { /* facoltativo */ } });
   }
   function jumpDay(i) {
@@ -3483,17 +3509,23 @@
     try {
       { const tb = $('todoBtn'); if (tb && sigTab !== 'archive') tb.style.display = 'none'; }
       if (sigTab === 'archive') return loadArchive(true);
+      // 31/12: arrivi dall'Archivio: via subito la lista di la' (prima restava a schermo finche' non arrivavano i dati)
+      if (el.__view === 'arch') { el.innerHTML = '<div class="sk box"></div>'; el.__view = null; }
+      // la mappa dell'IA e' un di piu' (fino a 5 secondi): non si aspetta, e si ridisegna solo se cambia qualcosa
+      const lm = JSON.stringify(learnMap); loadLearnMap().then(() => { if (JSON.stringify(learnMap) !== lm && curPage === 'signals' && sigTab !== 'archive') loadSignals(); });
       const allScope = sigScope === 'all';   // 8/12: segnali A e selezione B servono solo con il filtro "Tutte"
-      const [rows, it, bs] = await Promise.all([allScope ? getJson('/api/tracker/signals?status=pending') : [], getJson('/api/tracker/italia').catch(() => null), allScope ? getJson('/api/tracker/italia?s=B').catch(() => null) : null, loadLearnMap()]);
+      const [rows, it, bs] = await Promise.all([allScope ? getJson('/api/tracker/signals?status=pending') : [], getJson('/api/tracker/italia').catch(() => null), allScope ? getJson('/api/tracker/italia?s=B').catch(() => null) : null]);
       if (sigTab === 'archive') return;   // 27/12 (Christian: «anche l'archivio non esce subito»): hai gia' toccato Archivio, questa lista arrivava dopo e lo copriva
       const aHead = `<h4 class="sechead">Tutti i bookmaker <small class="muted">· strategia A, il test in corso</small></h4>`;
         const itPart = italiaTickets(it, `<h4 class="sechead">🇮🇹 Gli altri segnali <small class="muted">· non si giocano</small></h4>`, '<span class="chip it">IT</span>', '');
       if (sigScope === 'it' || sigScope === 'mine') {
-        el.innerHTML = itPart ? itPart
+        const h = itPart ? itPart
           : sigScope === 'mine' ? '<div class="empty">Nessun segnale sui tuoi siti per ora. Il CRM controlla ' + scanTxt() + '.</div>'
           : '<div class="empty">Nessun segnale sui bookmaker italiani in questa lista. Il CRM controlla le partite ' + scanTxt() + '. Per vedere anche le strategie di sola misura tocca “Tutte”.</div>';
-        paintDots(); return;
+        // 31/12 (Christian: «la sezione segnali sfarfalla»): se non e' cambiato niente la lista non si tocca
+        if (el.__view !== h || !el.firstElementChild) { el.innerHTML = h; el.__view = h; } paintDots(); return;
       }
+      el.__view = null;
       const itHtml = itPart
         + italiaTickets(bs && bs.strategy === 'B' ? bs : null, `<h4 class="sechead">Selezione B <small class="muted">· libri esteri, solo misura (non giocabili dall'Italia)</small></h4>`, '<span class="chip">B</span>', '')
         + (rows.length ? aHead : '');
@@ -3512,7 +3544,7 @@
           </div>
         </article>`).join('');
       paintDots();
-    } catch (e) { if (sigTab === 'archive') return; el.innerHTML = '<div class="empty">Non riesco a caricare i segnali: ' + esc(e.message) + '</div>'; }
+    } catch (e) { if (sigTab === 'archive') return; el.__view = null; el.innerHTML = '<div class="empty">Non riesco a caricare i segnali: ' + esc(e.message) + '</div>'; }
   }
 
   // Risultato a mano quando i file ufficiali non lo hanno ancora: si scrivono i gol sotto il nome della partita (casa, trasferta).
