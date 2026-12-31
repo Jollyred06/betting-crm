@@ -46,6 +46,7 @@ app.get('/api/status', (req, res) => {
 // un salvataggio cambia i numeri: via la copia pronta subito, e a risposta inviata le pagine principali si ripreparano da sole
 app.use('/api', (req, res, next) => {
   if (req.method === 'GET' || /auth-check/.test(req.path)) return next();
+  if (/^\/tracker\/push-open/.test(req.path) && Array.isArray((req.body || {}).seen)) return next();   // 31/12: «⭐ vista nel CRM» non cambia nessun numero: le copie pronte restano
   // 1° novembre 2026: una giocata, una non giocata o un risultato cambiano solo segnali e giocate. Si butta solo quello e si
   // riprepara solo quello, piu' tardi: prima si ricalcolava TUTTO subito e il server restava occupato per secondi (tocchi lenti).
   // 4/12: anche scalata (giocata, risultato, cassa), casse dei siti e cassa Kelly: prima buttavano TUTTO e ripreparavano tutto
@@ -103,6 +104,7 @@ app.listen(PORT, () => {
         // 14/12: anche al minuto 31 (la prima lettura del weekend e' alle 8:30; nelle altre ore la scansione dice "fuori dalla finestra")
         const [h, m] = fmt.format(new Date()).split(':').map(Number), slot = `${new Date().toDateString()} ${h}:${m >= 30 ? 30 : 0}`;
         if (((m >= 1 && m <= 4) || (m >= 31 && m <= 34)) && lastKick !== slot) { lastKick = slot; require('./routes/run').italiaInBackground(); }
+        require('./services/alerts').remind(pool).catch(e => console.warn('secondo avviso:', e.message));   // ⏰ 31/12
       } catch (e) { /* mai fermare il server */ }
     }, 30000).unref();
   }

@@ -619,6 +619,7 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   // l'avviso se un'idea e' pronta da decidere (al massimo ogni 3 ore)
   try { await require('./decisioni').refresh(pool, { nowMs }); } catch (e) { /* restano le ultime */ }
   require('./decisioni').notify(pool, { nowMs }).catch(e => console.warn('decisioni avviso:', e.message));
+  require('./gradini').notify(pool, { nowMs }).catch(e => console.warn('gradini avviso:', e.message));   // 📈 31/12
   try { golOut.bivioCarta = await require('./bivio').record(pool, mergedAll, c.myBooks, nowMs); } catch (e) { golOut.erroreBivio = e.message; }
   const good = reliable(mergedAll, c, nowMs);   // 26/12: solo quote fresche e credibili, come per ⭐ e 🎯
   // 🪜 la scalata (21/11): la giocata del giorno, fissata alla prima scansione che la trova

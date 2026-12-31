@@ -412,6 +412,8 @@
   .gtab { font-size:13.5px; } .gtab td, .gtab th { padding:5px 3px 5px 0; vertical-align:top; } .gtab td.tnum { font-size:13.5px; white-space:nowrap; }
   .orow.sigrow, .orow.wide { flex-wrap:wrap; row-gap:4px; align-items:center; } .orow.sigrow > .oq, .orow.wide > .oq { margin-left:auto; } .orow.sigrow > .om, .orow.wide > .om { order:3; flex:1 1 100%; } .orow.sigrow .vbadge { margin-top:2px; }
   .rinv { display:block; background:none; border:0; padding:8px 0 2px; font:inherit; font-size:13.5px; cursor:pointer; text-align:left; }
+  .grad { margin-top:10px; border-top:1px solid var(--line); padding-top:6px; } .grad > summary { font-size:14px; color:var(--muted); cursor:pointer; padding:6px 0; } .grad p { font-size:13px; margin:8px 0 0; }
+  .grow { display:grid; grid-template-columns:auto 1fr; gap:5px 10px; align-items:baseline; font-size:14px; padding:7px 0; } .grow small { text-align:right; font-size:13px; color:var(--muted); white-space:nowrap; } .grow small b { color:var(--ink); } .grow small b.pos { color:var(--ok); } .grow small b.neg { color:var(--bad); } .gbar { grid-column:1 / -1; order:3; height:6px; border-radius:6px; background:var(--line); overflow:hidden; } .gbar i { display:block; height:100%; background:var(--ok); border-radius:6px; }
   .opin { display:flex; flex-wrap:wrap; gap:0 10px; font-size:13px; line-height:1.45; color:var(--muted); margin-top:5px; } .prow2 > .opin { grid-column:2 / -1; margin-top:0; } .opin b, .prow2 .opin b { display:inline; margin:0; font-size:13px; } .opin .nb { white-space:nowrap; }
   .judges { margin:8px 0 0; font-size:13.5px; line-height:1.45; color:var(--muted); } .judges b { font-weight:700; }
   .twinup { margin:8px 0 0; padding:7px 10px; border-radius:10px; background:rgba(229,83,75,.12); border:1px solid rgba(229,83,75,.4); font-size:13.5px; line-height:1.35; }
@@ -1944,6 +1946,22 @@
     L.forEach((r, i) => { r.best = true; r.__ord = L.length > 1 ? i + 1 : 0; });
     return L;
   }
+  // 📈 31/12 (Christian: «vogliamo aumentare le scommesse?» → «Si» ai gradini): a che punto siamo. Le puntate non cambiano da sole (services/gradini.js)
+  function gradiniHtml(G, cash) {
+    if (!G || !G.need) return ''; const N = G.need, F = G.fatti || [], clvOk = G.clv != null && G.clv >= N.clv, L = [];
+    const bar = (v, t) => `<span class="gbar"><i style="width:${Math.max(3, Math.min(100, 100 * v / t))}%"></i></span>`;
+    if (!F.includes('star3')) L.push(G.stars >= N.stars && clvOk ? `<div class="grow ok"><span>✅ <b>Puoi passare le ⭐ al 3%</b></span><small>dimmelo e lo cambio</small></div>`
+      : `<div class="grow"><span>⭐ al 3%</span>${bar(G.stars, N.stars)}<small>giocate <b>${G.stars}</b> su ${N.stars}${G.clv != null ? ` · valore <b class="${clvOk ? 'pos' : 'neg'}">${pct(G.clv, 1)}</b>` : ''}</small></div>`);
+    if (!F.includes('small2')) L.push(cash >= N.cash ? `<div class="grow ok"><span>✅ <b>Puoi passare 🎈 e 🛡️ a 2 €</b></span><small>dimmelo e lo cambio</small></div>`
+      : `<div class="grow"><span>🎈 🛡️ a 2 €</span>${bar(cash, N.cash)}<small>cassa <b>${num(cash, 0)}</b> su ${num(N.cash, 0)} €</small></div>`);
+    return L.length ? `<details class="grad"${L.some(x => /grow ok/.test(x)) ? ' open' : ''}><summary>📈 Prossimi gradini</summary>${L.join('')}<p class="muted">Le puntate salgono solo quando li raggiungi e lo decidi tu (valore: tue quote contro la chiusura, serve +${N.clv}%).</p></details>` : '';
+  }
+  // ⏰ 31/12: le ⭐ che vedi nel CRM aperto non fanno partire il secondo avviso
+  const SEENK = new Set();
+  function markSeen(rows) {
+    try { if (document.hidden) return; const ks = rows.filter(r => r.event_id && r.selection).map(r => `${r.event_id}|${r.selection}`).filter(k => !SEENK.has(k)); if (!ks.length) return; ks.forEach(k => SEENK.add(k));
+      fetch('/api/tracker/push-open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen: ks }) }).catch(() => ks.forEach(k => SEENK.delete(k))); } catch (e) { /* facoltativo */ }
+  }
   async function loadOggi() {
     const el = $('oggi'); if (!el) return;
     try {
@@ -1968,6 +1986,7 @@
       if (d.budget && Number.isFinite(Number(b.balance))) BANK = Number(b.balance);
       const best = (d.best || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
       orderBest(best);
+      window.__BEST = best; markSeen(best);
       const todo = P && P.items ? P.items.filter(x => !x.rinvio && !['won', 'lost', 'void'].includes(x.result) && Date.parse(x.commence_time) < Date.now() - 150 * 60000) : [];
       // le giocate di oggi (anche finite) e quelle delle prossime partite, dalla prima che si gioca
       const romeDay = ms => new Date(ms).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }), today = romeDay(Date.now());
@@ -1991,7 +2010,7 @@
           <div class="ometa1 tnum">oggi <b class="${cls(dayP)}">${signedMoney(dayP)}</b>${b.dayCap ? ` · in gioco <b>${money(b.stakedToday || 0)}</b> su ${money(b.dayCap)}` : b.open ? ` · in gioco ${money(b.open)}` : ''}</div>
           ${periodLine(BCO && BCO.periodi)}
           <div class="ostop"><div class="ostopbar"><i style="width:${pos}%"></i></div><span>stop a ${money(b.stop)}</span></div>
-          ${b.real && b.balance >= 150 ? `<div class="ometa1">🎉 <b>Sui siti hai ${money(b.balance)}</b>: si può passare la scalata alla puntata fissa da 3 €. Dimmelo e la cambio.</div>` : ''}`; })()}
+          ${b.real ? gradiniHtml(P && P.gradini, b.balance) : ''}`; })()}
         </section>
         <div id="thermoBox">${(window.__P = P, thermoHtml())}</div>
         <section class="block">
@@ -3141,7 +3160,7 @@
   }
   if (typeof window !== 'undefined') {
     window.addEventListener('online', () => { obxFails = 0; obxFlush(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) obxFlush(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { obxFlush(); if (curPage === 'home') markSeen(window.__BEST || []); } });
     setTimeout(() => { obxBadge(); obxFlush(); }, 1500);
   }
   // ⚡ 18/12: dopo un salvataggio la pagina si aggiorna in 1-2 secondi con i dati nuovi (prima aspettava 10 secondi e poi il ricalcolo)

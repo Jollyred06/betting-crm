@@ -68,6 +68,7 @@ router.get('/played', async (req, res) => {
       pnlEur: r.result === 'won' ? (r.played_odd - 1) * r.played_stake : r.result === 'lost' ? -r.played_stake : r.result === 'void' ? 0 : null })); } catch (e) { out.pacchetto = []; }
     // ⚖️ 30/12 (Christian: «fare uscire i giudici su tutte le giocate»): un parere per partita, usato da Oggi e da Giocate
     try { out.pareri = await require('../services/pareri').pareri(pool, [...(out.items || []), ...out.scalata, ...out.doppie, ...out.pacchetto, ...out.colpaccio.flatMap(x => x.legs)]); } catch (e) { out.pareri = {}; }
+    try { out.gradini = await require('../services/gradini').status(pool, out.items); } catch (e) { out.gradini = null; }   // 📈 31/12
     res.json(out);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -246,7 +247,7 @@ router.post('/push-sub', async (req, res) => {
 });
 // 6/12: toccata una notifica (lo manda il service worker, che non ha la chiave): segna solo l'ora della prima apertura
 router.post('/push-open', async (req, res) => {
-  try { const r = await require('../services/alerts').markOpened(pool, (req.body || {}).tag); res.status(r.ok ? 200 : 400).json(r); } catch (err) { res.status(500).json({ error: err.message }); }
+  try { const A = require('../services/alerts'), b = req.body || {}, r = Array.isArray(b.seen) ? await A.markSeen(pool, b.seen) : await A.markOpened(pool, b.tag); res.status(r.ok ? 200 : 400).json(r); } catch (err) { res.status(500).json({ error: err.message }); }
 });
 // 🔍 6/12: controlla una quota (maggiorate): 1 credito odss, riusato per 20 minuti
 router.post('/check-odd', async (req, res) => {

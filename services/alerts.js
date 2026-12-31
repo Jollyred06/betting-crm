@@ -21,11 +21,13 @@ async function ensure(pool) {
   await pool.query('ALTER TABLE alerts_sent ADD COLUMN IF NOT EXISTS track_open BOOLEAN');
   await pool.query('ALTER TABLE alerts_sent ALTER COLUMN track_open SET DEFAULT TRUE');
   await pool.query('ALTER TABLE alerts_sent ADD COLUMN IF NOT EXISTS batch TEXT');   // 6/12: piu' segnali in una notifica sola
+  // ⏰ 31/12: secondo avviso. kind = 'play' (⭐) / 'sic' / 'svago'; info: dati per il testo; seen_at: ⭐ vista aprendo il CRM senza toccare l'avviso
+  await pool.query('ALTER TABLE alerts_sent ADD COLUMN IF NOT EXISTS kind TEXT, ADD COLUMN IF NOT EXISTS info JSONB, ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS seen_at TIMESTAMPTZ');
   ensured = true;
 }
 
 const isoOf = x => x == null ? null : x instanceof Date ? x.toISOString() : String(x);
-const KEY_RE = /^[^|\s]{1,160}\|(home|draw|away)$/, BATCH_RE = /^batch:[0-9a-z]{4,12}[ps]$/;
+const KEY_RE = /^[^|\s]{1,160}\|(home|draw|away)$/, BATCH_RE = /^batch:[0-9a-z]{4,12}[psc]$/;   // 31/12: anche 'c' (piu' 🎯 insieme: l'apertura non si registrava)
 /** Ora di invio e di apertura di ogni notifica, per chiave "event_id|selection". */
 async function alertTimes(pool) {
   try { await ensure(pool); return new Map((await pool.query('SELECT key, sent_at, opened_at, track_open FROM alerts_sent')).rows.map(r => [r.key, { sent: isoOf(r.sent_at), opened: isoOf(r.opened_at), tracked: r.track_open === true }])); }
@@ -38,6 +40,13 @@ async function markOpened(pool, key) {
   const q = BATCH_RE.test(key) ? await pool.query('UPDATE alerts_sent SET opened_at = NOW() WHERE batch = $1 AND opened_at IS NULL', [key])
     : await pool.query('UPDATE alerts_sent SET opened_at = NOW() WHERE key = $1 AND opened_at IS NULL', [key]);
   return { ok: true, updated: q.rowCount };
+}
+
+/** ⏰ 31/12: le ⭐ mostrate nel CRM aperto davanti a te: niente secondo avviso (l'ora di apertura dell'avviso resta un'altra cosa). */
+async function markSeen(pool, keys) {
+  const L = (Array.isArray(keys) ? keys : []).filter(k => typeof k === 'string' && KEY_RE.test(k)).slice(0, 30); if (!L.length) return { ok: false, error: 'chiave non valida' };
+  await ensure(pool);
+  return { ok: true, updated: (await pool.query('UPDATE alerts_sent SET seen_at = NOW() WHERE key = ANY($1) AND seen_at IS NULL', [L])).rowCount };
 }
 
 /** Puro: il testo della notifica per una scheda di getItalia. */
@@ -136,9 +145,11 @@ async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = 
     // 28/12 (Christian: «mica escono doppioni?»): gia' 1 € dal pacchetto e questa ⭐ vale 1 € (trovata a meno di 2 ore): niente da aggiungere, niente avviso
     if (Number(r.pkStake) >= 1 && (out.best || []).includes(r.id) && !r.sicPick && T(r.commence_time) - T(r.created_at || r.commence_time) < 2 * 3600000 && !require('./decisioni').flag('late2h')) continue;
     const key = `${r.event_id}|${r.selection}`;
-    const q = await pool.query('INSERT INTO alerts_sent (key) VALUES ($1) ON CONFLICT (key) DO NOTHING', [key]);
+    const kind = (out.best || []).includes(r.id) ? 'play' : sv.has(r.id) ? 'svago' : sf.has(r.id) ? 'sic' : 'play';
+    const info = { home: r.home, away: r.away, pick: r.pick, book: r.play ? r.play.book : r.book, min: Number(r.min_odd) || Number(r.play ? r.play.odd : r.odd) || null, ko: isoOf(r.commence_time) };
+    const q = await pool.query('INSERT INTO alerts_sent (key, kind, info) VALUES ($1, $2, $3) ON CONFLICT (key) DO NOTHING', [key, kind, JSON.stringify(info)]);
     if (!q.rowCount) continue;
-    ((out.best || []).includes(r.id) ? fresh.play : sv.has(r.id) ? fresh.svago : sf.has(r.id) ? fresh.sic : fresh.play).push({ r, key });
+    fresh[kind].push({ r, key });
   }
   // 6/12 (Christian: "me ne escono talmente tante che e' difficile giocarle tutte"): una sola notifica per scansione, in ordine di gioco
   let n = 0;
@@ -153,9 +164,42 @@ async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = 
       await pool.query('UPDATE alerts_sent SET batch = $1 WHERE key = ANY($2)', [tag, keys]);
     }
     const res = await push({ ...msg, tag, silent: mute, priority: mute ? 2 : 4 }, { env, http, pool });
+    if (res.sent && kind === 'play') remindUntil = Math.max(remindUntil, nowMs + (REMIND.beforeMin + 2) * 60000);
     if (res.sent) n += list.length; else await pool.query('DELETE FROM alerts_sent WHERE key = ANY($1)', [keys]).catch(() => null);   // riprova alla prossima
   }
   return n;
+}
+
+/**
+ * ⏰ 31/12 (Christian: «Si» al secondo avviso; idea del 7/12). Dal 22/11 sono uscite 71 ⭐ e ne ha giocate meta': 18 perse per la quota scesa,
+ * avvisi aperti in media dopo 13 minuti. Se dopo 4 minuti una ⭐ non e' stata aperta, vista nel CRM, giocata o segnata (e non e' iniziata), un
+ * solo promemoria con suono per tutte quelle rimaste. Mai dopo 12 minuti, mai due volte, mai per 🎯 🎈. Il server guarda ogni 30 secondi, ma
+ * interroga il database solo nei minuti dopo un avviso ⭐ (e dopo un riavvio).
+ */
+const REMIND = { afterMin: 4, beforeMin: 12 };
+let remindUntil = Date.now() + 14 * 60000;
+function reminderOf(infos) {
+  const IT = require('./teamIt').itTeam, L = infos.map(i => (typeof i === 'string' ? JSON.parse(i) : i) || {}), who = i => (i.pick === '1' ? IT(i.home) : i.pick === '2' ? IT(i.away) : 'pareggio');
+  const line = i => `${i.pick || ''} ${who(i)} · ${i.book || ''}${i.min ? ` · solo da ${n2(i.min)}` : ''}`;
+  return { title: L.length === 1 ? `⏰ ⭐ ancora da giocare: ${IT(L[0].home)} – ${IT(L[0].away)}` : `⏰ ${L.length} ⭐ ancora da giocare`,
+    message: `${L.slice(0, 5).map(line).join('\n')}${L.length > 5 ? `\n…e altre ${L.length - 5}` : ''}\nPiù aspetti, più la quota scende. Se è sotto il minimo, lasciala.` };
+}
+async function remind(pool, { nowMs = Date.now(), env = process.env, http = axios, force = false } = {}) {
+  if (!force && nowMs > remindUntil) return { promemoria: 0 };
+  await ensure(pool);
+  // segnate prima di mandare, in un colpo solo: mai due volte, anche se due giri partono insieme
+  const { rows } = await pool.query(`UPDATE alerts_sent a SET reminded_at = NOW()
+    WHERE a.kind = 'play' AND a.opened_at IS NULL AND a.seen_at IS NULL AND a.reminded_at IS NULL
+      AND a.sent_at <= to_timestamp($1::double precision / 1000) - INTERVAL '${REMIND.afterMin} minutes'
+      AND a.sent_at >= to_timestamp($1::double precision / 1000) - INTERVAL '${REMIND.beforeMin} minutes'
+      AND (a.info->>'ko') IS NOT NULL AND (a.info->>'ko')::timestamptz > to_timestamp($1::double precision / 1000)
+      AND NOT EXISTS (SELECT 1 FROM italia_signals s JOIN played_bets p ON p.signal_id = s.id WHERE s.event_id || '|' || s.selection = a.key)
+      AND NOT EXISTS (SELECT 1 FROM italia_signals s JOIN skipped_bets k ON k.signal_id = s.id WHERE s.event_id || '|' || s.selection = a.key)
+    RETURNING a.key, a.batch, a.info`, [nowMs]);
+  if (!rows.length) return { promemoria: 0 };
+  // stessa etichetta del primo: lo sostituisce nella tendina, suona di nuovo, e toccarlo segna l'apertura
+  const res = await push({ ...reminderOf(rows.map(r => r.info)), tag: rows[0].batch || rows[0].key, priority: 4 }, { env, http, pool });
+  return { promemoria: rows.length, sent: !!res.sent };
 }
 
 let lastTest = 0;
@@ -166,4 +210,4 @@ async function test({ env = process.env, http = axios, pool = null } = {}) {
   return push({ title: '🔔 Prova avvisi Betting CRM', message: 'Funziona! Quando esce una ⭐ o una 🅱️ ti arriva un messaggio come questo.', priority: 3 }, { env, http, pool });
 }
 
-module.exports = { cushion, batchMessageOf, FRAGILE, BATCH_RE, alertTimes, markOpened, KEY_RE, messageOf, push, fromItalia, test };
+module.exports = { REMIND, remind, reminderOf, markSeen, cushion, batchMessageOf, FRAGILE, BATCH_RE, alertTimes, markOpened, KEY_RE, messageOf, push, fromItalia, test };
