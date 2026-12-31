@@ -1198,7 +1198,7 @@
     const next = (P, A, I, AN) => { const b = $('anNext'), h = nextDecisions(itOf(P), A, I, AN); if (b && h) b.innerHTML = h; };
     Promise.all([pP, aP, nP]).then(([P, A, AN]) => { if (!box.dataset.ok2) next(P, A, null, AN); box.dataset.ok2 = '1'; iP.then(I => next(P, A, I, AN)); });
     try {
-      const [BC, P] = await Promise.all([get('casse-siti'), pP]);
+      const [BC, P] = await Promise.all([getCash().catch(() => null), pP]);
       const it = ((P && P.items) || []).filter(x => String(x.at || '') >= REAL_SINCE), dn = it.filter(x => x.result === 'won' || x.result === 'lost');
       const won = dn.filter(x => x.result === 'won').length, exp = dn.reduce((a, x) => a + (x.odd ? (x.expectedEur != null && x.stake ? (Number(x.expectedEur) / Number(x.stake) + 1) : 1) / Number(x.odd) : 0), 0);
       const cl = it.filter(x => x.clvPct != null), clv = cl.length ? cl.reduce((a, x) => a + Number(x.clvPct), 0) / cl.length : null;
@@ -1947,12 +1947,12 @@
   async function loadOggi() {
     const el = $('oggi'); if (!el) return;
     try {
-      const [d0, P0, A, C, BCO] = await Promise.all([getJson('/api/tracker/italia'), getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/advice').catch(() => null), getJson('/api/tracker/credits').catch(() => null), getJson('/api/tracker/casse-siti').catch(() => null)]);
+      const [d0, P0, A, C, BCO] = await Promise.all([getJson('/api/tracker/italia'), getJson('/api/tracker/played').catch(() => null), getJson('/api/tracker/advice').catch(() => null), getJson('/api/tracker/credits').catch(() => null), getCash().catch(() => null)]);
       const { d, P } = applyLocal(d0, P0);   // ⚡ 18/12: i salvataggi in coda (o appena confermati) si vedono subito
       (d.recent || []).forEach(adopt);
       if (Array.isArray(d.scanHours) && d.scanHours.length) SCAN_HOURS = d.scanHours;
       if (Array.isArray(d.myBooks) && d.myBooks.length) myBookNames = d.myBooks;
-      const b = d.budget || { start: 100, balance: 100, pnl: 0, stop: 60, playedToday: 0, maxPerDay: 5 }, ck = d.bestCheck; window.__BUD = b;
+      const b = applyBudget(d.budget, BCO) || { start: 100, balance: 100, pnl: 0, stop: 60, playedToday: 0, maxPerDay: 5 }, ck = d.bestCheck; window.__BUD = b;
       // 🎲 20/12 (Christian: «per priorità giornalmente» -> «prepara»): prima ⭐, 👑, 🎯; lo svago (🛡️ 🎰 🎈 📦) al massimo 3 € al giorno
       // e, se il tetto del giorno (10% della cassa) serve alle ⭐ e alle 🎯 ancora da giocare, si salta per primo
       const FUN = (() => { const dayR = x => x ? new Date(x).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }) : '', tdy = dayR(Date.now());
@@ -1965,7 +1965,7 @@
         const need = pend.reduce((a, r) => a + (Number(stakeFor(r, r.play ? r.play.book : r.book, r.play ? r.play.odd : r.odd)) || 0), 0);
         const capLeft = b.dayCap ? Number(b.dayCapLeft) || 0 : Infinity;
         return { today, cap, full: today >= cap - 1e-9, capLeft, skip: Number.isFinite(capLeft) && need > 0 && capLeft - need < 1 }; })();
-      if (d.budget && Number.isFinite(Number(d.budget.balance))) BANK = Number(d.budget.balance);
+      if (d.budget && Number.isFinite(Number(b.balance))) BANK = Number(b.balance);
       const best = (d.best || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
       orderBest(best);
       const todo = P && P.items ? P.items.filter(x => !x.rinvio && !['won', 'lost', 'void'].includes(x.result) && Date.parse(x.commence_time) < Date.now() - 150 * 60000) : [];
@@ -2120,7 +2120,7 @@
   async function loadContano() {
     try {
       // 26/12 (Christian: «la sezione giocate è un po' lenta»): giocate e valore si vedono appena arrivano, senza aspettare i saldi dei siti
-      const pP = getJson('/api/tracker/played').catch(() => null), pB = getJson('/api/tracker/casse-siti').catch(() => null);
+      const pP = getJson('/api/tracker/played').then(P => applyLocal(null, P).P).catch(() => null), pB = getCash().catch(() => null);
       if (!$('contano').querySelector('.ktiles')) { const P0 = await pP; if (P0 && !$('contano').querySelector('.ktiles')) contanoDraw(P0, null); }
       const [P, BC] = await Promise.all([pP, pB]);
       if (P) contanoDraw(P, BC); else if (!$('contano').querySelector('.ktiles')) $('contano').innerHTML = '<div class="empty">Conti non disponibili: riprova tra poco.</div>';   // mai «0 giocate» quando la lettura non riesce
@@ -2183,17 +2183,31 @@
     const v = Number(String($('sq_' + id).value).replace(',', '.')); if (!(v > 1)) { alert('Scrivi la quota a cui hai giocato, per esempio 1,96'); return; }
     const mn = Number($('sq_' + id).dataset.min) || 0;
     if (mn && v < mn && !confirm(`La quota ${num(v, 2)} è sotto la minima della scalata ${num(mn, 2)}: la giocata non avrebbe valore. Salvo lo stesso?`)) return;
-    if (!(await ensureKey())) return; btn.disabled = true; btn.textContent = 'Salvo…';
-    try { const r = await postRetry('/api/tracker/scalata/' + id + '/played', { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ odd: v, book: ($('sb_' + id) || {}).value || null }) });
-      const j = await r.json().catch(() => ({})); if (!r.ok) { alert('Non salvato: ' + (j.error || r.status)); btn.disabled = false; btn.textContent = 'Salva'; return; }
-      btn.parentNode.innerHTML = `✅ Giocata su <b>${esc(($('sb_' + id) || {}).value || '')}</b> a <b>${num(v, 2)}</b>`; memo.clear(); loadScalata(); }
-    catch (e) { alert('Errore di connessione: ' + e.message); btn.disabled = false; btn.textContent = 'Salva'; }
+    // 31/12: subito, come le altre (coda di invio): scheda, elenco e cassa cambiano al tocco
+    const S0 = lastOk.get('/api/tracker/scalata'), n = S0 && S0.next && Number(S0.next.id) === Number(id) ? S0.next : null, book = ($('sb_' + id) || {}).value || (n && n.book) || null, stake = n ? Number(((S0.steps || []).find(x => x.open) || {}).stake || S0.nextStake) : 0;
+    const again = n && Number(n.played_odd) > 1;   // correzione della quota: la cassa la ricalcola il server
+    btn.disabled = true;
+    const ok = await enqueue({ kind: 'scal-played', ref: id, url: '/api/tracker/scalata/' + id + '/played', body: { odd: v, book }, label: '👑 giocata',
+      patch: { odd: v, book, ...(n && !again && stake > 0 ? { list: 'scalata', play: { book, stake, ct: n.commence_time }, row: { scalata: true, played: true, id, event_id: n.event_id, league: n.league, home: n.home, away: n.away, selection: n.selection, commence_time: n.commence_time, book, odd: v, stake, at: new Date().toISOString(), result: null, score: null, pnlEur: null } } : {}) } });
+    if (!ok) btn.disabled = false;
+  }
+  /** La 👑 appena segnata si vede giocata prima della risposta del server. */
+  function applyScal(S) {
+    const fin = S && S.next && [...LOC.filter(x => x.until > Date.now()), ...OBX].some(x => x.kind === 'bet-end' && x.patch.list === 'scalata' && Number(x.ref) === Number(S.next.id)); if (fin) return { ...S, next: null, waiting: true };
+    const o = [...LOC.filter(x => x.until > Date.now()), ...OBX].filter(x => x.kind === 'scal-played').pop(); if (!o || !S || !S.next || Number(S.next.id) !== Number(o.ref)) return S;
+    return { ...S, next: { ...S.next, played_odd: o.patch.odd, book: o.patch.book || S.next.book } };
   }
   async function saveBookCash(k, btn) {
     // 29/11: se scrivi solo il versamento, il saldo resta quello attuale (la casella del saldo può restare vuota)
     const cur = (BOOKCASH && (BOOKCASH.books || []).find(b => b.key === k)) || {}, raw = $('bc_' + k).value, dep = String(($('bv_' + k) || {}).value || '');
     const v = raw === '' && dep !== '' && cur.saldo != null ? Number(cur.saldo) : Number(String(raw).replace(',', '.'));
     if (!(v >= 0) || (raw === '' && dep === '')) { alert('Scrivi il saldo in euro, per esempio 100'); return; }
+    const vs = Number(dep.replace(',', '.')) || 0;
+    if (!vs && cur.saldo != null) {   // 31/12: solo il saldo = subito (un versamento aspetta la conferma: non deve mai contare due volte)
+      const ds = cents(v - Number(cur.saldo)); btn.disabled = true;
+      if (await enqueue({ kind: 'cash-set', ref: k, url: '/api/tracker/casse-siti', body: { book: k, saldo: v, versato: 0 }, patch: { cash: { b: k, ds, dop: 0, dp: ds, st: 0 } }, label: 'Saldo ' + (cur.name || k) })) btn.textContent = '✅'; else btn.disabled = false;
+      return;
+    }
     if (!(await ensureKey())) return; btn.disabled = true;
     try { const r = await postRetry('/api/tracker/casse-siti', { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ book: k, saldo: v, versato: Number(String(($('bv_' + k) || {}).value || '0').replace(',', '.')) || 0 }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) { alert('Non salvato: ' + (j.error || r.status)); return; } btn.textContent = '✅'; memo.clear(); loadScalata(); refreshViews(); }
@@ -2203,7 +2217,7 @@
     const kb = $('kellyBox');
     try {
       // 26/12: tolta /italia dall'attesa: 3-4 secondi e non serviva a niente qui (cassa, puntata e 👑 arrivano subito)
-      const [S, BC, KC] = await Promise.all([getJson('/api/tracker/scalata'), getJson('/api/tracker/casse-siti').catch(() => null), getJson('/api/tracker/kelly-cal').catch(() => null)]);
+      const [S, BC, KC] = await Promise.all([getJson('/api/tracker/scalata').then(applyScal), getCash().catch(() => null), getJson('/api/tracker/kelly-cal').catch(() => null)]);
       const kcWas = KCAL; if (KC && Array.isArray(KC.bands)) { KCAL = KC; window.__KCAL = KC; }
       if (BC) { window.__BC = BC; const tb = $('thermoBox'); if (tb) tb.innerHTML = thermoHtml(); }
       BOOKCASH = BC;
@@ -2286,6 +2300,9 @@
     return scalataResult(id, 'open', btn);
   }
   async function scalataResult(id, result, btn) {
+    if (result === 'won' || result === 'lost') {   // 31/12: subito, come le altre
+      btn.disabled = true; if (!(await enqueue({ kind: 'bet-end', ref: id, url: '/api/tracker/scalata/' + id + '/result', body: { result }, patch: { list: 'scalata', result }, label: '👑 risultato' }))) btn.disabled = false; return;
+    }
     if (!(await ensureKey())) return; btn.disabled = true;
     try { const r = await postRetry('/api/tracker/scalata/' + id + '/result', { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ result }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) { alert('Non salvato: ' + (j.error || r.status)); return; } memo.clear(); await loadScalata(); }
@@ -2367,17 +2384,19 @@
   }
   async function pkResult(id, result, b) {
     if (!confirm(result === 'won' ? 'Segno la Svago del pacchetto come vinta?' : 'Segno la Svago del pacchetto come persa?')) return;
-    if (!(await ensureKey())) return; b.disabled = true;
-    try { const r = await postRetry(`/api/tracker/pacchetto/${id}/result`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ result }) });
-      const j = await r.json().catch(() => ({})); if (r.ok) softRefresh(); else { b.disabled = false; alert(j.error || 'Non salvata, riprova'); } } catch (e) { b.disabled = false; }
+    b.disabled = true; if (!(await enqueue({ kind: 'bet-end', ref: id, url: `/api/tracker/pacchetto/${id}/result`, body: { result }, patch: { list: 'pacchetto', result }, label: 'Pacchetto: risultato' }))) b.disabled = false;
   }
+  // 31/12: la riga per l'elenco delle giocate e il movimento di cassa di 📦 🛡️ 🎰 (1 €)
+  const colpNow = id => { const d = lastOk.get('/api/tracker/italia'), C = d && d.colpaccio && d.colpaccio.today; return C && Number(C.id) === Number(id) ? { ...C, commence_time: new Date(Math.max(...(C.legs || []).map(l => Date.parse(l.commence_time)))).toISOString() } : null; };
+  const playPatch = (list, x, more) => { if (!x) return {}; const book = x.bookName || ({ '888sport_it': '888sport', eurobet: 'Eurobet', goldbet: 'Goldbet', snai: 'Snai' })[x.book] || x.book, kind = { pacchetto: 'pacchetto', doppie: 'doppia', colpaccio: 'colpaccio' }[list];
+    return { list, play: { book, stake: 1, ct: x.commence_time }, row: { kind, id: x.id, event_id: x.event_id, league: x.league, home: x.home, away: x.away, book, odd: Number(x.odd), stake: 1, at: new Date().toISOString(), commence_time: x.commence_time, score: null, result: null, pnlEur: null, ...(x.legs ? { legs: x.legs.map(l => ({ ...l, result: null })) } : {}), ...more } }; };
   async function pkPlayed(id, b) {
     const o = ($('pko_' + id) || {}).value; if (!o) { alert('Scrivi la quota che hai trovato sul sito'); return; }
     const ov = Number(String(o).replace(',', '.')), x = PKBY[id];
     if (!(ov >= 1.01)) { alert('Scrivi la quota trovata sul sito, per esempio 1,85'); return; }
     if (x && Number(x.min_odd) && ov < Number(x.min_odd)) { alert(`Quota sotto la minima ${num(x.min_odd, 2)}: meglio saltarla`); return; }
     // ⚡ 18/12: subito sulla pagina, il salvataggio parte dietro le quinte (coda)
-    if (await enqueue({ kind: 'pk-played', ref: id, url: `/api/tracker/pacchetto/${id}/played`, body: { odd: o }, patch: { odd: ov }, label: 'Pacchetto: giocata' })) { b.disabled = true; b.textContent = '✅ Segnata'; }
+    if (await enqueue({ kind: 'pk-played', ref: id, url: `/api/tracker/pacchetto/${id}/played`, body: { odd: o }, patch: { odd: ov, ...playPatch('pacchetto', x, { odd: ov, pick: x && x.pick, selection: x && x.selection }) }, label: 'Pacchetto: giocata' })) { b.disabled = true; b.textContent = '✅ Segnata'; }
   }
   async function pkSkip(id, b) {
     if (await enqueue({ kind: 'pk-skip', ref: id, url: `/api/tracker/pacchetto/${id}/skip`, body: {}, label: 'Pacchetto: non giocata' })) { b.disabled = true; b.textContent = '🚫 Saltata'; }
@@ -2419,13 +2438,11 @@
     const ov = Number(String(o).replace(',', '.')), x = DCBY[id];
     if (!(ov >= 1.01)) { alert('Scrivi la quota trovata sul sito, per esempio 1,35'); return; }
     if (x && ov < dcMin(x) && !confirm(`La quota ${num(ov, 2)} è sotto la minima ${num(dcMin(x), 2)}. Salvo lo stesso?`)) return;
-    if (await enqueue({ kind: 'dc-played', ref: id, url: `/api/tracker/doppia/${id}/played`, body: { odd: o }, patch: { odd: ov }, label: 'Doppia chance: giocata' })) { b.disabled = true; b.textContent = '✅ Segnata'; }
+    if (await enqueue({ kind: 'dc-played', ref: id, url: `/api/tracker/doppia/${id}/played`, body: { odd: o }, patch: { odd: ov, ...playPatch('doppie', x, { odd: ov, dc: x && x.dc }) }, label: 'Doppia chance: giocata' })) { b.disabled = true; b.textContent = '✅ Segnata'; }
   }
   async function dcResult(id, result, b) {
     if (!confirm(result === 'won' ? 'Segno la doppia chance come vinta?' : 'Segno la doppia chance come persa?')) return;
-    if (!(await ensureKey())) return; b.disabled = true;
-    try { const r = await postRetry(`/api/tracker/doppia/${id}/result`, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ result }) });
-      const j = await r.json().catch(() => ({})); if (r.ok) softRefresh(); else { b.disabled = false; alert(j.error || 'Non salvata, riprova'); } } catch (e) { b.disabled = false; }
+    b.disabled = true; if (!(await enqueue({ kind: 'bet-end', ref: id, url: `/api/tracker/doppia/${id}/result`, body: { result }, patch: { list: 'doppie', result }, label: 'Doppia chance: risultato' }))) b.disabled = false;
   }
   // 12/12 (Christian: Al-Saqer – Al-Zulfi rinviata a lunedì): rinviata o rimborsata dal sito -> non conta, la puntata torna sul sito.
   // Se il sito la tiene valida, non toccare niente: si chiude col risultato del giorno nuovo.
@@ -2510,7 +2527,7 @@
       ${acts}${hist}</details>`;
   }
   async function colpPlayed(id, b) {
-    if (await enqueue({ kind: 'colp-played', ref: id, url: `/api/tracker/colpaccio/${id}/played`, body: { stake: 1 }, label: 'Doppietta: giocata' })) { b.disabled = true; b.textContent = '✅ Segnato: in bocca al lupo!'; }
+    if (await enqueue({ kind: 'colp-played', ref: id, url: `/api/tracker/colpaccio/${id}/played`, body: { stake: 1 }, patch: playPatch('colpaccio', colpNow(id), {}), label: 'Doppietta: giocata' })) { b.disabled = true; b.textContent = '✅ Segnato: in bocca al lupo!'; }
   }
   async function colpSkip(id, b) {
     if (await enqueue({ kind: 'colp-skip', ref: id, url: `/api/tracker/colpaccio/${id}/skip`, body: {}, label: 'Doppietta: non giocata' })) { b.disabled = true; }
@@ -2913,14 +2930,9 @@
     const pl = { book, odd }; if (r) r.played = pl;
     optimistic.set(id, { played: pl });
     box.innerHTML = `<div class="played">✅ Giocata a <b>${num(odd, 2)}</b> su ${esc(book)}</div>`;   // subito, prima di tutto il resto
-    refreshViews();
-    try {
-      const res = await postRetry('/api/tracker/played/' + id, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ book, odd, stake }) });
-      const d = await res.json().catch(() => ({}));
-      if (res.status === 401) lock();
-      if (!res.ok) { optimistic.delete(id); if (r) r.played = null; refreshViews(); alert(res.status === 401 ? 'La chiave non è più valida: riprova.' : 'Giocata non salvata: ' + (d.error || 'errore ' + res.status)); return; }
-      softRefresh();
-    } catch (e) { optimistic.delete(id); if (r) r.played = null; refreshViews(); alert('Giocata non salvata (connessione): ' + e.message); }
+    // 31/12: nella coda come tutto il resto: resta salvata nel telefono anche senza rete, e la cassa si muove subito
+    const row = r ? { id: null, signalId: id, event_id: r.event_id, league: r.league, at: new Date().toISOString(), home: r.home, away: r.away, selection: r.selection, commence_time: r.commence_time, book, odd, stake, signalOdd: Number(r.odd) || null, clvPct: null, expectedEur: null, result: null, score: null, pnlEur: null } : null;
+    await enqueue({ kind: 'sig-played', ref: id, url: '/api/tracker/played/' + id, body: { book, odd, stake }, patch: { list: 'items', row, play: { book, stake, ct: r ? r.commence_time : null } }, label: r ? `Giocata ${r.home} – ${r.away}` : 'Giocata' });
   }
   // 🚫 NON GIOCATA: il motivo serve a sapere quante occasioni si riescono davvero a giocare (senza, i numeri sembrano migliori)
   const SKIP_LABELS = { quota: '📉 Quota scesa', trovata: '🔍 Partita non trovata', tempo: '⏰ Non avevo tempo' };
@@ -2955,7 +2967,9 @@
     if (r[k] && r[k] !== o[k]) optimistic.delete(r.id);   // il server l'ha registrata: da qui valgono i suoi dati
     else r[k] = o[k];
   }
-  function refreshViews() { preferStale = true; try { if (curPage === 'home') loadOggi(); else loadSignals(); } finally { setTimeout(() => { preferStale = false; }, 0); } }
+  // 31/12: insieme alla pagina anche la cassa (saldi dei siti, 👑); in Giocate si ridisegna Giocate, non i Segnali
+  const pageNow = () => { if (curPage === 'home') loadOggi(); else if (curPage === 'bankroll') loadBankroll(); else loadSignals(); try { loadScalata(); } catch (e) { /* facoltativo */ } };
+  function refreshViews() { preferStale = true; try { pageNow(); } finally { setTimeout(() => { preferStale = false; }, 0); } }
   // dopo un salvataggio la scheda cambia subito; i numeri completi (lista ⭐, budget) si rinfrescano da soli qualche secondo dopo,
   // quando il server ha gia' ripreparato le pagine
   const SKIP_TEXT = { quota: 'quota scesa', trovata: 'partita non trovata', tempo: 'non avevo tempo' };
@@ -2989,6 +3003,14 @@
         const r = C.legs.map(l => l.result); C.result = r.includes('lost') ? 'lost' : r.every(x => x === 'won') ? 'won' : null; } };
     for (const o of L) {
       const pend = !o.done;
+      // 31/12: la giocata appena segnata entra subito anche nell'elenco delle giocate (Oggi e Giocate)
+      if (P && o.patch && o.patch.row) { const [ls, row] = [o.patch.list, o.patch.row], A = P[ls] || (P[ls] = []);
+        const same = y => ls === 'items' ? Number(y.signalId) === Number(row.signalId) : Number(y.id) === Number(row.id), old = A.find(same);
+        if (!old) { A.unshift({ ...row, __pend: pend }); if (ls === 'items') P.count = (P.count || 0) + 1; } else if (ls === 'scalata' && !old.played) Object.assign(old, row, { __pend: pend }); }
+      if (P && (o.kind === 'man-sig' || o.kind === 'man-ev') && o.patch.sc) { const ref = o.kind === 'man-sig' ? (P.items || []).find(y => Number(y.signalId) === Number(o.ref)) : [...(P.items || []), ...(P.pacchetto || []), ...(P.doppie || []), ...(P.scalata || []), ...(P.colpaccio || []).flatMap(x => x.legs || [])].find(y => String(y.event_id) === String(o.ref));
+        const m = ref ? { event_id: ref.event_id, home: ref.home, away: ref.away, commence_time: ref.commence_time } : null; settleAll(P, m, o.patch.sc, pend); if (m && d) spread(m, o.patch.sc, pend); }
+      if (P && o.kind === 'bet-end') { const x = (P[o.patch.list] || []).find(y => Number(y.id) === Number(o.ref)); if (isOpenBet(x)) { const mv = mvEnd(x, o.patch.result); x.result = o.patch.result; x.pnlEur = mv.dp; x.__pend = pend; }
+        const y = o.patch.list === 'doppie' ? D && (D.mine || []).find(z => Number(z.id) === Number(o.ref)) : null; if (y && !y.result) { y.result = o.patch.result; y.__pend = pend; } }
       if (o.kind === 'pk-played' || o.kind === 'pk-skip') {
         const x = K && (K.today || []).find(y => Number(y.id) === Number(o.ref)); if (!x || x.played_stake > 0) continue;
         if (o.kind === 'pk-skip') x.skipped = true;
@@ -3017,6 +3039,72 @@
     }
     return { d, P };
   }
+  // 💶 31/12 (Christian: «quando segno una partita vorrei che salvi subito, e subito anche la cassa»): ogni salvataggio in coda porta con se'
+  // i suoi movimenti di cassa (mv) e i saldi letti in quel momento (base). La cassa a schermo = quella del server + i movimenti che il server
+  // non ha ancora: si riconoscono confrontando il saldo arrivato con quelli attesi dopo ogni passo, cosi' un movimento non conta mai due volte.
+  const cents = x => Math.round(Number(x || 0) * 100) / 100;
+  const isOpenBet = x => x && !x.result && !x.rinvio && Number(x.stake) > 0;
+  const inDay = k => !['pacchetto', 'doppia', 'colpaccio'].includes(k);   // «in gioco» di Oggi (tetto del giorno) conta segnali e 👑, come il server
+  const mvPlay = (book, stake, ct, kind) => ({ b: bookNorm(book), ds: -stake, dop: stake, dp: 0, st: inDay(kind) ? stake : 0, ct });
+  const mvEnd = (x, res) => { const st = Number(x.stake), o = Number(x.odd); return { b: bookNorm(x.book), ds: res === 'won' ? st * o : 0, dop: -st, dp: res === 'won' ? st * (o - 1) : -st, st: inDay(x.kind) ? -st : 0, ct: x.commence_time, end: res }; };
+  const sameMatch = (a, b) => a && b && a.home === b.home && a.away === b.away && Math.abs(Date.parse(a.commence_time) - Date.parse(b.commence_time)) < 84 * 3600000;
+  const signX = x => x.pick || SELSIGN[x.selection];
+  /** Il risultato sc su tutte le giocate aperte della partita m (segnali, 📦, 🛡️, 👑, 🎰): le chiude in P e torna i movimenti di cassa. */
+  function settleAll(P, m, sc, pend) {
+    const s1 = signOf(sc), out = []; if (!P || !m || !s1) return out;
+    const hit = x => (m.event_id && x.event_id && String(x.event_id) === String(m.event_id)) || sameMatch(x, m);
+    const end = (x, res) => { out.push(mvEnd(x, res)); x.result = res; x.pnlEur = res === 'won' ? (Number(x.odd) - 1) * Number(x.stake) : -Number(x.stake); x.__pend = pend; };
+    for (const x of [...(P.items || []), ...(P.pacchetto || []), ...(P.scalata || []).filter(y => y.played)]) if (isOpenBet(x) && hit(x)) { end(x, signX(x) === s1 ? 'won' : 'lost'); x.score = sc; }
+    for (const x of P.doppie || []) if (isOpenBet(x) && hit(x)) { end(x, String(x.dc).includes(s1) ? 'won' : 'lost'); x.score = sc; }
+    for (const x of P.colpaccio || []) if (isOpenBet(x) && (x.legs || []).some(hit)) { for (const l of x.legs) if (!l.result && hit(l)) l.result = l.pick === s1 ? 'won' : 'lost';
+      const r = x.legs.map(l => l.result); if (r.includes('lost')) end(x, 'lost'); else if (r.every(z => z === 'won')) end(x, 'won'); }
+    return out;
+  }
+  function pendingMv(L, base, val, eq, add) {   // i movimenti non ancora contenuti nel valore del server
+    let st = base, k = -1; if (base != null) { if (eq(st, val)) k = 0; L.forEach((m, i) => { st = add(st, m); if (eq(st, val)) k = i + 1; }); }
+    return k >= 0 ? L.slice(k) : L.filter(m => !m.done);
+  }
+  const queued = () => [...LOC.filter(x => x.until > Date.now()), ...OBX].filter(o => Array.isArray(o.mv) && o.mv.length);
+  function applyMoney(B0) {
+    const Q = queued(); if (!B0 || !Array.isArray(B0.books) || !Q.length) return B0;
+    const B = JSON.parse(JSON.stringify(B0)), today = t => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), td = today(Date.now());
+    const wd = (new Date(td + 'T12:00:00Z').getUTCDay() + 6) % 7, mon = new Date(Date.parse(td + 'T12:00:00Z') - wd * 86400000).toISOString().slice(0, 10);
+    let dp = 0, ds = 0, dd = 0;
+    for (const bk of B.books) { if (bk.saldo == null) continue;
+      const L = Q.flatMap(o => o.mv.filter(m => m.b === bk.key).map(m => ({ ...m, done: !!o.done }))); if (!L.length) continue;
+      const first = Q.find(o => o.mv.some(m => m.b === bk.key)), b0 = first.base && first.base[bk.key];
+      for (const m of pendingMv(L, b0 || null, { s: bk.saldo, o: bk.open || 0 }, (a, v) => Math.abs(a.s - v.s) < 0.006 && Math.abs(a.o - v.o) < 0.006, (a, x) => ({ s: a.s + x.ds, o: a.o + x.dop }))) {
+        bk.saldo = cents(bk.saldo + m.ds); bk.open = cents((bk.open || 0) + m.dop); ds += m.ds; dp += m.dp;
+        if (m.end && bk.pnl != null) bk.pnl = cents(bk.pnl + m.dp);
+        if (m.end && B.periodi && m.ct) { const day = today(m.ct), put = x => { if (x) { x.n++; if (m.end === 'won') x.won++; x.pnl = cents(x.pnl + m.dp); } };
+          if (day === td) put(B.periodi.today); if (day >= mon && day <= td) put(B.periodi.week); if (day.slice(0, 7) === td.slice(0, 7)) put(B.periodi.month); }
+      } }
+    B.total = cents(B.total + ds); B.realPnl = cents(B.realPnl + dp); return B;
+  }
+  /** La cassa del server con sopra i salvataggi appena fatti: la usano tutte le pagine. */
+  const getCash = () => getJson('/api/tracker/casse-siti').then(applyMoney);
+  /** Budget di Oggi: saldo e guadagno dalla cassa aggiornata, «in gioco» con le giocate appena segnate o chiuse. */
+  function applyBudget(b, BC) {
+    if (!b) return b; const Q = queued(), o = { ...b };
+    if (b.real && BC && BC.realPnl != null && BC.deposited != null) { o.pnl = BC.realPnl; o.balance = cents(BC.deposited + BC.realPnl); }
+    if (Q.length && b.stakedToday != null) { const L = Q.flatMap(q => q.mv.filter(m => m.st).map(m => ({ ...m, done: !!q.done }))), f = Q.find(q => q.baseSt != null);
+      for (const m of pendingMv(L, f ? f.baseSt : null, Number(b.stakedToday), (a, v) => Math.abs(a - v) < 0.006, (a, x) => a + x.st)) o.stakedToday = Math.max(0, cents(o.stakedToday + m.st));
+      if (b.dayCap) o.dayCapLeft = Math.max(0, cents(b.dayCap - o.stakedToday)); }
+    return o;
+  }
+  /** I movimenti di un salvataggio, calcolati quando si tocca (con le giocate gia' in coda applicate). */
+  function movesOf(o) {
+    try {
+      const p = o.patch || {};
+      if (p.cash) return [p.cash];
+      if (p.play) return [mvPlay(p.play.book, Number(p.play.stake), p.play.ct, p.row && p.row.kind)];
+      const P0 = lastOk.get('/api/tracker/played'), P = P0 ? (() => { const c = JSON.parse(JSON.stringify(P0)); return applyLocal(null, c).P; })() : null; if (!P) return [];
+      if (o.kind === 'man-sig' || (o.kind === 'man-ev' && p.sc)) { const all = [...(P.items || []), ...(P.pacchetto || []), ...(P.doppie || []), ...(P.scalata || []), ...(P.colpaccio || []).flatMap(x => x.legs || [])];
+        const m = o.kind === 'man-sig' ? (P.items || []).find(x => Number(x.signalId) === Number(o.ref)) : all.find(x => String(x.event_id) === String(o.ref)); return settleAll(P, m, p.sc, true); }
+      if (o.kind === 'bet-end') { const x = (P[p.list] || []).find(y => Number(y.id) === Number(o.ref)); return isOpenBet(x) ? [mvEnd(x, p.result)] : []; }
+    } catch (e) { /* la cassa arriva dal server */ }
+    return [];
+  }
   function obxBadge() {
     let el = document.getElementById('obxPill');
     if (!OBX.length) { if (el) el.remove(); return; }
@@ -3036,6 +3124,7 @@
         if (r && r.status === 401) { lock(); alert('La chiave non è più valida: inseriscila di nuovo e il salvataggio riparte.'); break; }
         if (r && r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) {   // rifiutato: si toglie e la riga torna com'era
           const j = await r.json().catch(() => ({})); OBX.shift(); obxSave(); changed = true;
+          if (o.kind === 'sig-played') { optimistic.delete(Number(o.ref)); if (sigById[o.ref]) sigById[o.ref].played = null; }
           alert(`Non salvato: ${o.label || 'salvataggio'}\n${j.error || 'errore ' + r.status}`); continue;
         }
         obxFails++; obxTimer = setTimeout(obxFlush, Math.min(60000, 1000 * 2 ** Math.min(obxFails, 6))); break;   // rete o server: si riprova
@@ -3045,7 +3134,9 @@
   }
   async function enqueue(o) {
     if (!(await ensureKey())) return false;
-    OBX.push({ ...o, at: Date.now() }); obxSave(); obxBadge(); refreshViews(); obxFlush();
+    const BC = lastOk.get('/api/tracker/casse-siti'), IT = lastOk.get('/api/tracker/italia');
+    const op = { ...o, at: Date.now(), mv: movesOf(o), base: BC && BC.books ? Object.fromEntries(BC.books.filter(b => b.saldo != null).map(b => [b.key, { s: Number(b.saldo), o: Number(b.open) || 0 }])) : null, baseSt: IT && IT.budget && IT.budget.stakedToday != null ? Number(IT.budget.stakedToday) : null };
+    OBX.push(op); obxSave(); obxBadge(); refreshViews(); obxFlush();
     return true;
   }
   if (typeof window !== 'undefined') {
@@ -3054,7 +3145,7 @@
     setTimeout(() => { obxBadge(); obxFlush(); }, 1500);
   }
   // ⚡ 18/12: dopo un salvataggio la pagina si aggiorna in 1-2 secondi con i dati nuovi (prima aspettava 10 secondi e poi il ricalcolo)
-  function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(() => { forceUntil = Date.now() + 6000; staleTry.clear(); memo.clear(); if (curPage === 'home') loadOggi(); else loadSignals(); }, 250); }
+  function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(() => { forceUntil = Date.now() + 6000; staleTry.clear(); memo.clear(); pageNow(); }, 250); }
   async function undoSkip(sid) {
     if (!sid) { alert('Un attimo: sto ancora salvando.'); return; }
     if (!(await ensureKey())) return;
@@ -3072,8 +3163,8 @@
     loadContano(); loadPlayed();
   }
   async function loadPlayed() {
-    const bcP = getJson('/api/tracker/casse-siti').catch(() => null);   // 31/12: i soldi veri sono i saldi dei siti
-    let d; try { d = await getJson('/api/tracker/played'); } catch (e) { $('playedBox').innerHTML = '<div class="empty">Giocate non disponibili: ' + esc(e.message) + '</div>'; return; }
+    const bcP = getCash().catch(() => null);   // 31/12: i soldi veri sono i saldi dei siti
+    let d; try { d = applyLocal(null, await getJson('/api/tracker/played')).P; } catch (e) { $('playedBox').innerHTML = '<div class="empty">Giocate non disponibili: ' + esc(e.message) + '</div>'; return; }
     if (!d.count) { $('playedBox').innerHTML = '<div class="empty">Nessuna giocata ancora. Quando giochi un segnale, tocca <b>✍️ Ho giocato</b> sulla sua scheda (Segnali) e scrivi quota e bookmaker.</div>'; return; }
     const sel = { home: '1', draw: 'X', away: '2' };
     // 5/12 (Christian: "perche' i due valori non coincidono?"): qui contavano anche le giocate di prova (91 invece di 51) e la vecchia
@@ -3124,7 +3215,7 @@
     const rowOf = x => { if (x.kind === 'doppia' || x.kind === 'colpaccio' || x.kind === 'pacchetto' || x.kind === 'scalata') return rowX(x);
       const past = Date.parse(x.commence_time) < Date.now(), fin = x.result === 'won' || x.result === 'lost' || x.result === 'void';
       const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : x.rinvio ? '⏸️' : '⏳';
-      return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel[x.selection] || ''} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.clvPct != null ? ` · <span class="${cls(x.clvPct)}">${pct(x.clvPct, 1)}</span>` : ''}${x.score ? ' · ' + esc(x.score) : ''} <button class="pedbtn" aria-label="modifica" onclick="const e=this.closest('.pm').querySelector('.pedit');e.hidden=!e.hidden">✏️</button></small><div class="pedit" hidden>${past ? resEdit(x.signalId, x.home, x.away, fin) : ''}<button class="linkbtn" onclick="deletePlay(${x.id})">🗑️ Cancella giocata</button></div></div>
+      return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">${sel[x.selection] || ''} · ${esc(x.book)} ${num(x.odd, 2)} · ${money(x.stake)}${x.clvPct != null ? ` · <span class="${cls(x.clvPct)}">${pct(x.clvPct, 1)}</span>` : ''}${x.score ? ' · ' + esc(x.score) : ''} <button class="pedbtn" aria-label="modifica" onclick="const e=this.closest('.pm').querySelector('.pedit');e.hidden=!e.hidden">✏️</button></small><div class="pedit" hidden>${past ? resEdit(x.signalId, x.home, x.away, fin) : ''}${x.id ? `<button class="linkbtn" onclick="deletePlay(${x.id})">🗑️ Cancella giocata</button>` : '<small class="muted">🕒 sto salvando</small>'}</div></div>
         <b class="pr ${x.pnlEur !== null ? cls(x.pnlEur) : 'muted'}">${x.pnlEur !== null ? signedMoney(x.pnlEur) : ''}</b>${opinLine(PARG[x.event_id], sel[x.selection] || '', x)}</div>`; };
     const dayHtml = g => { const dn2 = g.xs.filter(x => x.result === 'won' || x.result === 'lost'), w2 = dn2.filter(x => x.result === 'won').length, pl2 = dn2.reduce((a2, x) => a2 + Number(x.pnlEur || 0), 0);
       return `<h4 class="dayh">${esc(g.k)} <small class="muted tnum">· ${g.xs.length} ${g.xs.length === 1 ? 'giocata' : 'giocate'}${dn2.length ? ` · ${w2} ${w2 === 1 ? 'vinta' : 'vinte'} su ${dn2.length}, <span class="${cls(pl2)}">${signedMoney(pl2)}</span>` : ''}</small></h4>${g.xs.map(rowOf).join('')}`; };
@@ -3227,6 +3318,14 @@
     if (!voided && (!ok(a.value) || !ok(b.value))) { alert('Scrivi i gol di tutte e due le squadre (numeri), per esempio 2 e 1. Se la partita non si è giocata, tocca "rinviata o annullata".'); return; }
     const hg = Number(a.value), ag = Number(b.value);
     if (!confirm(voided ? name + '\nSegno la partita come rinviata o annullata? Non conterà né come vinta né come persa (la giocata viene rimborsata).' : name + ' ' + hg + '-' + ag + '\nSalvo questo risultato (90 minuti)?')) return;
+    // 31/12: il risultato di una giocata ancora aperta entra subito (giocate e cassa); le correzioni e le rinviate aspettano il server
+    const Pn = lastOk.get('/api/tracker/played'), mineOpen = Pn && ((applyLocal(null, Pn).P || {}).items || []).some(x => Number(x.signalId) === id && isOpenBet(x));
+    if (!voided && mineOpen) {
+      const sc = hg + '-' + ag; btn.disabled = true;
+      if (!(await enqueue({ kind: 'man-sig', ref: id, url: '/api/tracker/italia/' + id + '/result', body: { homeGoals: hg, awayGoals: ag }, patch: { sc }, label: 'Risultato ' + name }))) { btn.disabled = false; return; }
+      if (!box.closest('#playedBox') && box.isConnected) { box.hidden = true; box.previousElementSibling.textContent = '✅ salvato ' + sc; }
+      return;
+    }
     if (!(await ensureKey())) return;
     btn.disabled = true;
     try {
