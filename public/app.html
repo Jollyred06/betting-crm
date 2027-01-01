@@ -1185,7 +1185,7 @@
       ${li('🛡️', '<b>Doppia chance</b>: una al giorno (due nei feriali, nel pacchetto), la più probabile (almeno 2 su 3), da quota 1,30; si accetta fino al 3% sotto la quota giusta (in media 3 centesimi per euro: è svago); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
       ${li('👑', '<b>La più sicura di oggi</b> (scalata): una al giorno, la favorita più probabile a quota 1,40–2,00 con valore dal 3%, mai il pareggio. Paroli 2 → 4 → 8 €: dopo una vinta sali, dopo 3 vinte di fila incassi e riparti da 2, dopo una persa torni a 2.')}
       ${li('🎰', '<b>Doppietta</b> (era il Colpaccio): sabato e domenica, una multipla delle 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito, solo se esce almeno 50 volte su 100; 1 €, massimo 15 € di perdita al mese.')}
-      ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno (15% sabato e domenica), compresa la 👑; freno al 7% della cassa perso nel giorno e al 10% nella settimana, con tutte le giocate vere e anche per la 👑 (il gradino resta dov\'è); stop al 45% del versato. Tutto si adatta alla cassa. Puntate sempre in euro interi, uguali su tutti i siti.')}
+      ${li('🔒', '<b>Protezioni</b>: al massimo il 10% della cassa in gioco al giorno (15% sabato e domenica), compresa la 👑; freno al 7% della cassa perso nel giorno e al 10% nella settimana, con tutte le giocate vere e anche per la 👑 (il gradino resta dov\'è); stop totale se la cassa scende del 40% dal suo massimo (sale con la cassa, non scende mai sotto il 45% del versato). Tutto si adatta alla cassa. Puntate sempre in euro interi, uguali su tutti i siti.')}
       ${li('⛔', '<b>Mai</b>: pareggi e sfavorite (solo sulla carta), partite già iniziate, quote sotto il minimo, mercato girato contro.')}
       ${li('🕘', '<b>Letture</b>: la prima tutti i giorni alle 8:30; nei feriali poi ogni ora dalle 9 alle 17 e alle 19, guardando le partite delle prossime 12 ore (anche nel weekend: alle 8:30-10 si vede quasi tutta la giornata); sabato e domenica fino alle 21. Se a fine mese le richieste non bastano, si tolgono prima le ore che trovano di meno. Se Pinnacle arriva vecchio, si rilegge 20 minuti dopo; 🚨 la sentinella avvisa se 2 letture di fila vanno a vuoto o se una lettura prevista non parte.')}
       ${li('⏸️', '<b>Fermati</b>: il 6/12 Piano B (vantaggio 3–5%, +0% su 161 partite) e basket; il 13/12 le 🐺 Sfavorite, sostituite dalle 🎯 Sicure. Restano solo sulla carta; i dati sono conservati.')}
@@ -2003,7 +2003,7 @@
       const lv = (b.stopped && !dayOnly) || (ck && ck.level === 'allarme') ? 'bad' : b.stopped ? 'warn' : alerts.length || todo.length ? 'warn' : 'ok';
       const head = b.stopped ? (dayOnly ? `Pausa: ${b.stopWhy}` : 'Stop raggiunto: niente giocate') : ck && ck.level === 'allarme' ? 'Fermati: controlliamo i numeri' : todo.length ? `${todo.length} ${todo.length === 1 ? 'risultato' : 'risultati'} da segnare` : alerts.length ? 'Tutto ok, con un avviso' : 'Tutto in ordine';
       $('statusPill').innerHTML = `${sdot(lv)}<span>${lv === 'ok' ? 'Tutto ok' : dayOnly ? 'Pausa' : lv === 'warn' ? 'Da fare' : 'Fermati'}</span>`;
-      const room = Math.max(0, b.maxPerDay - b.playedToday), span = Math.max(1, b.start * 1.5 - b.stop), pos = Math.max(0, Math.min(100, 100 * (b.balance - b.stop) / span));
+      const room = Math.max(0, b.maxPerDay - b.playedToday), span = Math.max(1, (b.peak ? b.peak : b.start * 1.5) - b.stop), pos = Math.max(0, Math.min(100, 100 * (b.balance - b.stop) / span));
       el.innerHTML = `
         ${lv === 'ok' ? '' : `<section class="ostate ${lv}">${sdot(lv)}<b>${esc(head)}</b></section>`}
         <section class="obank card3 compact">
@@ -2012,7 +2012,7 @@
             return `<div class="orow1"><div class="omoney num">${money(b.balance)}</div><div class="odelta ${cls(b.pnl)}">${signedMoney(b.pnl)}<small class="muted"> · versati ${money(b.start)}</small></div></div>
           <div class="ometa1 tnum">oggi <b class="${cls(dayP)}">${signedMoney(dayP)}</b>${b.dayCap ? ` · in gioco <b>${money(b.stakedToday || 0)}</b> su ${money(b.dayCap)}` : b.open ? ` · in gioco ${money(b.open)}` : ''}</div>
           ${periodLine(BCO && BCO.periodi)}
-          <div class="ostop"><div class="ostopbar"><i style="width:${pos}%"></i></div><span>stop a ${money(b.stop)}</span></div>
+          <div class="ostop"><div class="ostopbar"><i style="width:${pos}%"></i></div><span>stop a ${num(b.stop, 0)} €${b.peak && b.stop > Math.round(b.start * 0.45) ? ' <small class="muted">· sale con la cassa</small>' : ''}</span></div>
           ${b.real ? gradiniHtml(P && P.gradini, b.balance) : ''}`; })()}
         </section>
         <div id="thermoBox">${(window.__P = P, thermoHtml())}</div>
@@ -3719,7 +3719,7 @@
         item('info', 'In campo', onKeys.length ? onKeys.map(k => `${HERO[k].e} ${esc(HERO[k].n)}`).join(', ') + ' · i cambi li propone la pagella in Analisi, li approvi tu' : '—'),
         item(i && i.myBooks && i.myBooks.length ? 'ok' : 'warn', 'I tuoi siti', i && i.myBooks && i.myBooks.length ? esc(i.myBooks.join(', ')) + ' · si cambiano su Render, variabile MY_BOOKS' : 'Non impostati: su Render, variabile MY_BOOKS'),
         item('info', 'Puntata', `${money(2)} a partita · al massimo ${b.maxPerDay || 10} al giorno`),
-        item(b.stopped ? 'bad' : 'ok', 'I freni', `Ti fermi dopo ${money(sr.dayLossEur || 10)} persi in un giorno${sr.dayLossPct ? ` (${sr.dayLossPct}% della cassa)` : ''}, ${money(sr.weekLossEur || 15)} persi in una settimana (da lunedì${sr.weekLossPct ? `, ${sr.weekLossPct}% della cassa` : ''}) o con il budget sotto ${money(b.stop || 60)}${sr.dayLossPct ? ' (45% del versato)' : ''}${b.balance !== undefined ? ` · ora ${money(b.balance)}` : ''}`),
+        item(b.stopped ? 'bad' : 'ok', 'I freni', `Ti fermi dopo ${money(sr.dayLossEur || 10)} persi in un giorno${sr.dayLossPct ? ` (${sr.dayLossPct}% della cassa)` : ''}, ${money(sr.weekLossEur || 15)} persi in una settimana (da lunedì${sr.weekLossPct ? `, ${sr.weekLossPct}% della cassa` : ''}) o con il budget sotto ${money(b.stop || 60)}${b.peak ? ` (40% sotto il massimo di ${money(b.peak)})` : sr.dayLossPct ? ' (45% del versato)' : ''}${b.balance !== undefined ? ` · ora ${money(b.balance)}` : ''}`),
         item('info', 'Lettura delle quote', `Dalle 9 alle 22, più volte al giorno, e la chiusura di Pinnacle poco prima del calcio d'inizio${i && i.quotaRemaining !== undefined && i.quotaRemaining !== null ? ` · crediti rimasti ${i.quotaRemaining} (si ricaricano il 12)` : ''}`),
         item(tg ? 'ok' : 'warn', 'Messaggi su Telegram', [c.notify.telegram && 'Telegram', c.notify.email && 'email', c.notify.whatsapp && 'WhatsApp'].filter(Boolean).join(', ') || 'Non collegato: per ora tutto si legge qui nell\'app.'),
         ''

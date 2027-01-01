@@ -27,6 +27,16 @@ assert.deepStrictEqual(BC.peakOf(135, 3, 3), { cash: 135, dropPct: 0, brake: fal
 assert.strictEqual(BC.peakOf(110, -22, 3).brake, false, '18,5% sotto: ancora 2%');
 assert.strictEqual(BC.peakOf(100, -32, 3).pct, 1, '26% sotto: freno, 1%');
 assert.strictEqual(BC.peakOf(235, 3, 3).brake, false, 'un versamento di 100 € non cambia niente');
+// 1/1/2027 (Christian: «gestire il bankroll in modo ottimale» -> «prepara»): lo stop totale segue il massimo della cassa; un saldo scritto male non lo alza
+{ const t0 = Date.parse('2027-01-01T20:00:00Z'), pk = { pnl: 31, at: 'x' }, N = (p, c, pn, h = 0) => BC.nextPeak(p, pn, c, t0 + h * 3600000), R = (dep, pnl, peak, env = {}) => require('../services/italia').realBudget({ dayPnl: 0, weekPnl: 0 }, { deposited: dep, realPnl: pnl, peak: peak && { cash: peak } }, env, t0);
+  assert.strictEqual(N(null, 166, 31).pnl, 31); assert.strictEqual(N(pk, 160, 25), pk); assert.strictEqual(N(pk, 175, 40).pnl, 40);
+  const p1 = N(pk, 805, 670); assert.deepStrictEqual([p1.pnl, !!p1.pend], [31, true], '710 al posto di 71: non vale subito'); assert.strictEqual(N(p1, 805, 670, 5), p1);
+  assert.deepStrictEqual(N(p1, 166, 31, 5), pk, 'corretto: dimenticato'); assert.strictEqual(N(p1, 235, 100, 25).pnl, 100, 'dopo un giorno e\' vero');
+  assert.deepStrictEqual([R(135, 31, 166).stop, R(135, 31, 166).stopped], [100, false]); assert.strictEqual(R(135, 65, 200).stop, 120);
+  const giu = R(135, -36, 166); assert.ok(giu.stopped && giu.stopWhy === 'stop del budget' && giu.stop === 100); assert.strictEqual(R(135, -34, 166).stopped, false);
+  assert.strictEqual(R(135, -20, null).stop, 61, 'senza massimo come prima'); assert.strictEqual(R(135, 31, 166, { BUDGET_REAL_STOP: '61' }).stop, 61, 'per ripartire');
+  assert.strictEqual(R(135, 31, 100).stop, 100, 'il massimo non e\' mai sotto la cassa di adesso');
+  const bc = require('fs').readFileSync(require('path').join(__dirname, '../services/bookcash.js'), 'utf8'); assert.ok(bc.indexOf('out.peak = peakOf') < bc.indexOf('out.pausa = f.real'), 'prima il massimo, poi la pausa della 👑'); console.log('stop che sale con la cassa: ok'); }
 (async () => {
   const sent = [];
   const pool = { query: async (sql) => /INSERT INTO alerts_sent/.test(sql) ? { rowCount: 1, rows: [] } : { rowCount: 0, rows: [] } };

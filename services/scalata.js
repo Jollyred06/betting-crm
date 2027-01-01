@@ -136,7 +136,7 @@ async function record(pool, merged, books, nowMs = Date.now()) {
     [dayOf(x.commence_time), x.event_id, x.selection, x.league, x.home, x.away, x.commence_time, x.prob, x.book, x.odd, x.edgePct, x.score, JSON.stringify(reasonsOf(x)), JSON.stringify(x.quotes || {})]);
   return r.rowCount;
 }
-/** 26/12: lo stop totale della cassa (45% del versato) ferma anche la 👑: niente scelta e niente notifica. 29/12 (Christian: «prepara»): anche i
+/** 26/12: lo stop totale della cassa (40% sotto il massimo) ferma anche la 👑: niente scelta e niente notifica. 29/12 (Christian: «prepara»): anche i
  *  freni del giorno e della settimana. Il gradino non si perde: alla ripresa la puntata e' quella di prima. */
 async function totalStop(pool) {
   try { return !!(await require('./bookcash').getBookCash(pool)).pausa; } catch (e) { return false; }

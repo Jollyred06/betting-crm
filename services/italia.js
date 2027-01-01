@@ -1548,13 +1548,17 @@ function budgetOf(played, c, nowMs = Date.now()) {
     stopWhy: balance <= c.stop ? 'stop del budget' : weekStop ? `settimana a ${weekPnl.toFixed(2)} €: pausa fino a lunedì` : dayStop ? `oggi hai perso ${(-dayPnl).toFixed(2).replace('.', ',')} € (limite ${STOPS.dayLossEur} €): basta per oggi` : null };
 }
 
-/** Parte pura (testata): il budget sui soldi veri. bc = getBookCash (versato, saldi). Stop: BUDGET_REAL_STOP (predefinito 60 €). */
+/** Parte pura (testata): il budget sui soldi veri. bc = getBookCash (versato, saldi). Stop: 40% sotto il massimo della cassa (o BUDGET_REAL_STOP). */
 function realBudget(budget, bc, env = process.env, nowMs = Date.now()) {
   if (!bc || !(Number(bc.deposited) > 0) || bc.realPnl == null) return budget;
   const r2 = x => Math.round(x * 100) / 100, start = r2(Number(bc.deposited)), pnl = r2(Number(bc.realPnl)), balance = r2(start + pnl);
   // 📏 20/12 sera (Christian: «massimali adattivi in base alla cassa» -> «prepara»): niente cifre fisse. Stop totale = 45% del versato
   // (con 135 € versati = 60 €, come prima); freno del giorno 7% della cassa, della settimana 10% (con 145 € = 10 € e 15 €, come prima)
-  const stop = Number(env.BUDGET_REAL_STOP) > 0 ? Number(env.BUDGET_REAL_STOP) : Math.round(start * 0.45), low = balance <= stop;
+  // 🛟 1/1/2027 (Christian: «gestire il bankroll in modo ottimale» -> «prepara»): lo stop sale con la cassa. Ci si ferma al 40% sotto il massimo
+  // raggiunto, e mai piu' in basso del 45% del versato. In simulazione (6 mesi): con il vantaggio vero scatta 8 volte su 100 e non costa;
+  // senza vantaggio il caso brutto passa da -97 a -66 €. Per ripartire dopo lo stop: BUDGET_REAL_STOP su Render.
+  const peak = bc.peak && Number(bc.peak.cash) > 0 ? Math.max(balance, Number(bc.peak.cash)) : null;
+  const stop = Number(env.BUDGET_REAL_STOP) > 0 ? Number(env.BUDGET_REAL_STOP) : Math.max(Math.round(start * 0.45), peak ? Math.round(peak * 0.6) : 0), low = balance <= stop;
   const rule = { dayLossEur: Math.max(3, Math.round(balance * 0.07)), weekLossEur: Math.max(5, Math.round(balance * 0.10)), dayLossPct: 7, weekLossPct: 10 };
   // 🧯 29/12 (Christian: «prepara»): i freni contano TUTTE le giocate vere (segnali, 👑, pacchetto, doppie chance, doppietta), per giorno della
   // partita: gli stessi numeri di «oggi» e «settimana». Prima solo i segnali. Se quei numeri mancano (lettura non riuscita) si resta ai segnali
@@ -1564,7 +1568,7 @@ function realBudget(budget, bc, env = process.env, nowMs = Date.now()) {
   // 20/12 sera (Christian: «nel weekend a cosa diamo priorità?» -> «prepara»): sabato e domenica 15%, le ⭐ sono il doppio
   const pct = require('./colpaccio').isWeekend(nowMs) ? 15 : 10;
   const dayCap = Math.max(5, Math.round(balance * pct / 100)), staked = Number(budget.stakedToday) || 0;
-  return { ...budget, real: true, start, stop, pnl, balance, dayCap, dayCapPct: pct, dayCapLeft: r2(Math.max(0, dayCap - staked)), dayPnl, weekPnl, dayStop, weekStop, stopRule: rule,
+  return { ...budget, real: true, start, stop, peak, pnl, balance, dayCap, dayCapPct: pct, dayCapLeft: r2(Math.max(0, dayCap - staked)), dayPnl, weekPnl, dayStop, weekStop, stopRule: rule,
     stopped: !!(low || dayStop || weekStop),
     stopWhy: low ? 'stop del budget' : weekStop ? `questa settimana hai perso ${(-weekPnl).toFixed(2).replace('.', ',')} € (limite ${rule.weekLossEur} €): pausa fino a lunedì` : dayStop ? `oggi hai perso ${(-dayPnl).toFixed(2).replace('.', ',')} € (limite ${rule.dayLossEur} €, il 7% della cassa): basta per oggi` : null };
 }

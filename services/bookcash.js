@@ -128,16 +128,16 @@ async function getBookCash(pool, { nowMs = Date.now() } = {}) {
     const share = {}; for (const r of q.rows) { const k = r.k === '888sportit' ? '888sport' : r.k; share[k] = (share[k] || 0) + Number(r.n); }
     out.target = targetOf(share, books, r2(now)); out.moves = movesOf(books, out.target);
   } catch (e) { /* facoltativo */ }
-  // 🧯 29/12: il freno in corso (giorno, settimana o totale) in una riga: lo usano la scelta della 👑 e la sua scheda
-  try { const f = require('./italia').realBudget({}, out, process.env, nowMs); out.pausa = f.real && f.stopped ? f.stopWhy : null; } catch (e) { out.pausa = null; }
   for (const b of books) { const last = [...(st.log || [])].reverse().find(l => l.book === b.key); b.writtenDays = last ? Math.floor((nowMs - Date.parse(last.at)) / 86400000) : null; }
   // 13/12 sera (Christian: "ok" al 2% della cassa con freno): il massimo raggiunto, misurato sul guadagno (cosi' versamenti e prelievi
   // non sembrano vincite o perdite). Freno quando la cassa e' scesa del 20% sotto il massimo: la puntata passa dal 2% all'1%.
   if (known.length) try {
     const C = require('./calib'); let pk = pk0 === undefined ? await C.loadState(pool, 'cassa_peak') : pk0;
-    if (!pk || !(out.realPnl <= pk.pnl)) { pk = { pnl: out.realPnl, at: new Date(nowMs).toISOString() }; await C.saveState(pool, 'cassa_peak', pk); }
+    const nx = nextPeak(pk, out.realPnl, now, nowMs); if (nx !== pk) { pk = nx; await C.saveState(pool, 'cassa_peak', pk); }
     out.peak = peakOf(now, out.realPnl, pk.pnl);
   } catch (e) { /* facoltativo */ }
+  // 🧯 (dopo il massimo: lo stop totale lo segue) 29/12: il freno in corso (giorno, settimana o totale) in una riga: lo usano la scelta della 👑 e la sua scheda
+  try { const f = require('./italia').realBudget({}, out, process.env, nowMs); out.pausa = f.real && f.stopped ? f.stopWhy : null; } catch (e) { out.pausa = null; }
   return out;
 }
 /**
@@ -160,6 +160,21 @@ function movesOf(books, target) {
   return out;
 }
 
+/**
+ * Puro: il massimo della cassa dopo questa lettura. 1/1/2027: adesso lo stop totale segue il massimo, quindi un saldo scritto male
+ * (710 al posto di 71) non deve alzarlo: un salto piu' grande del 15% della cassa (minimo 20 €) vale solo se c'e' ancora dopo 24 ore.
+ */
+function nextPeak(pk, pnl, cash, nowMs = Date.now()) {
+  const at = new Date(nowMs).toISOString();
+  if (!Number.isFinite(pnl)) return pk;
+  if (!pk || !Number.isFinite(Number(pk.pnl))) return { pnl, at };
+  if (pnl <= pk.pnl) return pk.pend ? { pnl: pk.pnl, at: pk.at } : pk;
+  const base = cash - pnl + Number(pk.pnl);   // la cassa al massimo di prima
+  if (pnl - pk.pnl <= Math.max(20, 0.15 * base)) return { pnl, at };
+  if (!pk.pend) return { pnl: pk.pnl, at: pk.at, pend: at };
+  return nowMs - Date.parse(pk.pend) >= 24 * 3600000 ? { pnl, at } : pk;
+}
+
 /** Puro: il freno. cash = cassa vera adesso, pnl = guadagno adesso, peakPnl = guadagno massimo raggiunto. */
 function peakOf(cash, pnl, peakPnl) {
   const top = cash + (peakPnl - pnl), drop = top > 0 ? (top - cash) / top : 0;
@@ -180,4 +195,4 @@ async function setBookCash(pool, book, saldo, versato = 0) {
   return { book: k, saldo: v, at, versato: dep };
 }
 
-module.exports = { periodsOf, dayMoney, moneyByDay, targetOf, movesOf, peakOf, colpBetsFrom, dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
+module.exports = { nextPeak, periodsOf, dayMoney, moneyByDay, targetOf, movesOf, peakOf, colpBetsFrom, dcBetsFrom, norm, balanceOf, getBookCash, setBookCash, myBooks, scalPlacedAt };
