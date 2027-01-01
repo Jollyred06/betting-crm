@@ -2018,7 +2018,7 @@
           ${b.stopped ? (dayOnly ? `<div class="callout warn"><strong>⏸️ In pausa${pausaFino(b.stopWhy)}.</strong> Si riparte da soli. Si ferma anche la 👑: il gradino resta dov'è.</div>` : `<div class="callout warn"><b>Stop a ${money(b.stop)} raggiunto.</b> Niente giocate finché non controlliamo i numeri insieme: mandami il backup.</div>`)
             : best.length ? best.map(oggiRow).join('')
             : `<div class="oempty">${room ? `Nessuna ⭐ adesso · prossimo controllo ${(() => { const h = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false }) * 1, m = new Date().getMinutes(), nx = SCAN_HOURS.find(x => x > h || (x === 8 && h === 8 && m < 30)); return nx != null ? 'alle ' + hLab(nx) : 'domattina alle ' + hLab(SCAN_HOURS[0]); })()}` : 'Hai già fatto le giocate di oggi.'}</div>`}
-          ${quickStrip(d)}
+          ${quickStrip(d, FUN)}
         </section>
         ${(() => {
           // 18/12 (Christian: "aggiustare la grafica di queste partite giocate"): TUTTE le giocate di oggi in un posto solo e con la stessa riga
@@ -2490,19 +2490,21 @@
   // stesso sito, 1 €, solo nel weekend, tetto 8 € al mese. Sotto le ⭐ (prima le ⭐, poi il colpaccio).
   // 12/12 (Christian: "quelle da giocare in fretta magari mettiamole qui"): sotto le ⭐, una riga piccola per ogni altra giocata
   // che ha fretta (svago, doppia chance, scalata, colpaccio). Tocchi la riga e si apre la sua scheda: le ⭐ restano le uniche grandi.
-  function quickStrip(d) {
+  // 1/1/2027 (Christian: «ho cliccato su apri ma nulla»): con i 3 € di svago già giocati la sezione era chiusa, ma la riga restava. Stessa regola.
+  function quickStrip(d, FUN = {}) {
     try {
-      const L = [], sel = { home: '1', draw: 'X', away: '2' }, row = (ic, txt, fold) => `<button class="qrow" onclick="openFold('${fold}')"><span>${ic}</span><span class="qt">${txt}</span><span class="qgo">apri ›</span></button>`;
+      const L = [], full = !!FUN.full; let hid = 0; const fun = x => { if (full) hid++; else L.push(x); }, row = (ic, txt, fold) => `<button class="qrow" onclick="openFold('${fold}')"><span>${ic}</span><span class="qt">${txt}</span><span class="qgo">apri ›</span></button>`;
       const fb = d.sicBudget;
       if (fb && fb.on && !fb.stopped) (d.sicList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(r => r && !r.sicWarn && !r.played && !r.skipped).forEach(r => L.push(row('🎯', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· puntata sulla scheda</span>`, 'sic')));
       const sb = d.svagoBudget;
-      if (sb && sb.on && !sb.stopped) (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean).forEach(r => L.push(row('🎈', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· 1 €</span>`, 'svago')));
+      if (sb && sb.on && !sb.stopped) (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(r => r && !r.svagoWarn && !r.played && !r.skipped).forEach(r => fun(row('🎈', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· 1 €</span>`, 'svago')));
       // 📦 17/12: le Svago del pacchetto dei feriali
-      const K = d.pacchetto; if (K && K.weekday && !K.stopped) (K.today || []).filter(x => !x.played_stake && !x.skipped && Date.parse(x.commence_time) > Date.now()).forEach(x => L.push(row('📦', `<b>${esc(x.pick)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da ${num(x.min_odd, 2)} <span class="nw">· 1 €</span>`, 'pacchetto')));
-      const D = d.doppie; if (D && !D.stopped) (D.list || []).forEach(x => L.push(row('🛡️', `<b>${esc(x.dc)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da ${num(dcMin(x), 2)} <span class="nw">· 1 €</span>`, 'doppie')));
+      const K = d.pacchetto; if (K && K.weekday && !K.stopped) (K.today || []).filter(x => !x.played_stake && !x.skipped && Date.parse(x.commence_time) > Date.now()).forEach(x => fun(row('📦', `<b>${esc(x.pick)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da ${num(x.min_odd, 2)} <span class="nw">· 1 €</span>`, 'pacchetto')));
+      const D = d.doppie; if (D && !D.stopped) (D.list || []).forEach(x => fun(row('🛡️', `<b>${esc(x.dc)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da ${num(dcMin(x), 2)} <span class="nw">· 1 €</span>`, 'doppie')));
       if (SCAL_PLAY) L.push(row('👑', SCAL_SUM.replace(/<b class="act">● da giocare<\/b> · /, '<b>') + '</b>', 'scal'));
       const C = d.colpaccio && d.colpaccio.today; if (C && !C.result && !C.played_stake && !C.skipped && d.colpaccio.capLeft >= 1 && !C.legs.some(l => Date.parse(l.commence_time) <= Date.now())) L.push(row('🎰', `<b>doppietta</b> · ${esc(C.book)} quota ${num(C.odd, 2)} <span class="nw">· 1 €</span>`, 'colp'));
-      return L.length ? `<div class="qstrip"><small class="muted">Anche da giocare:</small>${L.join('')}</div>` : '';
+      const note = hid ? `<small class="muted">🎈 Svago di oggi finito: ${money(FUN.today)} giocati, massimo ${money(FUN.cap)}. Torna domani.</small>` : '';
+      return L.length || note ? `<div class="qstrip">${L.length ? `<small class="muted">Anche da giocare:</small>${L.join('')}` : ''}${note}</div>` : '';
     } catch (e) { return ''; }
   }
   // 🎯 13/12 sera (Christian: "indovinare quante piu' scommesse"): le Sicure, favorite a quota 1,40-1,80 con valore. Puntata normale.
