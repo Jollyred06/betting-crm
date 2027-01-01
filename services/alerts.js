@@ -131,17 +131,9 @@ function batchMessageOf(rows, { svago = false, sic = false, ten = null } = {}) {
   };
 }
 
-/** 🎲 Svago gia' giocato oggi, in € (🎈 🛡️ 📦 🎰): stesso conto della pagina Oggi, massimo 3 € al giorno. Parte pura. */
-const FUN_CAP = 3;
-function funToday(out, nowMs = Date.now()) {
-  const day = x => x ? new Date(x).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }) : '', tdy = day(nowMs), sum = L => (L || []).reduce((a, r) => a + (Number(r.played_stake) || 0), 0), o = out || {};
-  const C = o.colpaccio && o.colpaccio.today;
-  return (Number(o.svagoBudget && o.svagoBudget.playedToday) || 0) + sum(((o.doppie && o.doppie.mine) || []).filter(r => day(r.played_at) === tdy)) + sum(o.pacchetto && o.pacchetto.today) + (C && day(C.played_at) === tdy ? Number(C.played_stake) || 0 : 0);
-}
-
 async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = Date.now(), subs = null } = {}) {
   // 5/12 (Christian, "si"): anche lo 🎈 Svago, ma SENZA suono (solo nella tendina): il suono resta delle ⭐ e 🅱️
-  const sv = new Set(Array.isArray(out && out.svagoList) && funToday(out, nowMs) < FUN_CAP - 1e-9 ? out.svagoList : []);   // 1/1/2027: tetto raggiunto = niente avviso (toccandolo non si apriva nulla)
+  const sv = new Set(Array.isArray(out && out.svagoList) && !require('./piccole').dayOf(out, nowMs).fullS ? out.svagoList : []);   // 1/1/2027: tetto raggiunto = niente avviso (toccandolo non si apriva nulla)
   // 🎯 13/12: anche le Sicure, con il suono come le ⭐ (notifica a parte)
   const sf = new Set(Array.isArray(out && out.sicList) ? out.sicList : []);
   if (!out || ((!Array.isArray(out.best) || !out.best.length) && !sv.size && !sf.size)) return 0;
@@ -218,4 +210,4 @@ async function test({ env = process.env, http = axios, pool = null } = {}) {
   return push({ title: '🔔 Prova avvisi Betting CRM', message: 'Funziona! Quando esce una ⭐ o una 🅱️ ti arriva un messaggio come questo.', priority: 3 }, { env, http, pool });
 }
 
-module.exports = { funToday, FUN_CAP, REMIND, remind, reminderOf, markSeen, cushion, batchMessageOf, FRAGILE, BATCH_RE, alertTimes, markOpened, KEY_RE, messageOf, push, fromItalia, test };
+module.exports = { REMIND, remind, reminderOf, markSeen, cushion, batchMessageOf, FRAGILE, BATCH_RE, alertTimes, markOpened, KEY_RE, messageOf, push, fromItalia, test };

@@ -1181,7 +1181,7 @@
       ${li('⭐', '<b>Stelle</b>: favorita di Pinnacle, mai il pareggio, quota 1,60–3, vantaggio dal 5%. Puntata: 2% della cassa (1% se la cassa scende del 20% sotto il massimo), anche per le 🎯 Sicure. Si giocano in ordine ①②③, dalla quota più sopra il minimo; in coda e a 1 € la 4ª dello stesso girone, quelle trovate a meno di 2 ore dal via e quelle 🕐 presto (più di 6 ore al via, anche le Sicure). A quota 2,50–3 +25% quando la fascia è confermata a 100 partite.')}
       ${li('🎯', '<b>Sicure</b>: favorita di Pinnacle, mai il pareggio, quota 1,40–1,80, vantaggio dal 3%. Puntata come le ⭐ (2% della cassa), avviso con suono; non occupano i posti delle ⭐ ma contano nel freno di giornata.')}
       ${li('📦', '<b>Pacchetto dei feriali</b> (lun–ven, dalla lettura delle 9): 2 Svago migliori del momento (favorita di Pinnacle, mai il pareggio, quota 1,60–3,50, al massimo il 3% sotto la quota giusta; prima i campionati dove Pinnacle ha margine basso; mai stessa partita, campionato o ora; se possibile tutto su un sito), e 2 doppie chance. 1 € l’una, stop a −10 € al mese. Nel weekend non c’è: solo le migliori con valore vero.')}
-      ${li('🎈', '<b>Svago</b>: la favorita di Pinnacle, mai il pareggio, quota 1,60–3,50; 1 € l\'una, massimo 3 € al giorno tra 🛡️ 🎰 🎈 📦 e 20 € persi al mese.')}
+      ${li('🎈', '<b>Svago</b>: la favorita di Pinnacle, mai il pareggio, quota 1,60–3,50; 1 € l\'una. Al giorno 3 € tra 🛡️ 🎰 🎈 📦, poi fino a 5 € solo 🎈; ogni piccola di oggi già vinta apre una 🎈 in più, fino a 7 €. Stop a 20 € persi al mese.')}
       ${li('🛡️', '<b>Doppia chance</b>: una al giorno (due nei feriali, nel pacchetto), la più probabile (almeno 2 su 3), da quota 1,30; si accetta fino al 3% sotto la quota giusta (in media 3 centesimi per euro: è svago); 1 € l\'una, massimo 3 al giorno, dentro il tetto dello Svago.')}
       ${li('👑', '<b>La più sicura di oggi</b> (scalata): una al giorno, la favorita più probabile a quota 1,40–2,00 con valore dal 3%, mai il pareggio. Paroli 2 → 4 → 8 €: dopo una vinta sali, dopo 3 vinte di fila incassi e riparti da 2, dopo una persa torni a 2.')}
       ${li('🎰', '<b>Doppietta</b> (era il Colpaccio): sabato e domenica, una multipla delle 2 più probabili tra ⭐ e 🎯 Sicure, sullo stesso sito, solo se esce almeno 50 volte su 100; 1 €, massimo 15 € di perdita al mese.')}
@@ -1971,18 +1971,21 @@
       if (Array.isArray(d.scanHours) && d.scanHours.length) SCAN_HOURS = d.scanHours;
       if (Array.isArray(d.myBooks) && d.myBooks.length) myBookNames = d.myBooks;
       const b = applyBudget(d.budget, BCO) || { start: 100, balance: 100, pnl: 0, stop: 60, playedToday: 0, maxPerDay: 5 }, ck = d.bestCheck; window.__BUD = b;
-      // 🎲 20/12 (Christian: «per priorità giornalmente» -> «prepara»): prima ⭐, 👑, 🎯; lo svago (🛡️ 🎰 🎈 📦) al massimo 3 € al giorno
+      // 🎲 20/12 (Christian: «per priorità giornalmente» -> «prepara»): prima ⭐, 👑, 🎯; lo svago (🛡️ 🎰 🎈 📦) con un massimo al giorno
       // e, se il tetto del giorno (10% della cassa) serve alle ⭐ e alle 🎯 ancora da giocare, si salta per primo
       const FUN = (() => { const dayR = x => x ? new Date(x).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }) : '', tdy = dayR(Date.now());
-        const sbT = d.svagoBudget ? Number(d.svagoBudget.playedToday) || 0 : 0;
+        const svP = ((P && P.items) || []).filter(x => x.list === 'svago' && dayR(x.at) === tdy), sbT = Math.max(d.svagoBudget ? Number(d.svagoBudget.playedToday) || 0 : 0, svP.length);
         const dcT = ((d.doppie && d.doppie.mine) || []).filter(r => dayR(r.played_at) === tdy).reduce((a, r) => a + (Number(r.played_stake) || 0), 0);
         const pkT = ((d.pacchetto && d.pacchetto.today) || []).reduce((a, r) => a + (Number(r.played_stake) || 0), 0);
         const coT = d.colpaccio && d.colpaccio.today && dayR(d.colpaccio.today.played_at) === tdy ? Number(d.colpaccio.today.played_stake) || 0 : 0;
-        const today = sbT + dcT + pkT + coT, cap = 3;
+        // 1/1/2027 (Christian: «aumentare a 5» · «se le partite vincono le altre fammele giocare»): stessi conti di services/piccole.js
+        const coR = d.colpaccio && d.colpaccio.today, wonN = Math.max(d.svagoBudget ? Number(d.svagoBudget.wonToday) || 0 : 0, svP.filter(x => x.result === 'won').length)
+          + [...((d.doppie && d.doppie.mine) || []).filter(r => dayR(r.played_at) === tdy), ...((d.pacchetto && d.pacchetto.today) || []), ...(coT && coR ? [coR] : [])].filter(r => Number(r.played_stake) > 0 && r.result === 'won').length;
+        const today = sbT + dcT + pkT + coT, cap = 3, bonus = Math.min(2, wonN), capS = 5 + bonus;
         const byId = id => (d.recent || []).find(r => r.id === id), pend = [...(d.best || []), ...(d.sicList || [])].map(byId).filter(r => r && !r.played && !r.skipped && Date.parse(r.commence_time) > Date.now());
         const need = pend.reduce((a, r) => a + (Number(stakeFor(r, r.play ? r.play.book : r.book, r.play ? r.play.odd : r.odd)) || 0), 0);
         const capLeft = b.dayCap ? Number(b.dayCapLeft) || 0 : Infinity;
-        return { today, cap, full: today >= cap - 1e-9, capLeft, skip: Number.isFinite(capLeft) && need > 0 && capLeft - need < 1 }; })();
+        return { today, cap, bonus, capS, full: today >= cap - 1e-9, fullS: today >= capS - 1e-9, capLeft, skip: Number.isFinite(capLeft) && need > 0 && capLeft - need < 1 }; })();
       if (d.budget && Number.isFinite(Number(b.balance))) BANK = Number(b.balance);
       const best = (d.best || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
       orderBest(best);
@@ -2086,17 +2089,17 @@
         <h3 class="grp">👑 Le più probabili <small>· vincono circa 7 su 10, puntata vera</small></h3>
         <details class="fold quiet scal"${SCAL_ACT ? ' open' : ''}><summary><span>👑 La più sicura di oggi</span><small id="scalSum">${SCAL_SUM}</small></summary><div id="scalCap">${scalCapHtml(d.budget)}</div><section class="block scalata" id="scalataSlot">${SCALATA_HTML}</section></details>
         ${sicHtml(d)}
-        <h3 class="grp">🎲 Piccole a 1 € <small>· per divertimento · ${FUN.full ? `oggi ${money(FUN.today)} giocati: finito per oggi` : `oggi ${money(FUN.today)}, massimo ${money(FUN.cap)} al giorno`}</small></h3>
-        ${FUN.skip && !FUN.full ? `<div class="callout" style="margin:0 0 8px">⏭️ <strong>Salta lo svago</strong>: il tetto di oggi serve alle ⭐ e alle 🎯 ancora da giocare (restano ${money(FUN.capLeft)} in gioco possibili).</div>` : ''}
+        <h3 class="grp">🎲 Piccole a 1 € <small>· per divertimento · oggi ${num(FUN.today, 0)} € su ${num(FUN.capS, 0)} €${FUN.fullS ? ': finito' : ''}</small></h3>
+        ${FUN.skip && !FUN.fullS ? `<div class="callout" style="margin:0 0 8px">⏭️ <strong>Salta lo svago</strong>: il tetto di oggi serve alle ⭐ e alle 🎯 ancora da giocare (restano ${money(FUN.capLeft)} in gioco possibili).</div>` : ''}
         ${doppieHtml(FUN.full ? { ...(d.doppie || {}), list: [] } : d.doppie, d.pareri, FUN)}
         ${colpaccioHtml(d.colpaccio, d.pareri)}
         ${(() => { const sb = d.svagoBudget; if (!sb || !sb.on) return '';
-          const sv = FUN.full ? [] : (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
+          const sv = FUN.fullS ? [] : (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
           const left = Math.max(0, sb.monthLossEur + Math.min(0, sb.pnlMonth));
           const svAct = !sb.stopped && sv.length;
-          return `<details class="fold quiet svago"${svAct ? ' open' : ''}><summary><span>🎈 Svago</span><small>${svAct ? `<b class="act">● ${sv.length} da giocare</b> · ` : ''}${sb.stopped ? 'fermo' : funSum(FUN) || `1 € l'una · oggi ${num(FUN.today, 0)} € su ${num(FUN.cap, 0)} € di piccole`}</small></summary>
-            <p class="muted" style="font-size:13.5px;margin:2px 0 6px;">Il risultato più probabile, non giocate di valore: in media si perde circa il 7%. Questo mese ${signedMoney(sb.pnlMonth)}, perdita massima ${money(sb.monthLossEur)} (restano ${money(left)}).</p>
-            ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : FUN.full ? funNote(FUN) : sv.length ? sv.map(oggiRow).join('') : `<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>`}</details>`; })()}
+          return `<details class="fold quiet svago"${svAct ? ' open' : ''}><summary><span>🎈 Svago</span><small>${svAct ? `<b class="act">● ${sv.length} da giocare</b> · ` : ''}${sb.stopped ? 'fermo' : FUN.fullS ? funSum(FUN) : `1 € l'una · oggi ${num(FUN.today, 0)} € su ${num(FUN.capS, 0)} €${FUN.bonus ? ` (+${FUN.bonus} per ${FUN.bonus === 1 ? 'una vinta' : 'due vinte'})` : ''}`}</small></summary>
+            <p class="muted" style="font-size:13.5px;margin:2px 0 6px;">Il risultato più probabile, con un vantaggio piccolo e ancora da confermare: sempre 1 €. Questo mese ${signedMoney(sb.pnlMonth)}, perdita massima ${money(sb.monthLossEur)} (restano ${money(left)}).</p>
+            ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : FUN.fullS ? funNote(FUN) : sv.length ? sv.map(oggiRow).join('') : `<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>`}</details>`; })()}
         ${pacchettoHtml(FUN.full && d.pacchetto ? { ...d.pacchetto, today: (d.pacchetto.today || []).filter(r => r.played_stake || r.skipped) } : d.pacchetto, d, FUN)}
         <h3 class="grp">🧰 Strumenti</h3>
         <!-- 8/12 (Christian: "forse non mi serve a nulla" → "si togli"): tolto "Controlla una quota maggiorata" da Oggi (mai usato dal 6/12).
@@ -2422,8 +2425,8 @@
   }
   // 1/1/2027 (Christian: «ma di svago dobbiamo aggiustarlo?»): il limite vero sono i 3 € al giorno di tutte le piccole insieme.
   // A tetto raggiunto 🎈 🛡️ 📦 dicono la stessa cosa e restano chiuse (prima: «oggi 1 su 5», «oggi 2 · 1 €»)
-  const funSum = F => F && F.full ? `✅ finito per oggi · ${num(F.today, 0)} € su ${num(F.cap, 0)} €` : '';
-  const funNote = F => `<p class="muted" style="margin:0;font-size:13.5px">Piccole di oggi finite (${num(F.today, 0)} € giocati tra 🎈 🛡️ 🎰 📦): si riparte domani.</p>`;
+  const funSum = F => F && F.fullS ? `✅ finito per oggi · ${num(F.today, 0)} € su ${num(F.capS, 0)} €` : F && F.full ? '✅ finito per oggi · ora solo 🎈' : '';
+  const funNote = F => `<p class="muted" style="margin:0;font-size:13.5px">${F.fullS ? `Piccole di oggi finite (${num(F.today, 0)} € giocati tra 🎈 🛡️ 🎰 📦): si riparte domani.${F.bonus < 2 ? ' Se una di oggi vince, scrivi il risultato: si apre una 🎈 in più.' : ''}` : `Arrivati a ${num(F.cap, 0)} € di piccole: da qui a ${num(F.capS, 0)} € solo 🎈 Svago.`}</p>`;
   function doppieHtml(D, PAR = {}, FUN = {}) {
     if (!D) return '';
     (D.list || []).forEach(x => { DCBY[x.id] = x; });
@@ -2497,17 +2500,17 @@
   // 1/1/2027 (Christian: «ho cliccato su apri ma nulla»): con i 3 € di svago già giocati la sezione era chiusa, ma la riga restava. Stessa regola.
   function quickStrip(d, FUN = {}) {
     try {
-      const L = [], full = !!FUN.full; let hid = 0; const fun = x => { if (full) hid++; else L.push(x); }, row = (ic, txt, fold) => `<button class="qrow" onclick="openFold('${fold}')"><span>${ic}</span><span class="qt">${txt}</span><span class="qgo">apri ›</span></button>`;
+      const L = []; let hid = 0; const fun = (x, sv) => { if (sv ? FUN.fullS : FUN.full) hid++; else L.push(x); }, row = (ic, txt, fold) => `<button class="qrow" onclick="openFold('${fold}')"><span>${ic}</span><span class="qt">${txt}</span><span class="qgo">apri ›</span></button>`;
       const fb = d.sicBudget;
       if (fb && fb.on && !fb.stopped) (d.sicList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(r => r && !r.sicWarn && !r.played && !r.skipped).forEach(r => L.push(row('🎯', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· puntata sulla scheda</span>`, 'sic')));
       const sb = d.svagoBudget;
-      if (sb && sb.on && !sb.stopped) (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(r => r && !r.svagoWarn && !r.played && !r.skipped).forEach(r => fun(row('🎈', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· 1 €</span>`, 'svago')));
+      if (sb && sb.on && !sb.stopped) (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(r => r && !r.svagoWarn && !r.played && !r.skipped).forEach(r => fun(row('🎈', `<b>${esc(pickLong(r))}</b> · ${esc(r.play ? r.play.book : r.book)} ${num(r.play ? r.play.odd : r.odd, 2)} <span class="nw">· 1 €</span>`, 'svago'), true));
       // 📦 17/12: le Svago del pacchetto dei feriali
       const K = d.pacchetto; if (K && K.weekday && !K.stopped) (K.today || []).filter(x => !x.played_stake && !x.skipped && Date.parse(x.commence_time) > Date.now()).forEach(x => fun(row('📦', `<b>${esc(x.pick)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da ${num(x.min_odd, 2)} <span class="nw">· 1 €</span>`, 'pacchetto')));
       const D = d.doppie; if (D && !D.stopped) (D.list || []).forEach(x => fun(row('🛡️', `<b>${esc(x.dc)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da ${num(dcMin(x), 2)} <span class="nw">· 1 €</span>`, 'doppie')));
       if (SCAL_PLAY) L.push(row('👑', SCAL_SUM.replace(/<b class="act">● da giocare<\/b> · /, '<b>') + '</b>', 'scal'));
       const C = d.colpaccio && d.colpaccio.today; if (C && !C.result && !C.played_stake && !C.skipped && d.colpaccio.capLeft >= 1 && !C.legs.some(l => Date.parse(l.commence_time) <= Date.now())) L.push(row('🎰', `<b>doppietta</b> · ${esc(C.book)} quota ${num(C.odd, 2)} <span class="nw">· 1 €</span>`, 'colp'));
-      const note = hid ? `<small class="muted">🎈 Piccole di oggi finite: ${num(FUN.today, 0)} € su ${num(FUN.cap, 0)} €. Si riparte domani.</small>` : '';
+      const note = hid && FUN.fullS ? `<small class="muted">🎈 Piccole di oggi finite: ${num(FUN.today, 0)} € su ${num(FUN.capS, 0)} €. Si riparte domani.</small>` : '';
       return L.length || note ? `<div class="qstrip">${L.length ? `<small class="muted">Anche da giocare:</small>${L.join('')}` : ''}${note}</div>` : '';
     } catch (e) { return ''; }
   }

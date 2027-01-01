@@ -1455,7 +1455,7 @@ function verdictOf(r, { best = new Set(), budget = {}, bc = {}, nowMs = Date.now
 // 5/12 (Christian: "per divertirmi e che non mi faccia diventare povero"): quota minima 1,50 da oggi. Taglia la fascia 1,40-1,50
 // (-10% in tutti e due i periodi); lo Svago resta lievemente negativo (-2,9% contro -4,1%) ma resta divertimento, con il tetto di 20 € al mese.
 const SVAGO = { since: '2026-11-16T20:00:00Z', maxOdd: 3.5, noDrawSince: '2026-12-04T15:00:00Z', minOdd: 1.6, minOddSince: '2026-12-05T16:00:00Z' };   // 5/12 sera: 1,60 come ⭐ e 🅱️ (una regola sola; 1,50-1,60 nella seconda meta' -0,7%)
-const svagoCfg = (env = process.env) => ({ perDay: Number(env.SVAGO_PER_DAY) > 0 ? Number(env.SVAGO_PER_DAY) : 5, monthLossEur: Number(env.SVAGO_MONTH_EUR) > 0 ? Number(env.SVAGO_MONTH_EUR) : 20, on: env.SVAGO_ENABLED !== 'false' });
+const svagoCfg = (env = process.env) => ({ perDay: Number(env.SVAGO_PER_DAY) > 0 ? Number(env.SVAGO_PER_DAY) : 7, monthLossEur: Number(env.SVAGO_MONTH_EUR) > 0 ? Number(env.SVAGO_MONTH_EUR) : 20, on: env.SVAGO_ENABLED !== 'false' });
 function isSvago(r) {
   if ((r.strategy || 'I') !== 'I' || isOceani(r) || isProva(r) || isCoppe(r)) return false;
   const h = Number(r.pin_h), d = Number(r.pin_d), a = Number(r.pin_a); if (!(h > 1 && d > 1 && a > 1)) return false;
@@ -1507,7 +1507,8 @@ function svagoBudget(items, c, nowMs = Date.now()) {
   const inMonth = mine.filter(x => ROME_DAY.format(new Date(x.at)).slice(0, 7) === month);
   const pnlMonth = inMonth.reduce((a, x) => a + (x.pnlEur || 0), 0), playedToday = mine.filter(x => ROME_DAY.format(new Date(x.at)) === today).length;
   const stopped = !c.on || pnlMonth <= -c.monthLossEur || playedToday >= c.perDay;
-  return { on: c.on, perDay: c.perDay, monthLossEur: c.monthLossEur, playedToday, pnlMonth, count: mine.length, pnlAll: mine.reduce((a, x) => a + (x.pnlEur || 0), 0),
+  const wonToday = mine.filter(x => x.result === 'won' && ROME_DAY.format(new Date(x.at)) === today).length;   // 1/1/2027: ogni vinta apre una 🎈 in piu' (services/piccole.js)
+  return { on: c.on, perDay: c.perDay, monthLossEur: c.monthLossEur, playedToday, wonToday, pnlMonth, count: mine.length, pnlAll: mine.reduce((a, x) => a + (x.pnlEur || 0), 0),
     stopped, stopWhy: !c.on ? 'spento' : pnlMonth <= -c.monthLossEur ? `perdita del mese arrivata a ${pnlMonth.toFixed(2)} €: Svago fermo fino al mese prossimo` : playedToday >= c.perDay ? `già ${playedToday} giocate Svago oggi` : null };
 }
 
@@ -2030,7 +2031,7 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
     const DOPPIETTA_OFF = !require('./colpaccio').isWeekend(Date.now());
     try { out.colpaccio = budget.stopped || DOPPIETTA_OFF ? null : await require('./colpaccio').forItalia(pool, out, { nowMs: nowV, weekdayPool: false, exclude: new Set([...pkEv, ...scalEv, ...(((out.doppie && out.doppie.list) || []).map(x => x.event_id)), ...(((out.doppie && out.doppie.mine) || []).map(x => x.event_id)), ...(out.recent || []).filter(r => r.played).map(r => r.event_id)]) }); } catch (e) { out.colpaccio = null; out.erroreColpaccio = e.message; }  TM.b_colpaccio = Date.now() - T0;
     for (const r of out.recent) if (svSet.has(r.id) && r.svagoWarn) r.verdict = { play: 'no', text: `⚠️ Svago: non giocarla, ${r.svagoWarn}.` };
-    for (const r of out.recent) if (svSet.has(r.id) && !r.svagoWarn) r.verdict = { play: 'svago', text: `🎈 Svago: è il risultato più probabile, ma non è una giocata di valore (in media si perde circa il 7%). Giocala solo per divertimento, ${r.play.book} a ${Number(r.play.odd).toFixed(2).replace('.', ',')}` };
+    for (const r of out.recent) if (svSet.has(r.id) && !r.svagoWarn) r.verdict = { play: 'svago', text: `🎈 Svago: è il risultato più probabile, con un vantaggio piccolo e ancora da confermare. Solo 1 €, ${r.play.book} a ${Number(r.play.odd).toFixed(2).replace('.', ',')}` };
     // vinte contro attese della lista da giocare (stesse regole: selezione, niente coppe, quota fino al massimo)
     TM.budget = Date.now() - T0;
     const ruleRows0 = bc.rule === 'consigliate' ? fin6Rows : bc.rule === 'sicure' ? fin5Rows : fin4Rows;

@@ -17,7 +17,7 @@ assert.ok(!I.isSvago({ ...base, league: 'FA Cup', selection: 'away', odd: 2.6, p
 const now = Date.parse('2026-11-20T15:00:00Z'), c = { perDay: 5, monthLossEur: 20, on: true };
 const it = (at, pnl, svago = true) => ({ at, pnlEur: pnl, svago, result: pnl === null ? null : pnl > 0 ? 'won' : 'lost' });
 let b = I.svagoBudget([it('2026-11-20T10:00:00Z', -2), it('2026-11-18T10:00:00Z', 1.6), it('2026-10-30T10:00:00Z', -2)], c, now);
-assert.strictEqual(b.playedToday, 1); assert.ok(Math.abs(b.pnlMonth - (-0.4)) < 1e-9, 'solo il mese corrente'); assert.ok(!b.stopped);
+assert.strictEqual(b.playedToday, 1); assert.ok(Number.isInteger(b.wonToday) && b.wonToday <= b.playedToday); assert.ok(Math.abs(b.pnlMonth - (-0.4)) < 1e-9, 'solo il mese corrente'); assert.ok(!b.stopped);
 b = I.svagoBudget(Array.from({ length: 10 }, (_, i) => it(`2026-11-1${i % 9}T10:00:00Z`, -2)), c, now);
 assert.ok(b.stopped && /mese/.test(b.stopWhy), '-20 euro nel mese: fermo');
 b = I.svagoBudget(Array.from({ length: 5 }, () => it('2026-11-20T09:00:00Z', null)), c, now);
