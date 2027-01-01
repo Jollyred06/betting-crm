@@ -2088,16 +2088,16 @@
         ${sicHtml(d)}
         <h3 class="grp">🎲 Piccole a 1 € <small>· per divertimento · ${FUN.full ? `oggi ${money(FUN.today)} giocati: finito per oggi` : `oggi ${money(FUN.today)}, massimo ${money(FUN.cap)} al giorno`}</small></h3>
         ${FUN.skip && !FUN.full ? `<div class="callout" style="margin:0 0 8px">⏭️ <strong>Salta lo svago</strong>: il tetto di oggi serve alle ⭐ e alle 🎯 ancora da giocare (restano ${money(FUN.capLeft)} in gioco possibili).</div>` : ''}
-        ${doppieHtml(FUN.full ? { ...(d.doppie || {}), list: [] } : d.doppie, d.pareri)}
+        ${doppieHtml(FUN.full ? { ...(d.doppie || {}), list: [] } : d.doppie, d.pareri, FUN)}
         ${colpaccioHtml(d.colpaccio, d.pareri)}
         ${(() => { const sb = d.svagoBudget; if (!sb || !sb.on) return '';
           const sv = FUN.full ? [] : (d.svagoList || []).map(id => (d.recent || []).find(r => r.id === id)).filter(Boolean);
           const left = Math.max(0, sb.monthLossEur + Math.min(0, sb.pnlMonth));
           const svAct = !sb.stopped && sv.length;
-          return `<details class="fold quiet svago"${svAct ? ' open' : ''}><summary><span>🎈 Svago</span><small>${svAct ? `<b class="act">● ${sv.length} da giocare</b> · ` : ''}1 € l'una · oggi ${sb.playedToday} su ${sb.perDay}</small></summary>
+          return `<details class="fold quiet svago"${svAct ? ' open' : ''}><summary><span>🎈 Svago</span><small>${svAct ? `<b class="act">● ${sv.length} da giocare</b> · ` : ''}${sb.stopped ? 'fermo' : funSum(FUN) || `1 € l'una · oggi ${num(FUN.today, 0)} € su ${num(FUN.cap, 0)} € di piccole`}</small></summary>
             <p class="muted" style="font-size:13.5px;margin:2px 0 6px;">Il risultato più probabile, non giocate di valore: in media si perde circa il 7%. Questo mese ${signedMoney(sb.pnlMonth)}, perdita massima ${money(sb.monthLossEur)} (restano ${money(left)}).</p>
-            ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : FUN.full ? `<p class="muted" style="margin:0;font-size:13.5px">Svago di oggi finito (${money(FUN.today)} giocati): torna domani.</p>` : sv.length ? sv.map(oggiRow).join('') : `<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>`}</details>`; })()}
-        ${pacchettoHtml(FUN.full && d.pacchetto ? { ...d.pacchetto, today: (d.pacchetto.today || []).filter(r => r.played_stake || r.skipped) } : d.pacchetto, d)}
+            ${sb.stopped ? `<div class="oempty">${esc(sb.stopWhy || 'Svago fermo.')}</div>` : FUN.full ? funNote(FUN) : sv.length ? sv.map(oggiRow).join('') : `<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>`}</details>`; })()}
+        ${pacchettoHtml(FUN.full && d.pacchetto ? { ...d.pacchetto, today: (d.pacchetto.today || []).filter(r => r.played_stake || r.skipped) } : d.pacchetto, d, FUN)}
         <h3 class="grp">🧰 Strumenti</h3>
         <!-- 8/12 (Christian: "forse non mi serve a nulla" → "si togli"): tolto "Controlla una quota maggiorata" da Oggi (mai usato dal 6/12).
              La funzione resta (checkBoxHtml, /api/tracker/check-odd): si rimette con una riga. -->
@@ -2365,7 +2365,7 @@
   const dcMin = x => Math.max(1.3, Math.ceil(100 * 0.97 / Number(x.prob) - 1e-9) / 100);   // 16/12: fino al 3% sotto la quota giusta
   // 📦 17/12 (Christian: "2 Svago, 2 doppie chance e 1 doppietta nei feriali" -> "prepara"): le 2 Svago del pacchetto, giocabili da qui.
   // Le doppie chance e la doppietta del pacchetto restano nelle loro sezioni qui sotto (stessi tasti di sempre).
-  function pacchettoHtml(K, d) {
+  function pacchettoHtml(K, d, FUN = {}) {
     if (!K || !K.weekday) return '';
     const S = K.stats || {}, hm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
     (K.today || []).forEach(x => { PKBY[x.id] = x; });
@@ -2381,10 +2381,10 @@
     const row = x => { const ic = x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : Date.parse(x.commence_time) < Date.now() ? '⚽' : '🕒';
       const pnl = x.result === 'won' ? `<b class="pos">+${num(x.played_odd - 1, 2)} €</b>` : x.result === 'lost' ? '<b class="neg">−1,00 €</b>' : `<span class="muted">${hm(x.commence_time)}</span>`;
       return `<div class="prow2"><span class="pi">${ic}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b><small class="muted tnum">🎈 ${esc(x.pick || '')} · ${esc(x.bookName)} ${num(x.played_odd, 2)} · 1 €</small></div>${pnl}</div>`; };
-    const sub = `${open.length ? `<b class="act">● ${open.length} da giocare</b> · ` : done.length ? `✅ ${done.length} giocate · ` : ''}${K.giaSegnali ? `${K.giaSegnali} già nei segnali` : '2 Svago'}${dcN ? ` · ${dcN} doppie chance` : ''}${coOk ? ' · 1 doppietta' : ''}${K.book ? ' · su ' + esc(({ '888sport_it': '888sport', snai: 'Snai', goldbet: 'Goldbet', eurobet: 'Eurobet' })[K.book] || K.book) : ''}`;
+    const sub = funSum(FUN) ? funSum(FUN) + (done.length ? ` · ${done.length} ${done.length === 1 ? 'giocata' : 'giocate'} qui` : '') : `${open.length ? `<b class="act">● ${open.length} da giocare</b> · ` : done.length ? `✅ ${done.length} ${done.length === 1 ? 'giocata' : 'giocate'} · ` : ''}${K.giaSegnali ? `${K.giaSegnali} già nei segnali` : '2 Svago'}${dcN ? ` · ${dcN} doppie chance` : ''}${coOk ? ' · 1 doppietta' : ''}${K.book ? ' · su ' + esc(({ '888sport_it': '888sport', snai: 'Snai', goldbet: 'Goldbet', eurobet: 'Eurobet' })[K.book] || K.book) : ''}`;
     return `<details class="fold quiet pacchetto"${open.length ? ' open' : ''}><summary><span>📦 Pacchetto dei feriali</span><small>${sub}</small></summary>
       <p class="muted" style="font-size:13.5px;margin:2px 0 6px">Lun–ven: le 2 migliori del momento (favorita, al massimo il 3% sotto la quota giusta), più doppie chance e doppietta qui sotto. Conto del mese: <b class="${cls(S.monthPnl || 0)}">${signedMoney(S.monthPnl || 0)}</b>${K.stopped ? ' · <b class="neg">fermo fino al mese prossimo (stop a −10 €)</b>' : ' · stop a −10 €'}.</p>
-      ${K.stopped ? '' : open.length ? open.map(card).join('') : done.length ? '' : K.giaSegnali ? `<p class="muted" style="margin:0;font-size:13.5px">${K.giaSegnali === 1 ? 'Una partita del pacchetto è uscita anche come segnale: la trovi lì, una volta sola.' : 'Le partite del pacchetto sono uscite anche come segnali: le trovi lì, una volta sola.'}</p>` : '<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con la lettura delle 9 o con le prossime.</p>'}
+      ${K.stopped ? '' : open.length ? open.map(card).join('') : done.length ? '' : FUN.full ? funNote(FUN) : K.giaSegnali ? `<p class="muted" style="margin:0;font-size:13.5px">${K.giaSegnali === 1 ? 'Una partita del pacchetto è uscita anche come segnale: la trovi lì, una volta sola.' : 'Le partite del pacchetto sono uscite anche come segnali: le trovi lì, una volta sola.'}</p>` : '<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con la lettura delle 9 o con le prossime.</p>'}
       ${done.length ? `<p class="muted mnote" style="margin:6px 0 0">✅ Giocate oggi: ${done.length}. Le segui in <b>🎯 Le tue giocate</b>.</p>` : ''}</details>`;
   }
   // ✏️ 18/12: risultato scritto a mano (gol delle due squadre). kind 'sig' = segnale (⭐ 🎯 🎈), 'ev' = partita (pacchetto, doppie chance, doppietta)
@@ -2420,7 +2420,11 @@
   async function pkSkip(id, b) {
     if (await enqueue({ kind: 'pk-skip', ref: id, url: `/api/tracker/pacchetto/${id}/skip`, body: {}, label: 'Pacchetto: non giocata' })) { b.disabled = true; b.textContent = '🚫 Saltata'; }
   }
-  function doppieHtml(D, PAR = {}) {
+  // 1/1/2027 (Christian: «ma di svago dobbiamo aggiustarlo?»): il limite vero sono i 3 € al giorno di tutte le piccole insieme.
+  // A tetto raggiunto 🎈 🛡️ 📦 dicono la stessa cosa e restano chiuse (prima: «oggi 1 su 5», «oggi 2 · 1 €»)
+  const funSum = F => F && F.full ? `✅ finito per oggi · ${num(F.today, 0)} € su ${num(F.cap, 0)} €` : '';
+  const funNote = F => `<p class="muted" style="margin:0;font-size:13.5px">Piccole di oggi finite (${num(F.today, 0)} € giocati tra 🎈 🛡️ 🎰 📦): si riparte domani.</p>`;
+  function doppieHtml(D, PAR = {}, FUN = {}) {
     if (!D) return '';
     (D.list || []).forEach(x => { DCBY[x.id] = x; });
     const S = D.stats || {}, nm = { '1X': 'casa o pareggio', X2: 'pareggio o trasferta', '12': 'una delle due, niente pareggio' };
@@ -2447,9 +2451,9 @@
     const dw = doneL.filter(x => x.result === 'won').length, dp = doneL.reduce((a, x) => a + (x.result === 'won' ? Number(x.played_odd) - 1 : x.result === 'void' ? 0 : -1), 0);
     const mine = openL.map(dcRow).join('') + (doneL.length ? `<details class="pmore fin"><summary><b>✅ Finite: ${dw} ${dw === 1 ? 'vinta' : 'vinte'} su ${doneL.length} · <span class="${cls(dp)}">${signedMoney(dp)}</span></b> <span class="muted">vedi</span></summary>${doneL.map(dcRow).join('')}</details>` : '');
     const dAct = !D.stopped && D.list.length, dLive = openL.length;
-    return `<details class="fold quiet doppie"${dAct || dLive ? ' open' : ''}><summary><span>🛡️ Doppia chance</span><small>${dAct ? `<b class="act">● ${D.list.length} da giocare</b> · ` : dLive ? `${dLive} in gioco · ` : doneL.length ? `finite ${dw} vinte su ${doneL.length} · ` : ''}${(D.perDay || 1) > 1 ? 'oggi 2 (pacchetto dei feriali)' : 'una al giorno'}, da 1,30 · 1 €</small></summary>
+    return `<details class="fold quiet doppie"${!FUN.full && (dAct || dLive) ? ' open' : ''}><summary><span>🛡️ Doppia chance</span><small>${funSum(FUN) ? funSum(FUN) + (dLive ? ` · ${dLive} in gioco` : '') : `${dAct ? `<b class="act">● ${D.list.length} da giocare</b> · ` : dLive ? `${dLive} in gioco · ` : doneL.length ? `finite ${dw} vinte su ${doneL.length} · ` : ''}${(D.perDay || 1) > 1 ? 'oggi 2 (pacchetto dei feriali)' : 'una al giorno'}, da 1,30 · 1 €`}</small></summary>
       <p class="muted" style="font-size:13.5px;margin:2px 0 6px">La quota del sito è <b>stimata</b>: controlla quella vera, e giocala solo se è almeno la <b>quota minima</b> della scheda (da 1,30, fino al 3% sotto la quota giusta: è svago). Dentro il tetto dello Svago.${S.played ? ` Giocate ${S.played}${S.settled ? `, vinte ${S.won} su ${S.settled} · <b class="${cls(S.pnl)}">${signedMoney(S.pnl)}</b>` : ''}.` : ''}${S.paper && S.paper.n ? ` Sulla carta: ${S.paper.won} uscite su ${S.paper.n} (attese ${num(S.paper.expected, 1)}).` : ''}</p>
-      ${D.stopped ? '<p class="muted" style="margin:0;font-size:13.5px">Svago fermo: niente doppie chance fino a domani o al mese prossimo.</p>' : D.list.length ? D.list.map(card).join('') : '<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>'}
+      ${D.stopped ? '<p class="muted" style="margin:0;font-size:13.5px">Svago fermo: niente doppie chance fino a domani o al mese prossimo.</p>' : D.list.length ? D.list.map(card).join('') : FUN.full ? funNote(FUN) : '<p class="muted" style="margin:0;font-size:13.5px">Niente adesso: compaiono con le prossime letture.</p>'}
       ${mine ? `<p class="muted mnote" style="margin:6px 0 0">✅ Le giocate le segui in <b>🎯 Le tue giocate</b>.</p>` : ''}</details>`;
   }
   async function dcPlayed(id, b) {
@@ -2503,7 +2507,7 @@
       const D = d.doppie; if (D && !D.stopped) (D.list || []).forEach(x => fun(row('🛡️', `<b>${esc(x.dc)} ${esc(shortTeam(x.home))} – ${esc(shortTeam(x.away))}</b> · ${esc(x.bookName)} da ${num(dcMin(x), 2)} <span class="nw">· 1 €</span>`, 'doppie')));
       if (SCAL_PLAY) L.push(row('👑', SCAL_SUM.replace(/<b class="act">● da giocare<\/b> · /, '<b>') + '</b>', 'scal'));
       const C = d.colpaccio && d.colpaccio.today; if (C && !C.result && !C.played_stake && !C.skipped && d.colpaccio.capLeft >= 1 && !C.legs.some(l => Date.parse(l.commence_time) <= Date.now())) L.push(row('🎰', `<b>doppietta</b> · ${esc(C.book)} quota ${num(C.odd, 2)} <span class="nw">· 1 €</span>`, 'colp'));
-      const note = hid ? `<small class="muted">🎈 Svago di oggi finito: ${money(FUN.today)} giocati, massimo ${money(FUN.cap)}. Torna domani.</small>` : '';
+      const note = hid ? `<small class="muted">🎈 Piccole di oggi finite: ${num(FUN.today, 0)} € su ${num(FUN.cap, 0)} €. Si riparte domani.</small>` : '';
       return L.length || note ? `<div class="qstrip">${L.length ? `<small class="muted">Anche da giocare:</small>${L.join('')}` : ''}${note}</div>` : '';
     } catch (e) { return ''; }
   }
