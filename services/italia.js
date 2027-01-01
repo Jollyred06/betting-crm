@@ -95,6 +95,7 @@ function cfg(env = process.env) {
     closeReserve: n('ITALIA_CLOSE_RESERVE', 60),
     // giorno del mese in cui odss ricarica le richieste (1° novembre 2026: 12)
     resetDay: n('ODSS_RESET_DAY', 12),
+    monthQuota: n('ODSS_MONTH_QUOTA', 500),   // 1/1/2027: richieste del mese, per il piano del giorno di ricarica
     // chiusura: si chiede Pinnacle quando una partita segnalata parte entro 15 minuti, e nella stessa richiesta
     // si prendono tutte quelle che partono entro 45 minuti (una richiesta per gruppo di partite, nessuna ripetizione)
     closeTriggerMin: n('ITALIA_CLOSE_TRIGGER_MIN', 15),
@@ -425,6 +426,14 @@ function resetProbe(nowMs, resetDay, readsWithQuotaToday) {
   return Number(ROME_DAYNUM.format(new Date(nowMs))) === Number(resetDay) && Number(readsWithQuotaToday) === 0;
 }
 
+/** Il conto da usare per il piano: pieno se oggi si ricarica e non si e' ancora letto. Parte pura. */
+function probeRem(rem, c, probe) { return probe ? Math.max(Number(rem) || 0, c.monthQuota || 0) : rem; }
+/** Letture con la quota da mezzanotte UTC (quando odss ricarica): una chiusura letta a mezzanotte e mezza italiana porta ancora il conto vecchio. */
+async function readsSinceReset(pool, nowMs = Date.now()) {
+  const d = new Date(nowMs), from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())).toISOString();
+  return (await pool.query(`SELECT COUNT(*)::int AS n FROM italia_requests WHERE ok AND quota_remaining IS NOT NULL AND at >= $1`, [from]).then(r => r.rows[0] || { n: 0 })).n;
+}
+
 /** Quota minima da accettare sul sito: sotto questa il vantaggio sul prezzo giusto di Pinnacle scende sotto la soglia. */
 function minOdd(fairProb, minEdgePct) { return Math.ceil((1 + minEdgePct / 100) / fairProb * 100) / 100; }
 
@@ -515,6 +524,9 @@ function isWeekendRome(t) { return ['Sat', 'Sun'].includes(ROME_WD.format(new Da
 function startMinOf(c, nowMs) { const base = c.fromHour * 60, s = isWeekendRome(nowMs) ? (c.scanWeekend ? c.weekendStart : null) : c.scanPlus ? c.weekdayStart : null; return s !== null && s !== undefined && s < base ? s : base; }
 /** Il piano di oggi, dai numeri del registro (chiusure medie degli ultimi 7 giorni). */
 async function planOf(pool, c, rem, nowMs = Date.now()) {
+  // 1/1/2027: il giorno della ricarica il conto e' ancora quello di ieri (87 per 31 giorni): il piano scendeva a 5 letture e saltava le 8:30.
+  // Fino alla prima lettura si usa il conto pieno; poi comanda il numero vero di odss.
+  if (resetProbe(nowMs, c.resetDay, 0)) rem = probeRem(rem, c, resetProbe(nowMs, c.resetDay, await readsSinceReset(pool, nowMs)));
   const { rows } = await pool.query(`SELECT COUNT(*) FILTER (WHERE kind = 'close' AND at >= NOW() - INTERVAL '7 days')::int AS closes,
     COUNT(*) FILTER (WHERE at >= date_trunc('day', NOW()))::int AS today FROM italia_requests`);
   const pace = odssPace(rem, rows[0].today, c.resetDay, nowMs);
@@ -578,7 +590,7 @@ async function scan(pool, c, { nowMs = Date.now(), http, notify } = {}) {
   if (lastKo > lastOk && nowMs - lastKo < 30 * 60000) return { scan: 'in pausa dopo un errore' };    // chiave sbagliata o servizio giu': non insistere ogni 10 minuti
   // 30/12: il conto vero di odss (rem) comanda; il tetto fisso vale solo quando quel numero manca (in un mese pieno avrebbe fermato le letture prima)
   if (rem === null && await usedThisMonth(pool) >= c.monthlyCap - c.closeReserve) return { scan: 'tetto mensile' };
-  const probe = resetProbe(nowMs, c.resetDay, (await pool.query(`SELECT COUNT(*)::int AS n FROM italia_requests WHERE ok AND quota_remaining IS NOT NULL AND at >= date_trunc('day', NOW() AT TIME ZONE 'Europe/Rome') AT TIME ZONE 'Europe/Rome'`)).rows[0].n);   // giorno di ricarica: una lettura per scoprire i crediti nuovi
+  const probe = resetProbe(nowMs, c.resetDay, await readsSinceReset(pool, nowMs));   // giorno di ricarica: una lettura per scoprire i crediti nuovi
   if (!probe && rem !== null && rem <= (plan ? plan.reserve : c.closeReserve)) return { scan: 'quota odss quasi finita: restano solo le chiusure' };
   // 1° novembre 2026: richieste distribuite fino alla ricarica. Budget di oggi = rimaste / giorni alla ricarica;
   // se oggi e' gia' stato speso, niente scansione (le chiusure, che misurano il valore, continuano).
@@ -2078,4 +2090,4 @@ async function getItalia(pool, env = process.env, strategy = 'I') {
   return out;
 }
 
-module.exports = { judgesOf, reliable, recentRows, addScalata, sboStats, sboExam, lastDiagOf: () => lastDiag, timeGate, hm, startMinOf, isWeekendRome, needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };
+module.exports = { judgesOf, reliable, recentRows, addScalata, sboStats, sboExam, lastDiagOf: () => lastDiag, timeGate, hm, startMinOf, isWeekendRome, needsRetry, retryDue, SIC, sicCfg, isSicura, sicBudget, scanTooSoon, kindOfArchive, archiveGroups, scalataItems, choosePlay, realBudget, isCanon, pickPlanB, CANON, isNoise, agreesWithFav, choosePlan, PLUS_MIN_LEFT, SVAGO, svagoCfg, isSvago, svagoBudget, budgetOf, closeTier, closeBatches, closingStats, closePlanToday, CLOSE_MAX_EVENTS, COPPE, isCoppe, lastRemaining, resetProbe, probeRem, readsSinceReset, captureClosing, STOPS, OCEANI, PROVA, isProva, markProva, PAPER, isPaperGroup, markPaperGroup, TOP, isTop, MARKET, marketOf, selProb, QUICK, quickRise, markQuick, pinHistory, isOceani, markOceani, markLiquidEarly, DRAW, markDraw, SCORE, scoreOf, LIQUID, markLiquid, verdictOf, AWAY_THIN, isAwayThin, planScans, planOf, CONSENSUS, consensusOf, trio, fetchOdds, FINAL8, FINAL9, markFinal8, markFinal9, winCheck, odssPace, closingQuotes, flagsOf, stampFlags, isCup, withCountry, getArchive, SIX_MIN_PROB, isSix, NEAR_HOURS, phaseOf, primaryRows, latestRows, expectedEur, FINAL, markFinal, FINAL2, markFinal2, FINAL3, markFinal3, FINAL4, markFinal4, FINAL5, markFinal5, DEFAULT_T_BOOKS, BOOK_FAMILY, FINAL6, markFinal6, pinMarginPct, thinFav, solidity, pickBest, budgetOf, budgetCfg, cfgFor, STRATEGIES, DEFAULT_B_BOOKS, inBand, BAND, oddsStats, minOdd, cfg, mainRecords, mergeWithPinnacle, sameTeam, findSignals, closingPin, romeHour, signalText, ensureTables, scan, captureClosing, tick, getItalia, stats, DEFAULT_BOOKS, BOOK_NAMES };

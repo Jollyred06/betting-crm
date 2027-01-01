@@ -443,6 +443,19 @@ console.log('books.test.js: tutti i controlli passati');
   assert.strictEqual(I.resetProbe(Date.UTC(2026, 10, 11, 23, 30), 12, 0), true);   // 00:30 ora italiana del 12
   console.log('ricarica odss: ok');
 }
+// 1/1/2027: il primo del mese il piano usava le 87 richieste di dicembre per 31 giorni -> 5 letture dalle 9, e le 8:30 saltavano
+(async () => {
+  const I = require('../services/italia'), c = I.cfg({ ODSS_RESET_DAY: '1' });
+  const pool = (reads, asked = []) => ({ query: async (q, a) => { if (/quota_remaining IS NOT NULL AND at >=/.test(q)) { asked.push(a[0]); return { rows: [{ n: reads }] }; } return { rows: [{ closes: 15, today: 0 }] }; } });
+  const at = (d, h) => Date.UTC(2027, 0, d, h, 31), asked = [];
+  const p = await I.planOf(pool(0, asked), c, 87, at(1, 7));
+  assert.ok(p.hours.includes(8) && p.plus, 'il giorno della ricarica si legge alle 8:30'); assert.deepStrictEqual(asked, ['2027-01-01T00:00:00.000Z']);
+  assert.ok(!(await I.planOf(pool(1), c, 87, at(1, 8))).hours.includes(8), 'gia\' letto e ancora 87: comanda il numero vero');
+  assert.ok(!(await I.planOf(pool(0), c, 87, at(5, 7))).hours.includes(8), 'negli altri giorni non cambia niente');
+  assert.ok((await I.planOf(pool(1), c, 499, at(1, 8))).hours.includes(8));
+  assert.strictEqual(I.probeRem(510, c, true), 510); assert.strictEqual(I.probeRem(87, c, false), 87);
+  console.log('primo del mese alle 8:30: ok');
+})().catch(e => { console.error(e); process.exit(1); });
 
 { // 12 novembre 2026: scansioni solo alle ore 9, 12, 15, 18, 21 (ora italiana)
   const I = require('../services/italia');
