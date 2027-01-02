@@ -86,7 +86,7 @@ function summarize(rows, minEdgePct = 2, nowMs = Date.now()) {
  * Segnali che si volevano giocare ma non si e' riusciti: senza questo dato i numeri sembrano migliori della realta'.
  * Motivi: quota scesa sotto la minima, partita non trovata sul sito, nessun tempo per giocarla.
  */
-const SKIP_REASONS = { quota: 'quota scesa', trovata: 'partita non trovata', tempo: 'non avevo tempo' };
+const SKIP_REASONS = { quota: 'quota scesa', trovata: 'partita non trovata', tempo: 'non avevo tempo', sito: 'il sito non la accetta' };
 let skipReady = false;
 async function ensureSkipped(pool) {
   if (skipReady) return;
@@ -131,7 +131,7 @@ async function getPlayedCalc(pool) {
   // 17/12: le non giocate partono subito, in parallelo alla lista delle giocate (prima erano l'ultima lettura in fila)
   // 📉 26/12: giocate e non giocate: dal database arrivano solo le righe cambiate (services/delta.js)
   const D = require('./delta');
-  const skP = ensureSkipped(pool).then(() => D.read(pool, 'skipped', { base: `SELECT k.*, s.home, s.away, s.selection, s.commence_time, s.clv_pct FROM skipped_bets k JOIN italia_signals s ON s.id = k.signal_id`,
+  const skP = ensureSkipped(pool).then(() => D.read(pool, 'skipped', { base: `SELECT k.*, s.home, s.away, s.selection, s.commence_time, s.clv_pct, s.league, s.book AS signal_book FROM skipped_bets k JOIN italia_signals s ON s.id = k.signal_id`,
     ids: `SELECT k.id FROM skipped_bets k JOIN italia_signals s ON s.id = k.signal_id ORDER BY k.created_at DESC, k.id DESC LIMIT 500` })).then(rows => ({ rows }));
   skP.catch(() => {});
   // 22/12: anche la copia dei segnali si aggiorna intanto (una lettura sola per i due usi sotto, prima due copie e un viaggio in fila)
@@ -192,6 +192,9 @@ async function getPlayedCalc(pool) {
     // di novembre e diceva "riuscite 70%", ma erano 40 giocate su 92 tentate, il 43%)
     const REAL = Date.parse('2026-11-22T09:30:00Z'), atMs = x => (x instanceof Date ? x.getTime() : Date.parse(x));
     const realPlayed = (out.items || []).filter(x => atMs(x.at) >= REAL).length, realSk = sk.filter(r => atMs(r.created_at) >= REAL).length;
+    // ⛔ 2/1/2027 (888sport: «puntata massima 0,00 €»): quante volte ogni sito non ha accettato, negli ultimi 30 giorni, e in quali campionati
+    const bl = {}; for (const r of sk) if (r.reason === 'sito' && Date.now() - atMs(r.created_at) < 30 * 86400000) { const b = r.book || r.signal_book || '?', g = bl[b] = bl[b] || { book: b, n: 0, leagues: [] }; g.n++; if (r.league && !g.leagues.includes(r.league)) g.leagues.push(r.league); }
+    out.blocked = Object.values(bl).sort((a, b) => b.n - a.n);
     out.skipped = { count: sk.length, byReason: Object.entries(by).map(([k, n]) => ({ reason: k, label: SKIP_REASONS[k] || k, n })),
       playablePct: realPlayed + realSk ? 100 * realPlayed / (realPlayed + realSk) : null, realPlayed, realSkipped: realSk,
       items: sk.slice(0, 20).map(r => ({ id: r.id, signalId: r.signal_id, at: r.created_at, home: r.home, away: r.away, selection: r.selection, reason: r.reason, label: SKIP_REASONS[r.reason] || r.reason, clvPct: r.clv_pct !== null ? Number(r.clv_pct) : null })) };

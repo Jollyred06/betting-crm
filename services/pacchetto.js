@@ -160,9 +160,9 @@ async function record(pool, merged, nowMs = Date.now(), { push = (m, o) => requi
   const say = already ? added.filter(c => !already(c)) : added;
   if (say.length && push) {
     // una notifica sola, senza suono (come lo Svago): sul telefono e nel browser
-    const hm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
-    const message = say.map(require('./teamIt').itTeams).map(c => `🎈 ${c.home} – ${c.away} ${hm(c.commence_time)}: ${c.pick} su ${c.bookName} da ${c.minOdd.toFixed(2).replace('.', ',')} · 1 €`).join('\n') + '\nDoppie chance e doppietta di oggi: in Oggi, Piccole a 1 €';
-    try { await push({ title: '📦 Pacchetto dei feriali', message, tag: 'pacchetto:' + day + ':' + have.length, silent: true, priority: 2 }, { pool }); } catch (e) { /* avviso facoltativo */ }
+    const n2 = v => Number(v).toFixed(2).replace('.', ','), sn = require('./alerts').shortName;   // 2/1/2027: una riga per partita
+    const message = say.map(require('./teamIt').itTeams).map(c => `${c.pick} ${sn(c.selection === 'away' ? c.away : c.home)} · ${c.bookName} ${n2(c.odd)} (min ${n2(c.minOdd)})`).join('\n');
+    try { await push({ title: `📦 ${say.length} ${say.length === 1 ? 'piccola' : 'piccole'} da 1 €`, message, tag: 'pacchetto:' + day + ':' + have.length, silent: true, priority: 2 }, { pool }); } catch (e) { /* avviso facoltativo */ }
   }
   return { pacchetto: added.length };
 }

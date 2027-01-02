@@ -14,7 +14,7 @@ const won = (id, d) => ({ ...row, id, event_id: 'x' + id, commence_time: `2026-1
 (async () => {
   let rows = [won(1, 17), won(2, 18), row], sent = []; const pool = { query: async q => ({ rows: /FROM scalata_picks/.test(q) ? rows : [] }) }, push = async m => sent.push(m);
   assert.strictEqual(await S.notifyPick(pool, { nowMs: now, push }), true);
-  assert.ok(/^👑 .*Mosconia – Siero$/.test(sent[0].title)); assert.strictEqual(sent[0].message, '1 · vince Mosconia su Snai a 1,62 (minimo 1,58)\n💶 8 € · inizia alle 17:00');
+  assert.strictEqual(sent[0].title, '👑 Mosconia · Snai 1,62'); assert.strictEqual(sent[0].message, '1 · Mosconia – Siero\n8 € · non sotto 1,58');
   rows = [{ ...row, played_odd: 1.6 }]; assert.strictEqual(await S.notifyPick(pool, { nowMs: now, push }), false); assert.strictEqual(sent.length, 1);
   console.log('corona: ok'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -22,6 +22,6 @@ assert.ok(!G.words('FC Porto').has('fc'));
   assert.ok(out.recent[0].twins && !out.recent[1].twins);
   ss.watch.all = orig;
   const A = require('../services/alerts'), msg = A.messageOf({ ...out.recent[0], play: { book: 'Eurobet', odd: 1.85 }, min_odd: 1.8 });
-  assert.ok(/⚠️ Controlla l'avversario: Maccabi Kiryat Gat \(alla stessa ora c'è Hapoel Afula – Maccabi Achi Nazareth\)/.test(msg.message), msg.message);
+  assert.ok(/⚠️ non è Hapoel Afula – Maccabi Achi Nazareth$/.test(msg.message), msg.message);
   console.log('gemelle: ok');
 })().catch(e => { console.error(e); process.exit(1); });

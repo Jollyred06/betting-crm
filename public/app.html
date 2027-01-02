@@ -2187,7 +2187,7 @@
         <button class="chipbtn" onclick="saveBookCash('${b.key}', this)">Salva</button></div></details>`).join('');
     return `<h4 class="sechead" style="margin:16px 0 6px">🏦 Saldo per sito ${BOOKCASH.total !== null ? `<small class="muted tnum">· totale ${num(BOOKCASH.total, 2)} €</small>` : ''}</h4>
       <div class="card3 bcbox">${rows}</div>
-      ${TG ? `<p class="muted" style="font-size:13px;margin:6px 2px 0;">🎯 <b>Dove tenere i soldi:</b> in proporzione a dove sono arrivate ⭐ e 🎯 negli ultimi 30 giorni (almeno il 10% per sito)${mv ? `: ${mv}` : ': va già bene così'}. Se un sito ti ha limitato le puntate, non mandarci soldi.</p>` : ''}
+      ${TG ? `<p class="muted" style="font-size:13px;margin:6px 2px 0;">🎯 <b>Dove tenere i soldi:</b> in proporzione a dove sono arrivate ⭐ e 🎯 negli ultimi 30 giorni (almeno il 10% per sito)${mv ? `: ${mv}` : ': va già bene così'}. ${(() => { const L = ((window.__P && window.__P.blocked) || []).filter(b => b.n >= 3); return L.length ? `⛔ <b>${L.map(b => `${esc(b.book)} non ti ha accettato ${b.n} giocate`).join(', ')}</b> in 30 giorni: non mandarci altri soldi.` : 'Se un sito ti ha limitato le puntate, non mandarci soldi.'; })()}</p>` : ''}
       <p class="muted" style="font-size:13px;margin:6px 2px 0;">Il CRM aggiorna i saldi da solo con le giocate. Tocca ✏️ se non tornano, o se hai versato, preso un bonus o prelevato (+ versato, − prelevato): così non conta come vincita.</p>`;
   }
   // 22/11: "l'ho giocata a 1,96": la quota vera della giocata della scalata (il saldo si calcola con questa)
@@ -2963,13 +2963,15 @@
     await enqueue({ kind: 'sig-played', ref: id, url: '/api/tracker/played/' + id, body: { book, odd, stake }, patch: { list: 'items', row, play: { book, stake, ct: r ? r.commence_time : null } }, label: r ? `Giocata ${r.home} – ${r.away}` : 'Giocata' });
   }
   // 🚫 NON GIOCATA: il motivo serve a sapere quante occasioni si riescono davvero a giocare (senza, i numeri sembrano migliori)
-  const SKIP_LABELS = { quota: '📉 Quota scesa', trovata: '🔍 Partita non trovata', tempo: '⏰ Non avevo tempo' };
+  const SKIP_LABELS = { quota: '📉 Quota scesa', trovata: '🔍 Partita non trovata', tempo: '⏰ Non avevo tempo', sito: '⛔ Il sito non la accetta' };
   function openSkip(id, el) {
     const box = formOf(el) || $('pf-' + id); if (!box) return;
     if (box.innerHTML && box.dataset.kind === 'skip') { box.innerHTML = ''; box.dataset.kind = ''; return; }
     box.dataset.kind = 'skip';
-    box.innerHTML = `<div class="pf"><span class="muted">Perché non l'hai giocata?</span><div class="pfb skipr">${Object.entries(SKIP_LABELS).map(([k, l]) => k === 'quota' ? `<button class="chipbtn" onclick="this.closest('.pf').querySelector('.skipodd').hidden=false">${l}</button>` : `<button class="chipbtn" onclick="saveSkip(${id}, '${k}', this)">${l}</button>`).join('')}</div>
-      <div class="skipodd" hidden style="margin-top:6px"><span class="muted">Quota che hai visto${sigById[id] && sigById[id].play ? ' su ' + esc(sigById[id].play.book) : ''} (se te la ricordi):</span> <input autocomplete="off" class="oddin" inputmode="decimal" placeholder="es. 2,60" style="width:80px"> <button class="chipbtn" onclick="saveSkip(${id}, 'quota', this, this.previousElementSibling.value)">Salva</button></div><div class="muted f-msg"></div></div>`;
+    // ⛔ 2/1/2027: il sito non accetta la puntata: se il secondo sito ha ancora la quota buona, prima si prova li'
+    const sr = sigById[id], altOk = sr && sr.play ? topBooks(sr).find(x => x.b !== sr.play.book && x.ok && x.v > 1) : null;
+    box.innerHTML = `<div class="pf"><span class="muted">Perché non l'hai giocata?</span><div class="pfb skipr">${Object.entries(SKIP_LABELS).map(([k, l]) => k === 'quota' ? `<button class="chipbtn" onclick="this.closest('.pf').querySelector('.skipodd').hidden=false">${l}</button>` : k === 'sito' && altOk ? `<button class="chipbtn" onclick="this.closest('.pf').querySelector('.skipalt').hidden=false">${l}</button>` : `<button class="chipbtn" onclick="saveSkip(${id}, '${k}', this)">${l}</button>`).join('')}</div>
+      <div class="skipodd" hidden style="margin-top:6px"><span class="muted">Quota che hai visto${sigById[id] && sigById[id].play ? ' su ' + esc(sigById[id].play.book) : ''} (se te la ricordi):</span> <input autocomplete="off" class="oddin" inputmode="decimal" placeholder="es. 2,60" style="width:80px"> <button class="chipbtn" onclick="saveSkip(${id}, 'quota', this, this.previousElementSibling.value)">Salva</button></div>${altOk ? `<div class="skipalt" hidden style="margin-top:6px"><span>Prima prova su <b>${esc(altOk.b)} a ${num(altOk.v, 2)}</b>: è sopra la minima.</span> <button class="chipbtn" onclick="saveSkip(${id}, 'sito', this)">Non la gioco: salva</button></div>` : ''}<div class="muted f-msg"></div></div>`;
   }
   async function saveSkip(id, reason, btn, oddSeen) {
     if (!(await ensureKey())) return;
@@ -2978,7 +2980,7 @@
     optimistic.set(id, { skipped: r ? r.skipped : { id: null, reason, label: SKIP_TEXT[reason] || reason } });
     refreshViews();   // subito sulla scheda
     try {
-      const res = await postRetry('/api/tracker/skipped/' + id, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ reason, odd: oddSeen || '', book: reason === 'quota' && r && r.play ? r.play.book : '' }) });
+      const res = await postRetry('/api/tracker/skipped/' + id, { method: 'POST', headers: { 'x-run-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ reason, odd: oddSeen || '', book: (reason === 'quota' || reason === 'sito') && r && r.play ? r.play.book : '' }) });
       const d = await res.json().catch(() => ({}));
       if (res.status === 401) lock();
       if (!res.ok) { optimistic.delete(id); if (r) r.skipped = null; refreshViews(); alert('Non salvata: ' + (d.error || 'errore ' + res.status)); return; }
@@ -3000,7 +3002,7 @@
   function refreshViews() { preferStale = true; try { pageNow(); } finally { setTimeout(() => { preferStale = false; }, 0); } }
   // dopo un salvataggio la scheda cambia subito; i numeri completi (lista ⭐, budget) si rinfrescano da soli qualche secondo dopo,
   // quando il server ha gia' ripreparato le pagine
-  const SKIP_TEXT = { quota: 'quota scesa', trovata: 'partita non trovata', tempo: 'non avevo tempo' };
+  const SKIP_TEXT = { quota: 'quota scesa', trovata: 'partita non trovata', tempo: 'non avevo tempo', sito: 'il sito non la accetta' };
   let softTimer = null;
   // 4/12: il server rifa' le pagine dietro le quinte in circa 6-8 s; si richiede dopo 10 s (prima 6 s: arrivava a meta' e si aspettava)
   // ⚡ 18/12 (Christian: «salva nella memoria e poi passa tramite la rete»): INTERFACCIA OTTIMISTA CON CODA DI INVIO.
@@ -3298,7 +3300,7 @@
         <div><dt>Valore delle tue quote vs chiusura</dt><dd class="${d.measured ? cls(d.avgClvPct) : ''}">${d.measured ? pct(d.avgClvPct) + `, positive ${num(d.positivePct, 0)}%` : 'da misurare'}</dd></div>
         <div><dt>Guadagno atteso (senza fortuna)</dt><dd class="${d.measured ? cls(d.expectedEur) : ''}">${d.measured ? signedMoney(d.expectedEur) : '—'}</dd></div>
         <div><dt>Quota presa rispetto al segnale</dt><dd>${d.avgSlipPct !== null ? pct(d.avgSlipPct) : '—'}${d.okMinPct !== null ? ` · sopra la minima ${num(d.okMinPct, 0)}%` : ''}</dd></div>
-        ${d.skipped && d.skipped.count ? `<div><dt>Non giocate</dt><dd>${d.skipped.count} · ${d.skipped.byReason.map(b => esc(b.label) + ' ' + b.n).join(', ')}${d.skipped.playablePct !== null ? ` · <b>prese ${num(d.skipped.playablePct, 0)}%</b> delle tentate${d.skipped.realPlayed !== undefined ? ` (${d.skipped.realPlayed} su ${d.skipped.realPlayed + d.skipped.realSkipped})` : ''}` : ''}</dd></div>` : ''}</dl><p class="muted" style="font-size:13px">Solo soldi veri, dal 22/11.</p>${testLine}</details>`;
+        ${d.skipped && d.skipped.count ? `<div><dt>Non giocate</dt><dd>${d.skipped.count} · ${d.skipped.byReason.map(b => esc(b.label) + ' ' + b.n).join(', ')}${d.skipped.playablePct !== null ? ` · <b>prese ${num(d.skipped.playablePct, 0)}%</b> delle tentate${d.skipped.realPlayed !== undefined ? ` (${d.skipped.realPlayed} su ${d.skipped.realPlayed + d.skipped.realSkipped})` : ''}` : ''}</dd></div>` : ''}${d.blocked && d.blocked.length ? `<div><dt>⛔ Non accettate dal sito (30 giorni)</dt><dd>${d.blocked.map(b => `<b>${esc(b.book)} ${b.n}</b>${b.leagues.length ? ` (${b.leagues.slice(0, 3).map(esc).join(', ')})` : ''}`).join(' · ')}</dd></div>` : ''}</dl><p class="muted" style="font-size:13px">Solo soldi veri, dal 22/11.</p>${testLine}</details>`;
     // 31/12 (Christian: «i soldi veri sono quelli che vedi nei bookmaker»): sopra il guadagno vero dei siti, sotto le giocate segnate, e la differenza
     bcP.then(B => { const el = $('ltSiti'); if (!el || !B || B.realPnl == null) return; const df = Math.round(100 * (B.realPnl - totPnl)) / 100;
       el.innerHTML = `<div class="ltot"><span><b style="font-size:inherit">Soldi veri sui siti</b><small class="muted" style="display:block">saldi ${money(B.deposited + B.realPnl)} · versati ${money(B.deposited)}</small></span><b class="tnum ${cls(B.realPnl)}">${signedMoney(B.realPnl)}</b></div>${Math.abs(df) >= 0.5 ? `<p class="muted" style="font-size:13px;margin:0 0 8px">Tra siti e giocate segnate ci sono ${signedMoney(df)}: valgono i saldi dei siti.</p>` : ''}`; });

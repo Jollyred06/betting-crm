@@ -73,7 +73,7 @@ assert.ok(labels.has('Tutte'));
   await D.refresh({ query: async sql => (/SELECT val FROM calib_state/.test(sql) ? { rows: [{ val: JSON.stringify(dec2) }] } : { rows: [] }) }, { force: true });
   const AL = require('../services/alerts'), star = { home: 'A', away: 'B', pick: '1', selection: 'home', odd: 2.6, book: 'snai', commence_time: new Date(Date.now() + 5 * 3600e3).toISOString(), created_at: new Date().toISOString() };
   assert.ok(/1 €/.test(AL.messageOf({ ...star, pinRise: 0.2 }).message), 'Pinnacle fermo: 1 €');
-  assert.ok(!/💶 1 €/.test(AL.messageOf({ ...star, pinRise: 2.1 }).message), 'Pinnacle in calo: puntata normale');
+  assert.ok(!/\n1 € · /.test(AL.messageOf({ ...star, pinRise: 2.1 }).message), 'Pinnacle in calo: puntata normale');
   await D.refresh({ query: async () => ({ rows: [] }) }, { force: true });
   console.log('decisioni: ok');
 })();

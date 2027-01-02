@@ -49,14 +49,35 @@ async function markSeen(pool, keys) {
   return { ok: true, updated: (await pool.query('UPDATE alerts_sent SET seen_at = NOW() WHERE key = ANY($1) AND seen_at IS NULL', [L])).rowCount };
 }
 
+/** Puro: il nome senza la sigla finale (Curzon Ashton FC -> Curzon Ashton). */
+const shortName = n => String(n || '').replace(/\s+(FC|AFC|CF|SC|FK)$/i, '') || String(n || '');
+/**
+ * Puro: la puntata piena di ⭐ e 🎯 come sulla scheda (stakeFor e boostOf in app.html): 2% della cassa (1% con il freno), euro interi, con gli
+ * stessi aumenti (il piu' grande vale: quota 2,50-3, decisioni applicate, 🎯 x1,25). cash = { now, pct, boost }. Se manca un dato o ci sono
+ * troppe ⭐ dello stesso campionato torna null: l'avviso dice «puntata sulla scheda», mai una cifra diversa da quella della scheda.
+ */
+function fullStake(r, cash, F, sameLeague = 1) {
+  if (!cash || !(cash.now > 0) || !(cash.pct > 0) || !r.guess || !r.guess.pick) return null;
+  const odd = Number(r.play ? r.play.odd : r.odd), p = Number(r.win_prob) > 0 && Number(r.win_prob) < 1 ? Number(r.win_prob) : Number(r.fair_prob);
+  if (!(odd * p > 1)) return null;
+  let k = r.sicPick ? 1.25 : 1;
+  if (!r.sicPick) {
+    if (r.guess.pick !== r.pick || r.pick === 'X') return 1;
+    if (sameLeague > 3) return null;
+    const e = Number(r.edge_pct), J = r.judges, B = [1];
+    if (cash.boost && odd >= 2.5 && odd <= 3) B.push(Number(cash.boost) || 1);
+    if ((F('fav812') && e >= 8 && e < 12) || (F('vant12') && e >= 12)) B.push(1.25);
+    if (F('tre_accordo')) { if (!J) return null; if (J.pin && J.sbo && J.iab && J.iab.known && [J.pin, J.sbo, J.iab].every(x => x.pick === r.pick)) B.push(1.25); }
+    k = (B.length > 1 ? Math.max(...B.slice(1)) : 1) * (F('vant56') && e < 6 ? 0.5 : 1);
+  }
+  return Math.max(1, Math.max(1, Math.round(cash.now * cash.pct / 100 * k)) - (Number(r.pkStake) || 0));
+}
+
 /** Puro: il testo della notifica per una scheda di getItalia. */
 function messageOf(r0, opts = {}) {
   const r = require('./teamIt').itTeams(r0);   // 31/12: Inter, non Internazionale
   const who = r.pick === '1' ? r.home : r.pick === '2' ? r.away : null;
-  const pick = `${r.pick} · ${who ? 'vince ' + who : 'pareggio'}`;
   const book = r.play ? r.play.book : r.book, odd = r.play ? r.play.odd : r.odd;
-  // 5/12 (Christian): anche il secondo dei suoi siti con la quota ancora sopra il minimo, se c'e' (se il primo l'ha gia' abbassata)
-  const minO = Number(r.min_odd) || 0, alt2 = Object.entries(r.alt || {}).filter(([b2, v]) => b2 !== book && Number(v) >= minO && Number(v) > 1).sort((x, y) => Number(y[1]) - Number(x[1]))[0] || null;
   // 8/12: anche le ⭐ trovate a meno di 2 ore dal via sono a 1 € fisso (come sulla scheda)
   const soon = Date.parse(r.commence_time) - Date.parse(r.created_at || r.commence_time) < 2 * 3600000;
   // 13/12 (Christian: "prepara 2"): le ⭐ sopra il 12% non sono piu' a 1 € fisso
@@ -71,14 +92,13 @@ function messageOf(r0, opts = {}) {
   // 📉 19/12: se Christian applica «⭐ con Pinnacle fermo o contro a 1 €»
   const pin1 = !r.sicPick && !r.svagoPick && !r.planB && F('pin_contro') && r.pinRise != null && Number(r.pinRise) < 1;
   const sera1 = !r.sicPick && !r.svagoPick && !r.planB && F('sera_1e') && Number(new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }).format(new Date(r.commence_time))) >= 18;
-  const stake = r.planB || r.svagoPick || soon1 || early1 || sbo1 || sera1 || iab1 || pin1 ? (early1 ? '1 € (🕐 presto: sotto le 6 ore torna normale)' : '1 €') : 'la puntata è sulla scheda';   // 13/12: il «trovata tardi = 1 €» vale solo per le ⭐
-  // ⚡ 19/12: sui siti dove la quota sparisce spesso (Snai, Goldbet) l'avviso dice di giocarla subito
-  // ⚠️ 19/12: partita gemella alla stessa ora (caso Hapoel Rishon / Hapoel Afula): controlla l'avversario
-  const vs = r.pick === '1' ? r.away : r.pick === '2' ? r.home : null, twinLine = Array.isArray(r.twins) && r.twins.length && vs ? `\n⚠️ Controlla l'avversario: ${vs} (alla stessa ora c'è ${r.twins[0].home} – ${r.twins[0].away})` : '';
-  const ts = opts.ten && opts.ten.byName && opts.ten.byName[require('./tenuta').nameOf(book)], fragLine = ts && ts.fragile ? `\n⚡ Giocala subito: su ${ts.name} la quota è scesa ${ts.dropped} volte su ${ts.tries}` : '';
+  const one = r.planB || r.svagoPick || soon1 || early1 || sbo1 || sera1 || iab1 || pin1;   // 13/12: il «trovata tardi = 1 €» vale solo per le ⭐
+  const eur = one ? 1 : fullStake(r, opts.cash, F, opts.sameLeague), tw = Array.isArray(r.twins) && r.twins.length ? r.twins[0] : null;
+  // ✂️ 2/1/2027 (Christian: «non pensi che le notifiche siano troppo» lunghe): 3 righe. Cosa e dove, la partita, quanto e fino a che quota.
+  // ⚠️ solo se c'e' una partita gemella alla stessa ora (19/12, caso Hapoel). Secondo sito, tenuta della quota e orario sono sulla scheda.
   return {
-    title: `${r.svagoPick ? '🎈 Svago' : r.sicPick ? '🎯 Sicura' : r.planB ? '🅱️ Piano B' : '⭐ Da giocare'}: ${r.home} – ${r.away}`,
-    message: `${pick} su ${book} a ${n2(odd)} (minimo ${n2(r.min_odd || odd)})${twinLine}${fragLine}${alt2 ? `\noppure ${alt2[0]} a ${n2(alt2[1])}` : ''}\n💶 ${stake} · entro le ${hm(T(r.commence_time) - 30 * 60000)}`,
+    title: `${r.svagoPick ? '🎈' : r.sicPick ? '🎯' : r.planB ? '🅱️' : '⭐'} ${who ? shortName(who) : 'Pareggio'} · ${book} ${n2(odd)}`,
+    message: `${r.pick} · ${r.home} – ${r.away}\n${eur ? `${eur} €` : 'puntata sulla scheda'} · non sotto ${n2(r.min_odd || odd)}${tw ? ` · ⚠️ non è ${shortName(tw.home)} – ${shortName(tw.away)}` : ''}`,
   };
 }
 
@@ -120,14 +140,13 @@ function batchMessageOf(rows, { svago = false, sic = false, ten = null } = {}) {
   const frag = r => { const s = ten && ten.byName && ten.byName[require('./tenuta').nameOf(r.play ? r.play.book : r.book)]; return s && s.fragile ? 1 : 0; };
   const L = rows.map(x => require('./teamIt').itTeams(x)).sort((a, b) => frag(b) - frag(a) || cushion(b) - cushion(a));
   const first = L[0], who = r => r.pick === '1' ? r.home : r.pick === '2' ? r.away : 'pareggio';
-  const n = L.length, label = svago ? '🎈 Svago' : sic ? '🎯 Sicure' : '⭐ Da giocare';
-  const sites = [...new Set(L.map(r => r.play ? r.play.book : r.book))];
-  const line = (r, i) => `${CIRCLED[i] || (i + 1) + '.'} ${r.pick} ${who(r)} · ${r.play ? r.play.book : r.book} ${n2(r.play ? r.play.odd : r.odd)} (min ${n2(r.min_odd || (r.play ? r.play.odd : r.odd))})${frag(r) ? ' ⚡' : cushion(r) < FRAGILE ? ' 🐢' : ''}`;
+  const n = L.length, label = svago ? `🎈 ${n} Svago da 1 €` : sic ? `🎯 ${n} Sicure` : `⭐ ${n} da giocare`;
+  const line = (r, i) => `${CIRCLED[i] || (i + 1) + '.'} ${r.pick} ${shortName(who(r))} · ${r.play ? r.play.book : r.book} ${n2(r.play ? r.play.odd : r.odd)} (min ${n2(r.min_odd || (r.play ? r.play.odd : r.odd))})`;
   const shown = L.slice(0, 6).map(line);
   if (n > 6) shown.push(`…e altre ${n - 6} nella pagina`);
-  return {
-    title: `${label}: ${n} ${svago || sic ? 'partite' : 'segnali'}${sites.length === 1 ? ` su ${sites[0]}` : ''} · inizia da ${who(first)}`,
-    message: `${shown.join('\n')}\n${sic ? 'Favorite a quota bassa con valore: la puntata è sulla scheda' : svago ? '1 € l\'una, per divertimento' : (L.some(frag) ? 'Prima le ⚡: su quel sito la quota sparisce spesso. Tocca per la lista in ordine' : 'Tocca per la lista in ordine: dalla più sicura alla più fragile (🐢)')}`,
+  return {   // 2/1/2027: solo la lista, gia' in ordine di gioco (i segni ⚡ e 🐢 con la loro spiegazione sono nella pagina)
+    title: `${label} · inizia da ${shortName(who(first))}`,
+    message: shown.join('\n'),
   };
 }
 
@@ -153,11 +172,13 @@ async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = 
   }
   // 6/12 (Christian: "me ne escono talmente tante che e' difficile giocarle tutte"): una sola notifica per scansione, in ordine di gioco
   let n = 0;
+  const B = out.budget || {}, bal = Number(B.balance), cash = B.real && bal > 0 ? { now: bal, pct: Number(B.peak) > 0 && bal <= 0.8 * Number(B.peak) ? 1 : 2, boost: out.boost2530 && out.boost2530.active ? Number(out.boost2530.factor) || 1 : 0 } : null;
+  const dayL = r => `${r.league || ''}|${new Date(r.commence_time).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' })}`, same = r => (out.recent || []).filter(x => (out.best || []).includes(x.id) && dayL(x) === dayL(r)).length;
   for (const [kind, list] of Object.entries(fresh)) {
     if (!list.length) continue;
     const svago = kind === 'svago', sic = kind === 'sic', mute = svago, keys = list.map(x => x.key);
     let msg, tag;
-    if (list.length === 1) { msg = messageOf(svago ? { ...list[0].r, svagoPick: true } : sic ? { ...list[0].r, sicPick: true } : list[0].r, { ten: out.tenuta || null }); tag = keys[0]; }
+    if (list.length === 1) { msg = messageOf(svago ? { ...list[0].r, svagoPick: true } : sic ? { ...list[0].r, sicPick: true } : list[0].r, { nowMs, cash, sameLeague: same(list[0].r) }); tag = keys[0]; }
     else {
       msg = batchMessageOf(list.map(x => x.r), { svago, sic, ten: out.tenuta || null });
       tag = `batch:${Math.floor(nowMs / 1000).toString(36)}${svago ? 's' : sic ? 'c' : 'p'}`;
@@ -180,9 +201,10 @@ const REMIND = { afterMin: 4, beforeMin: 12 };
 let remindUntil = Date.now() + 14 * 60000;
 function reminderOf(infos) {
   const IT = require('./teamIt').itTeam, L = infos.map(i => (typeof i === 'string' ? JSON.parse(i) : i) || {}), who = i => (i.pick === '1' ? IT(i.home) : i.pick === '2' ? IT(i.away) : 'pareggio');
-  const line = i => `${i.pick || ''} ${who(i)} · ${i.book || ''}${i.min ? ` · solo da ${n2(i.min)}` : ''}`;
-  return { title: L.length === 1 ? `⏰ ⭐ ancora da giocare: ${IT(L[0].home)} – ${IT(L[0].away)}` : `⏰ ${L.length} ⭐ ancora da giocare`,
-    message: `${L.slice(0, 5).map(line).join('\n')}${L.length > 5 ? `\n…e altre ${L.length - 5}` : ''}\nPiù aspetti, più la quota scende. Se è sotto il minimo, lasciala.` };
+  const min = i => (i.min ? ` · non sotto ${n2(i.min)}` : ''), line = i => `${i.pick || ''} ${shortName(who(i))} · ${i.book || ''}${min(i)}`;
+  if (L.length === 1) { const i = L[0]; return { title: `⏰ ⭐ ${shortName(who(i))} · ${i.book || ''}`, message: `${i.pick || ''} · ${IT(i.home)} – ${IT(i.away)}\nAncora da giocare${min(i)}` }; }
+  return { title: `⏰ ${L.length} ⭐ ancora da giocare`,
+    message: `${L.slice(0, 5).map(line).join('\n')}${L.length > 5 ? `\n…e altre ${L.length - 5}` : ''}` };
 }
 async function remind(pool, { nowMs = Date.now(), env = process.env, http = axios, force = false } = {}) {
   if (!force && nowMs > remindUntil) return { promemoria: 0 };
@@ -210,4 +232,4 @@ async function test({ env = process.env, http = axios, pool = null } = {}) {
   return push({ title: '🔔 Prova avvisi Betting CRM', message: 'Funziona! Quando esce una ⭐ o una 🅱️ ti arriva un messaggio come questo.', priority: 3 }, { env, http, pool });
 }
 
-module.exports = { REMIND, remind, reminderOf, markSeen, cushion, batchMessageOf, FRAGILE, BATCH_RE, alertTimes, markOpened, KEY_RE, messageOf, push, fromItalia, test };
+module.exports = { shortName, fullStake, REMIND, remind, reminderOf, markSeen, cushion, batchMessageOf, FRAGILE, BATCH_RE, alertTimes, markOpened, KEY_RE, messageOf, push, fromItalia, test };

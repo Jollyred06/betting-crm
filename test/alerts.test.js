@@ -3,12 +3,18 @@ const assert = require('assert');
 const A = require('../services/alerts');
 const r = { id: 1, event_id: 'e1', selection: 'away', pick: '2', home: 'Siroki', away: 'Zrinjski', commence_time: '2030-01-01T17:30:00Z', play: { book: '888sport', odd: 1.9 }, min_odd: 1.85, edge_pct: 6 };
 const m = A.messageOf(r);
-assert.ok(m.title.startsWith('⭐') && m.title.includes('Siroki – Zrinjski'), m.title);
-assert.ok(m.message.includes('2 · vince Zrinjski su 888sport a 1,90 (minimo 1,85)') && m.message.includes('entro le 18:00'), m.message);
+// 2/1/2027 (Christian: «non pensi che le notifiche siano troppo»): 3 righe
+assert.strictEqual(m.title, '⭐ Zrinjski · 888sport 1,90');
+assert.strictEqual(m.message, '2 · Siroki – Zrinjski\n1 € · non sotto 1,85');
 // 5/12: "oppure" con il secondo sito sopra il minimo; niente se e' sotto
-assert.ok(A.messageOf({ ...r, alt: { '888sport': 1.9, Eurobet: 1.88, Snai: 1.8 } }).message.includes('oppure Eurobet a 1,88'));
-assert.ok(!A.messageOf({ ...r, alt: { '888sport': 1.9, Snai: 1.8 } }).message.includes('oppure'));
-assert.ok(A.messageOf({ ...r, planB: true }).title.startsWith('🅱️') && A.messageOf({ ...r, planB: true }).message.includes('💶 1 €'));
+{ const c = { now: 166, pct: 2 }, near = { nowMs: Date.parse('2030-01-01T13:00:00Z'), cash: c }, g = { ...r, created_at: '2030-01-01T12:00:00Z', win_prob: 0.56, guess: { pick: '2' } }, st = (x, o = near) => A.messageOf(x, o).message.split('\n')[1].split(' · ')[0];
+  assert.strictEqual(st(g), '3 €'); assert.strictEqual(st(g, { ...near, cash: { now: 125, pct: 1 } }), '1 €', 'freno'); assert.strictEqual(st({ ...g, pkStake: 1 }), '2 €'); assert.strictEqual(st({ ...g, sicPick: true }), '4 €', '🎯 2,5%');
+  assert.strictEqual(st({ ...g, guess: { pick: '1' } }), '1 €', 'non favorita'); assert.strictEqual(st(g, { ...near, sameLeague: 4 }), 'puntata sulla scheda'); assert.strictEqual(st(g, { ...near, cash: { ...c, boost: 1.25 } }), '3 €'); assert.strictEqual(st({ ...g, play: { book: 'Snai', odd: 2.6 }, min_odd: 2.4 }, { ...near, cash: { ...c, boost: 1.25 } }), '4 €', 'quota 2,50-3');
+  assert.strictEqual(st(g, { cash: c, nowMs: Date.parse('2030-01-01T09:00:00Z') }), '1 €', 'presto'); assert.strictEqual(st({ ...g, win_prob: 0.5 }), 'puntata sulla scheda');
+  const cz = A.messageOf({ ...r, home: 'Ashton United', away: 'Curzon Ashton FC', twins: [{ home: 'Bury', away: 'Hyde United FC' }] }, { nowMs: Date.parse('2030-01-01T09:00:00Z') });
+  assert.strictEqual(cz.title + '\n' + cz.message, '⭐ Curzon Ashton · 888sport 1,90\n2 · Ashton United – Curzon Ashton FC\n1 € · non sotto 1,85 · ⚠️ non è Bury – Hyde United'); assert.strictEqual(A.shortName('FC'), 'FC'); }
+assert.ok(!/oppure|entro le/.test(A.messageOf({ ...r, alt: { '888sport': 1.9, Eurobet: 1.88 } }).message));
+assert.ok(A.messageOf({ ...r, planB: true }).title.startsWith('🅱️') && A.messageOf({ ...r, planB: true }).message.includes('\n1 € · '));
 (async () => {
   // senza canale non manda niente
   { const z = await A.push({ title: 'x', message: 'y' }, { env: {} }); assert.strictEqual(z.configured, false); assert.strictEqual(z.sent, false); }
@@ -29,7 +35,7 @@ assert.ok(A.messageOf({ ...r, planB: true }).title.startsWith('🅱️') && A.me
     const out2 = { best: [], svagoList: [7], recent: [{ ...r, id: 7, event_id: 'e7' }] };
     const http2 = { post: async (u, b) => { got.push(b); } };
     assert.strictEqual(await A2.fromItalia(pool2, out2, { env: { NTFY_TOPIC: 'x' }, http: http2, nowMs: Date.parse('2030-01-01T10:00:00Z') }), 1);
-    const nt = got.find(x => x.topic); assert.ok(nt.title.startsWith('🎈 Svago') && nt.priority === 2 && /1 €/.test(nt.message), JSON.stringify(nt)); void wp; 
+    const nt = got.find(x => x.topic); assert.ok(nt.title.startsWith('🎈 Zrinjski') && nt.priority === 2 && /1 €/.test(nt.message), JSON.stringify(nt)); void wp; 
     // 1/1/2027: con 5 € di piccole già giocate niente avviso 🎈 (toccandolo non si apriva nulla)
     got.length = 0; assert.strictEqual(await A2.fromItalia(pool2, { ...out2, svagoBudget: { playedToday: 5 } }, { env: { NTFY_TOPIC: 'x' }, http: http2, nowMs: Date.parse('2030-01-01T10:00:00Z') }), 0); assert.strictEqual(got.length, 0); }
   console.log('alerts: tutti i controlli passati');

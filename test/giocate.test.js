@@ -45,3 +45,5 @@ assert.ok(/num\(Math\.abs\(v\), 2\) \+ '\\u00a0€'/.test(app)); console.log('gi
 { const line = n => app.slice(app.indexOf(`  const ${n} =`), app.indexOf('\n', app.indexOf(`  const ${n} =`))), F = new Function('num', line('funSum') + line('funNote') + '; return { funSum, funNote };')(v => String(v));
   assert.strictEqual(F.funSum({ full: true, fullS: true, today: 5, cap: 3, capS: 5 }), '✅ finito per oggi · 5 € su 5 €'); assert.strictEqual(F.funSum({ full: true, fullS: false, today: 3, cap: 3, capS: 5 }), '✅ finito per oggi · ora solo 🎈'); assert.strictEqual(F.funSum({ full: false, today: 1, cap: 3 }), ''); assert.strictEqual(F.funSum(), '');
   assert.ok(!/sb\.playedToday\} su \$\{sb\.perDay/.test(app) && /funSum\(FUN\)/.test(fn('doppieHtml')) && /funSum\(FUN\)/.test(fn('pacchettoHtml'))); console.log('piccole, tetto del giorno: ok'); }
+// 2/1/2027 (888sport: «puntata massima 0,00 €»): motivo «Il sito non la accetta», contato per sito
+{ const P = require('../services/played'); assert.ok(P.SKIP_REASONS.sito); assert.ok(/sito: '⛔ Il sito non la accetta'/.test(app) && /altOk/.test(app) && /d\.blocked/.test(app)); console.log('sito che non accetta: ok'); }

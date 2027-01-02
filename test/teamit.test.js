@@ -10,6 +10,6 @@ assert.deepStrictEqual(P.TEAM_IT, I.TEAM_IT); assert.strictEqual(P.esc('Internaz
 assert.ok(/copyTeam\(\$\{JSON\.stringify\(team\)/.test(s));
 // avvisi
 const A = require('../services/alerts'), r = { id: 1, event_id: 'e', selection: 'home', pick: '1', home: 'Internazionale', away: 'AC Milan', commence_time: '2030-01-01T17:30:00Z', play: { book: 'Snai', odd: 1.9 }, min_odd: 1.85 };
-const m = A.messageOf(r); assert.ok(/Inter – Milan/.test(m.title) && /vince Inter su/.test(m.message)); assert.strictEqual(r.home, 'Internazionale', 'la partita vera non si tocca');
+const m = A.messageOf(r); assert.ok(/^⭐ Inter · Snai/.test(m.title) && /1 · Inter – Milan/.test(m.message)); assert.strictEqual(r.home, 'Internazionale', 'la partita vera non si tocca');
 assert.ok(!/Internazionale/.test(JSON.stringify(A.batchMessageOf([r, { ...r, id: 2 }]))));
 console.log('nomi all\'italiana: ok');

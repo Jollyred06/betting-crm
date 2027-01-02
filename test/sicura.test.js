@@ -19,9 +19,9 @@ assert.strictEqual(b1.stopped, false, 'nessun tetto al giorno'); assert.strictEq
 assert.strictEqual(I.sicBudget([{ sicura: true, at: today }, { sicura: true, at: today }], I.sicCfg({ SIC_PER_DAY: '2' }), now).stopped, true, 'tetto da Render se serve');
 assert.strictEqual(I.sicBudget([], I.sicCfg({ SIC_ENABLED: 'false' }), now).stopped, true, 'si spengono da Render');
 const one = AL.messageOf({ ...base, sicPick: true });
-assert.ok(/🎯 Sicura/.test(one.title) && /puntata è sulla scheda/.test(one.message), one.title + ' / ' + one.message);
+assert.ok(one.title === '🎯 Casa · Snai 1,75' && one.message === '1 · Casa – Fuori\npuntata sulla scheda · non sotto 1,72', one.title + ' / ' + one.message);
 const many = AL.batchMessageOf([base, { ...base, home: 'A', away: 'B' }], { sic: true });
-assert.ok(/🎯 Sicure: 2 partite/.test(many.title), many.title);
+assert.ok(/^🎯 2 Sicure · inizia da/.test(many.title), many.title);
 // 2% della cassa, freno all'1% quando la cassa e' scesa del 20% sotto il massimo (versamenti e prelievi non contano)
 assert.deepStrictEqual(BC.peakOf(135, 3, 3), { cash: 135, dropPct: 0, brake: false, pct: 2 });
 assert.strictEqual(BC.peakOf(110, -22, 3).brake, false, '18,5% sotto: ancora 2%');
@@ -43,7 +43,7 @@ assert.strictEqual(BC.peakOf(235, 3, 3).brake, false, 'un versamento di 100 € 
   const http = { post: async (url, body) => { sent.push(body); return {}; } };
   const r = { ...base, id: 5, event_id: 'e5', commence_time: new Date(Date.now() + 5 * 3600000).toISOString() };
   const n = await AL.fromItalia(pool, { best: [], svagoList: [], sicList: [5], recent: [r] }, { env: { NTFY_TOPIC: 'x' }, http, subs: 0 });
-  assert.strictEqual(n, 1); assert.ok(/Sicura/.test(sent[0].title)); assert.strictEqual(sent[0].priority, 4, 'con il suono, come le ⭐');
+  assert.strictEqual(n, 1); assert.ok(/^🎯 /.test(sent[0].title)); assert.strictEqual(sent[0].priority, 4, 'con il suono, come le ⭐');
   console.log('sicura ok');
 })().catch(e => { console.error(e); process.exit(1); });
 // 14/12: letture feriali ogni 3 ore (9-12-15-18) e una seconda prova se Pinnacle arriva vecchio su piu' di meta' delle partite

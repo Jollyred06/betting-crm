@@ -8,11 +8,11 @@ assert.ok(Math.abs(A.cushion(mk(1, 'Obermais', 'Unione', '2', 3.0, 2.7)) - 0.111
 assert.strictEqual(A.cushion({ odd: 2, min_odd: null }), 0);
 const rows = [mk(1, 'Gela', 'Nissa', '2', 2.5, 2.46), mk(2, 'Obermais', 'Unione La Rocca', '2', 3.0, 2.7), mk(3, 'Seravezza', 'Scandicci', '1', 1.95, 1.78)];
 const m = A.batchMessageOf(rows);
-assert.ok(m.title.startsWith('⭐ Da giocare: 3 segnali su Snai · inizia da Unione La Rocca'), m.title);
+assert.ok(m.title === '⭐ 3 da giocare · inizia da Unione La Rocca' && m.message.split('\n').length === 3, m.title);
 const L = m.message.split('\n');
 assert.ok(L[0].startsWith('① 2 Unione La Rocca · Snai 3,00 (min 2,70)') && !/🐢/.test(L[0]), L[0]);
 assert.ok(L[1].startsWith('② 1 Seravezza'), L[1]);
-assert.ok(L[2].startsWith('③ 2 Nissa') && /🐢$/.test(L[2]), L[2]);   // +1,6%: fragile
+assert.ok(L[2].startsWith('③ 2 Nissa') && !/🐢|⚡/.test(m.message), L[2]);   // +1,6%: fragile
 // piu' di 6: il resto nella pagina
 const many = Array.from({ length: 8 }, (_, i) => mk(10 + i, 'C' + i, 'O' + i, '1', 2 + i / 10, 1.9));
 assert.ok(/…e altre 2 nella pagina/.test(A.batchMessageOf(many).message));
@@ -50,12 +50,8 @@ assert.ok(/…e altre 2 nella pagina/.test(A.batchMessageOf(many).message));
   const a = { ...mk(31, 'A', 'B', '1', 3.0, 2.5), play: { book: '888sport', odd: 3.0 } }, b2 = { ...mk(32, 'C', 'D', '1', 2.0, 1.95) };
   const mm = A.batchMessageOf([a, b2], { ten });
   const LL = mm.message.split('\n');
-  assert.ok(LL[0].startsWith('① 1 C · Snai') && /⚡$/.test(LL[0]), LL[0]);
+  assert.ok(LL[0].startsWith('① 1 C · Snai') , LL[0]);
   assert.ok(LL[1].startsWith('② 1 A · 888sport') && !/⚡/.test(LL[1]), LL[1]);
-  assert.ok(/Prima le ⚡/.test(mm.message));
   assert.ok(/inizia da C/.test(mm.title), mm.title);
-  const one = A.messageOf(b2, { ten });
-  assert.ok(/⚡ Giocala subito: su Snai la quota è scesa 24 volte su 44/.test(one.message), one.message);
-  assert.ok(!/⚡/.test(A.messageOf(a, { ten }).message));
   console.log('tenuta dei siti nella notifica: ok');
 }

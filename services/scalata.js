@@ -160,8 +160,8 @@ const minOddOf = (prob, odd) => Math.min(Math.ceil(100 * (1 + MIN_EDGE / 100) / 
 function pickMessage(r0, stake, bookName) {
   const r = require('./teamIt').itTeams(r0);
   const it = v => Number(v).toFixed(2).replace('.', ','), who = r.selection === 'home' ? r.home : r.away;
-  const hm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
-  return { title: `👑 La più sicura di oggi: ${r.home} – ${r.away}`, message: `${PICK[r.selection]} · vince ${who} su ${bookName} a ${it(r.odd)} (minimo ${it(minOddOf(r.prob, r.odd))})\n💶 ${stake} € · inizia alle ${hm(r.commence_time)}` };
+  const sn = require('./alerts').shortName;   // 2/1/2027: 3 righe come le ⭐
+  return { title: `👑 ${sn(who)} · ${bookName} ${it(r.odd)}`, message: `${PICK[r.selection]} · ${r.home} – ${r.away}\n${stake} € · non sotto ${it(minOddOf(r.prob, r.odd))}` };
 }
 /** Dopo una lettura che ha scelto la 👑: una notifica sola, con il suono come le ⭐. Mai un errore verso la lettura. */
 async function notifyPick(pool, { nowMs = Date.now(), push = (m, o) => require('./alerts').push(m, o) } = {}) {

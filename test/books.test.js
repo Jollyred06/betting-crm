@@ -40,7 +40,7 @@ console.log('books.test.js: tutti i controlli passati');
   const q = I.closingQuotes([rec('e1', [bk('pinnacle', 2, 3.4, 3.9), bk('snai', 1.95, 3.3, 3.8)]), rec('e2', [bk('888sport_it', 1.9, 3.2, 4)])], 'e1');
   assert.deepStrictEqual(q.snai, [1.95, 3.3, 3.8]); assert.ok(!q.pinnacle && q['888sport_it']);   // anche la riga separata dello stesso match
   assert.strictEqual(I.closingQuotes([], 'x'), null);
-  assert.deepStrictEqual(Object.keys(require('../services/played').SKIP_REASONS), ['quota', 'trovata', 'tempo']);
+  assert.deepStrictEqual(Object.keys(require('../services/played').SKIP_REASONS), ['quota', 'trovata', 'tempo', 'sito']);
   console.log('quote italiane alla chiusura e motivi delle non giocate: ok');
 }
 // prova di Highlightly: abbinamento e punteggio finale

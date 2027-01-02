@@ -1,7 +1,7 @@
 // ⏰ 31/12: secondo avviso per le ⭐ non aperte, e 📈 gradini delle puntate
 const assert = require('assert'), A = require('../services/alerts'), G = require('../services/gradini');
 const i = (home, away, pick, min) => ({ home, away, pick, book: 'Snai', min, ko: '2027-01-02T14:00:00Z' });
-const one = A.reminderOf([i('Internazionale', 'Lazio', '1', 1.85)]); assert.strictEqual(one.title, '⏰ ⭐ ancora da giocare: Inter – Lazio'); assert.ok(/1 Inter · Snai · solo da 1,85/.test(one.message) && /Se è sotto il minimo, lasciala/.test(one.message));
+const one = A.reminderOf([i('Internazionale', 'Lazio', '1', 1.85)]); assert.strictEqual(one.title, '⏰ ⭐ Inter · Snai'); assert.strictEqual(one.message, '1 · Inter – Lazio\nAncora da giocare · non sotto 1,85');
 const two = A.reminderOf([i('A', 'B', '1', 2), JSON.stringify(i('C', 'D', '2', 3))]); assert.strictEqual(two.title, '⏰ 2 ⭐ ancora da giocare'); assert.ok(/1 A · /.test(two.message) && /2 D · /.test(two.message));
 assert.ok(A.BATCH_RE.test('batch:abc12c'), 'l\'apertura di piu\' 🎯 insieme si registra');
 (async () => {

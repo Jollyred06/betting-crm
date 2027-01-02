@@ -37,8 +37,8 @@ console.log('SBOBet secondo giudice: ok');
   const AL = require('../services/alerts'), now = Date.parse('2026-12-16T09:00:00Z');
   const base = { pick: '1', home: 'A', away: 'B', book: 'Snai', odd: 2.1, min_odd: 2.0, created_at: new Date(now).toISOString() };
   const far = AL.messageOf({ ...base, commence_time: new Date(now + 9 * 3600e3).toISOString() }, { nowMs: now });
-  assert.ok(/1 € \(🕐 presto/.test(far.message), far.message);
+  assert.ok(/\n1 € · /.test(far.message), far.message);
   const near = AL.messageOf({ ...base, commence_time: new Date(now + 4 * 3600e3).toISOString() }, { nowMs: now });
-  assert.ok(/puntata è sulla scheda/.test(near.message), near.message);
+  assert.ok(/puntata sulla scheda/.test(near.message), near.message);
   console.log('feriali a 12 ore, presto a 1 €: ok');
 }
