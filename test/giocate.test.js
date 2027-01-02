@@ -47,3 +47,6 @@ assert.ok(/num\(Math\.abs\(v\), 2\) \+ '\\u00a0€'/.test(app)); console.log('gi
   assert.ok(!/sb\.playedToday\} su \$\{sb\.perDay/.test(app) && /funSum\(FUN\)/.test(fn('doppieHtml')) && /funSum\(FUN\)/.test(fn('pacchettoHtml'))); console.log('piccole, tetto del giorno: ok'); }
 // 2/1/2027 (888sport: «puntata massima 0,00 €»): motivo «Il sito non la accetta», contato per sito
 { const P = require('../services/played'); assert.ok(P.SKIP_REASONS.sito); assert.ok(/sito: '⛔ Il sito non la accetta'/.test(app) && /altOk/.test(app) && /d\.blocked/.test(app)); console.log('sito che non accetta: ok'); }
+// 2/1/2027 (Christian: «ho provato a salvare ma non salva»): 👑 senza finestra del browser, conferma scritta, 888sport mai «(estero)»
+{ const f = fn('saveScalOdd'); assert.ok(!/confirm\(/.test(f) && /Sì, salva/.test(f) && /✅ Salvata/.test(f) && /!done/.test(f)); assert.ok(/SCAL_ED = null/.test(f) && /oninput="scalEdit/.test(app) && /onchange="scalEdit/.test(app));
+  assert.ok(/'888sport': '888sport' \}/.test(require('fs').readFileSync(require('path').join(__dirname, '../services/scalata.js'), 'utf8'))); assert.ok(/const dkey = [^\n]*summary > span/.test(app)); console.log('👑 salvataggio visibile: ok'); }

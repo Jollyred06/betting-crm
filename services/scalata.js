@@ -288,7 +288,8 @@ async function getScalata(pool, { nowMs = Date.now() } = {}) {
   const cassaP = getScalataCassa(pool);   // 22/12: parte subito, insieme al resto (non fallisce mai: al peggio null)
   await ensure(pool);
   try { await autoSkip(pool, nowMs); } catch (e) { /* facoltativo */ }
-  const BN = require('./italia').BOOK_NAMES || {};
+  // 2/1/2027: le giocate segnate a mano portano il nome del sito («888sport»), che tra le chiavi di odss e' quello estero: qui e' sempre il suo
+  const BN = { ...(require('./italia').BOOK_NAMES || {}), '888sport': '888sport' };
   const rows = (await pool.query(`SELECT id, day, event_id, selection, league, home, away, commence_time, prob, book, odd, edge_pct, reasons, quotes, result, result_score, manual, played_odd, played_at, auto_skip, warn FROM scalata_picks ORDER BY commence_time, id`)).rows
     .map(r => ({ ...r, prob: Number(r.prob), odd: Number(r.odd), edgePct: Number(r.edge_pct), minOdd: minOddOf(r.prob, r.odd), pick: PICK[r.selection], bookKey: r.book, book: BN[r.book] || r.book,
       quotes: Object.entries(r.quotes || {}).map(([k, q]) => ({ key: k, book: BN[k] || k, odd: Number(q), edgePct: (Number(q) * Number(r.prob) - 1) * 100 })).sort((a, b) => b.odd - a.odd) }));
