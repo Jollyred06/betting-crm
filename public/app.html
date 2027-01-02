@@ -3809,12 +3809,20 @@
   }
   // pushOn e pushTest sono globali come le altre funzioni dei pulsanti
   if (typeof setTimeout === 'function') setTimeout(pushPaint, 1500);
+  // 2/1/2027: l'avviso 🛡️ o 🎰 apre proprio la sua sezione (#apri-doppie, #apri-colp), appena la pagina e' pronta
+  function openFromAlert(h) {
+    const k = (/^apri-(doppie|colp)$/.exec(h) || [])[1]; if (!k) return false;
+    try { history.replaceState(null, '', location.pathname); } catch (e) { /* facoltativo */ }
+    const t0 = Date.now(), go = () => { if (document.querySelector('#oggi details.fold.' + k)) { openFold(k); setTimeout(() => openFold(k), 1500); } else if (Date.now() - t0 < 30000) setTimeout(go, 300); };
+    setTimeout(go, 300); return true;
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('hashchange', () => { if (openFromAlert(location.hash.replace('#', ''))) show('home'); });
   // apertura: se l'indirizzo dice una scheda (per esempio tornando indietro da Google), si riapre quella, nello stesso punto
   (function start() {
     const h = (typeof location !== 'undefined' && location.hash || '').replace('#', '');
     const name = Object.keys(HASH).find(k => HASH[k] && h.startsWith(HASH[k]));
     if (typeof setTimeout === 'function') setTimeout(prefetch, 1500);
-    if (!name) { loadHome(); return; }
+    if (!name) { openFromAlert(h); loadHome(); return; }
     if (name === 'signals' && h.endsWith('-archivio')) { sigTab = 'archive'; document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.s === 'archive')); }
     loadHome(); show(name); setTimeout(restoreSpot, 1200);
   })();

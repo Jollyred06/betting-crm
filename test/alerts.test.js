@@ -38,6 +38,17 @@ assert.ok(A.messageOf({ ...r, planB: true }).title.startsWith('🅱️') && A.me
     const nt = got.find(x => x.topic); assert.ok(nt.title.startsWith('🎈 Zrinjski') && nt.priority === 2 && /1 €/.test(nt.message), JSON.stringify(nt)); void wp; 
     // 1/1/2027: con 5 € di piccole già giocate niente avviso 🎈 (toccandolo non si apriva nulla)
     got.length = 0; assert.strictEqual(await A2.fromItalia(pool2, { ...out2, svagoBudget: { playedToday: 5 } }, { env: { NTFY_TOPIC: 'x' }, http: http2, nowMs: Date.parse('2030-01-01T10:00:00Z') }), 0); assert.strictEqual(got.length, 0); }
+  // 2/1/2027 (Christian: «perché la doppia chance non ha avviso?»): 🛡️ e 🎰 senza suono, una volta sola, e toccandole si apre la loro sezione
+  { const now = Date.parse('2030-01-05T10:00:00Z'), ko = '2030-01-05T15:00:00Z', d = { event_id: 'dd', dc: 'X2', home: 'Lazio', away: 'Internazionale', prob: 0.75, bookName: 'Snai', commence_time: ko };
+    const c = { capLeft: 15, today: { day: '2030-01-05', book: 'snai', odd: 1.96, legs: [{ pick: '2', home: 'Progresso', away: 'Prato FC', commence_time: ko }, { pick: '1', home: 'Internazionale', away: 'Lazio', commence_time: ko }] } };
+    const M = o => A.smallMessages(o, now).map(x => x.title + '\n' + x.message), base = { doppie: { list: [d] }, colpaccio: c };
+    assert.deepStrictEqual(M(base), ['🛡️ X2 Inter · Snai\nLazio – Inter\n1 € · non sotto 1,30 · controlla la quota', '🎰 Doppietta · Snai 1,96\n2 Prato + 1 Inter\n1 € · tocca per le quote minime']);
+    assert.ok(/^12 \(niente pareggio\) · Lazio – Inter/.test(A.smallMessages({ doppie: { list: [{ ...d, dc: '12' }] } }, now)[0].message));
+    assert.strictEqual(M({ ...base, svagoBudget: { playedToday: 3 } }).length, 1, 'a 3 € di piccole niente 🛡️'); assert.strictEqual(M({ colpaccio: { ...c, today: { ...c.today, skipped: true } } }).length, 0); assert.strictEqual(M({ colpaccio: { ...c, capLeft: 0 } }).length, 0);
+    assert.strictEqual(A.smallMessages(base, Date.parse('2030-01-05T14:55:00Z')).length, 0, 'troppo tardi'); assert.deepStrictEqual(M(null), []);
+    const got = [], db2 = new Set(), pool3 = { query: async (q, p) => { if (/INSERT INTO alerts_sent/.test(q)) { if (db2.has(p[0])) return { rowCount: 0 }; db2.add(p[0]); return { rowCount: 1 }; } return { rowCount: 0, rows: [] }; } }, o3 = { env: { NTFY_TOPIC: 'x' }, http: { post: async (u, b) => got.push(b) }, nowMs: now };
+    assert.strictEqual(await A.fromItalia(pool3, { ...base, best: [], recent: [] }, o3), 2); assert.strictEqual(await A.fromItalia(pool3, { ...base, best: [], recent: [] }, o3), 0, 'una volta sola');
+    assert.ok(got.every(x => x.priority === 2) && got[0].click === 'https://betting-crm.onrender.com/app.html#apri-doppie', JSON.stringify(got)); assert.strictEqual((await A.markOpened({ query: async () => ({ rowCount: 1 }) }, 'dc:dd|X2')).ok, true); }
   console.log('alerts: tutti i controlli passati');
 })().catch(e => { console.error(e); process.exit(1); });
 // 5/12: con NTFY_TOKEN la richiesta porta il token (il limite diventa quello dell'account, non dell'indirizzo condiviso di Render)

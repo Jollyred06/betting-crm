@@ -27,7 +27,7 @@ async function ensure(pool) {
 }
 
 const isoOf = x => x == null ? null : x instanceof Date ? x.toISOString() : String(x);
-const KEY_RE = /^[^|\s]{1,160}\|(home|draw|away)$/, BATCH_RE = /^batch:[0-9a-z]{4,12}[psc]$/;   // 31/12: anche 'c' (piu' 🎯 insieme: l'apertura non si registrava)
+const KEY_RE = /^[^|\s]{1,160}\|(home|draw|away)$/, BATCH_RE = /^batch:[0-9a-z]{4,12}[psc]$/, SMALL_RE = /^(dc:[^|\s]{1,160}\|(1X|X2|12)|dop:\d{4}-\d\d-\d\d)$/;   // 31/12: anche 'c' (piu' 🎯 insieme: l'apertura non si registrava)
 /** Ora di invio e di apertura di ogni notifica, per chiave "event_id|selection". */
 async function alertTimes(pool) {
   try { await ensure(pool); return new Map((await pool.query('SELECT key, sent_at, opened_at, track_open FROM alerts_sent')).rows.map(r => [r.key, { sent: isoOf(r.sent_at), opened: isoOf(r.opened_at), tracked: r.track_open === true }])); }
@@ -35,7 +35,7 @@ async function alertTimes(pool) {
 }
 /** Toccata la notifica: si segna la prima apertura (solo per notifiche davvero mandate). */
 async function markOpened(pool, key) {
-  if (typeof key !== 'string' || !(KEY_RE.test(key) || BATCH_RE.test(key))) return { ok: false, error: 'chiave non valida' };
+  if (typeof key !== 'string' || !(KEY_RE.test(key) || BATCH_RE.test(key) || SMALL_RE.test(key))) return { ok: false, error: 'chiave non valida' };
   await ensure(pool);
   const q = BATCH_RE.test(key) ? await pool.query('UPDATE alerts_sent SET opened_at = NOW() WHERE batch = $1 AND opened_at IS NULL', [key])
     : await pool.query('UPDATE alerts_sent SET opened_at = NOW() WHERE key = $1 AND opened_at IS NULL', [key]);
@@ -116,7 +116,7 @@ async function pushNtfy({ title, message, click, tags = [], priority = 4 }, { en
     // 5/12: ntfy.sh rispondeva 429 (troppe richieste) all'indirizzo di Render, che e' condiviso con tante altre app: con un account
     // gratuito ntfy.sh e il suo token (NTFY_TOKEN su Render) il limite e' quello dell'account, non dell'indirizzo condiviso
     const headers = env.NTFY_TOKEN ? { Authorization: 'Bearer ' + env.NTFY_TOKEN } : {};
-    await http.post(env.NTFY_URL || 'https://ntfy.sh/', { topic, title, message, tags, priority, click: click || env.APP_URL || 'https://betting-crm.onrender.com/' }, { timeout: 10000, headers });
+    await http.post(env.NTFY_URL || 'https://ntfy.sh/', { topic, title, message, tags, priority, click: click ? (click[0] === '/' ? String(env.APP_URL || 'https://betting-crm.onrender.com/').replace(/\/+(app\.html)?$/, '') + click : click) : env.APP_URL || 'https://betting-crm.onrender.com/' }, { timeout: 10000, headers });
     return { configured: true, sent: true, token: !!env.NTFY_TOKEN };
   } catch (e) {
     // 5/12: anche il motivo scritto da ntfy (es. limite raggiunto, token non valido) e se il token c'e' (mai il token stesso)
@@ -150,7 +150,42 @@ function batchMessageOf(rows, { svago = false, sic = false, ten = null } = {}) {
   };
 }
 
-async function fromItalia(pool, out, { env = process.env, http = axios, nowMs = Date.now(), subs = null } = {}) {
+/**
+ * 🛡️ 🎰 2/1/2027 (Christian: «perché la doppia chance non ha avviso?» -> «prepara»): anche loro, senza suono come le 🎈, una volta sola per
+ * partita (🎰: una al giorno). Puro: gli avvisi da mandare adesso. Niente 🛡️ con i 3 € di piccole gia' giocati; la 🎰 come in pagina.
+ */
+function smallMessages(out, nowMs = Date.now()) {
+  const L = [], it = require('./teamIt').itTeams, soon = t => !(T(t) > nowMs + 10 * 60000), o = out || {}, NM = require('./doppia').NAMES;
+  if (!require('./piccole').dayOf(o, nowMs).full) for (const r0 of (o.doppie && o.doppie.list) || []) {
+    if (soon(r0.commence_time) || r0.played_stake || r0.skipped) continue;
+    const r = it(r0), h = shortName(r.home), a = shortName(r.away);
+    L.push({ key: `dc:${r.event_id}|${r.dc}`, kind: 'dc', title: `🛡️ ${r.dc} ${r.dc === 'X2' ? a : h} · ${r.bookName || NM[r.book] || r.book}`, click: '/app.html#apri-doppie',
+      message: `${r.home} – ${r.away}\n1 € · non sotto ${n2(require('./doppia').minOddOf(r.prob))} · controlla la quota`.replace(/^/, r.dc === '12' ? '12 (niente pareggio) · ' : ''), info: { home: r.home, away: r.away, pick: r.dc, book: r.bookName || r.book, ko: isoOf(r.commence_time) } });
+  }
+  const C = o.colpaccio, c = C && C.today;
+  if (c && !c.played_stake && !c.skipped && !c.result && !(C.capLeft < 1) && (c.legs || []).length && !c.legs.some(l => soon(l.commence_time))) {
+    const g = c.legs.map(it), who = l => `${l.pick} ${shortName(l.pick === '1' ? l.home : l.pick === '2' ? l.away : 'pareggio')}`;
+    L.push({ key: `dop:${c.day}`, kind: 'dop', title: `🎰 Doppietta · ${NM[c.book] || c.book} ${n2(c.odd)}`, click: '/app.html#apri-colp', message: `${g.map(who).join(' + ')}\n1 € · tocca per le quote minime`, info: { book: c.book, ko: isoOf(c.legs[0].commence_time) } });
+  }
+  return L;
+}
+async function sendSmall(pool, out, { env, http, nowMs, subs }) {
+  const L = smallMessages(out, nowMs); if (!L.length) return 0;
+  if (!env.NTFY_TOPIC && !(subs != null ? subs : await require('./webpush').countSubs(pool))) return 0;
+  await ensure(pool); let n = 0;
+  for (const m of L) {
+    const q = await pool.query('INSERT INTO alerts_sent (key, kind, info) VALUES ($1, $2, $3) ON CONFLICT (key) DO NOTHING', [m.key, m.kind, JSON.stringify(m.info)]); if (!q.rowCount) continue;
+    const res = await push({ title: m.title, message: m.message, click: m.click, tag: m.key, silent: true, priority: 2 }, { env, http, pool });
+    if (res.sent) n++; else await pool.query('DELETE FROM alerts_sent WHERE key = ANY($1)', [[m.key]]).catch(() => null);   // riprova alla prossima
+  }
+  return n;
+}
+
+async function fromItalia(pool, out, opts = {}) {
+  const o = { env: process.env, http: axios, nowMs: Date.now(), subs: null, ...opts }, n = await fromSignals(pool, out, o);   // prima le ⭐, con il suono
+  try { return n + await sendSmall(pool, out, o); } catch (e) { console.warn('avvisi piccole:', e.message); return n; }
+}
+async function fromSignals(pool, out, { env = process.env, http = axios, nowMs = Date.now(), subs = null } = {}) {
   // 5/12 (Christian, "si"): anche lo 🎈 Svago, ma SENZA suono (solo nella tendina): il suono resta delle ⭐ e 🅱️
   const sv = new Set(Array.isArray(out && out.svagoList) && !require('./piccole').dayOf(out, nowMs).fullS ? out.svagoList : []);   // 1/1/2027: tetto raggiunto = niente avviso (toccandolo non si apriva nulla)
   // 🎯 13/12: anche le Sicure, con il suono come le ⭐ (notifica a parte)
@@ -232,4 +267,4 @@ async function test({ env = process.env, http = axios, pool = null } = {}) {
   return push({ title: '🔔 Prova avvisi Betting CRM', message: 'Funziona! Quando esce una ⭐ o una 🅱️ ti arriva un messaggio come questo.', priority: 3 }, { env, http, pool });
 }
 
-module.exports = { shortName, fullStake, REMIND, remind, reminderOf, markSeen, cushion, batchMessageOf, FRAGILE, BATCH_RE, alertTimes, markOpened, KEY_RE, messageOf, push, fromItalia, test };
+module.exports = { smallMessages, shortName, fullStake, REMIND, remind, reminderOf, markSeen, cushion, batchMessageOf, FRAGILE, BATCH_RE, alertTimes, markOpened, KEY_RE, messageOf, push, fromItalia, test };

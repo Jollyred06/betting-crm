@@ -168,4 +168,4 @@ async function markResult(pool, id, result) {
   return q.rowCount === 1 ? { ok: true } : { error: 'Non ancora finita o non giocata' };
 }
 
-module.exports = { readRows, minOddOf, markResult, ambiguous, RULE, DC, fairOf, estDc, candidates, resultOf, record, forItalia, markPlayed, markSkipped };
+module.exports = { NAMES, readRows, minOddOf, markResult, ambiguous, RULE, DC, fairOf, estDc, candidates, resultOf, record, forItalia, markPlayed, markSkipped };
