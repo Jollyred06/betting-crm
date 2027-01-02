@@ -1522,7 +1522,7 @@ function scalataItems(steps) {
     const placed = x.played_at && Number.isFinite(T(x.played_at)) ? new Date(x.played_at).toISOString() : new Date(T(x.commence_time) - 30 * 60000).toISOString();
     return { scalata: true, id: x.id, event_id: x.event_id, league: x.league, at: placed, commence_time: x.commence_time, home: x.home, away: x.away, selection: x.selection, book: x.book,
       odd: Number(x.played_odd) > 1 ? Number(x.played_odd) : Number(x.odd), stake: Number(x.stake) || 0,
-      result: x.open ? null : x.result, pnlEur: x.open ? null : (x.pnl ?? null), list: 'scalata', played: Number(x.played_odd) > 1 };
+      result: x.open ? null : x.result, pnlEur: x.open ? null : (x.pnl ?? null), score: x.open ? null : x.result_score || null, list: 'scalata', played: Number(x.played_odd) > 1 };
   });
 }
 function budgetOf(played, c, nowMs = Date.now()) {

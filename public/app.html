@@ -2034,6 +2034,8 @@
           const fresh = x => !isDone(x) || Date.now() - Date.parse(x.commence_time) < 18 * 3600000;
           const U = [
             ...mine.map(x => ({ ...x, tag: TAG[x.list] || '✍️', pick: sel2[x.selection] || '', mk: x.signalId ? 'sig' : null, mid: x.signalId })),
+            // 2/1/2027 (Christian: «nelle mie giocate non dovrebbe uscire anche l'ultima fatta?»): anche la 👑, come nella pagina Giocate
+            ...((P && P.scalata) || []).filter(x => x.played !== false && (fresh(x) || romeDay(Date.parse(x.commence_time)) === today)).map(x => ({ ...x, signalId: null, tag: '👑', book: BOOKN[x.book] || x.book, pick: sel2[x.selection] || '', mk: 'scal', mid: x.id })),
             ...(((d.pacchetto || {}).mine) || []).filter(fresh).map(x => ({ home: x.home, away: x.away, commence_time: x.commence_time, event_id: x.event_id, tag: '🎈', pick: x.pick, book: x.bookName, odd: x.played_odd, stake: x.played_stake, result: x.result, score: x.score,
               pnlEur: x.result === 'won' ? (x.played_odd - 1) * x.played_stake : x.result === 'lost' ? -x.played_stake : x.result === 'void' ? 0 : null, mk: 'ev', mid: x.event_id })),
             ...(((d.doppie || {}).mine) || []).filter(fresh).map(x => ({ home: x.home, away: x.away, commence_time: x.commence_time, event_id: x.event_id, tag: '🛡️', pick: x.dc, book: x.bookName, odd: x.played_odd, stake: 1, result: x.result, score: x.score,
@@ -2043,15 +2045,15 @@
           if (!U.length && !colp) return '';
           const MAN = new Set((d.manuali || []).map(String));
           // ✏️ il modulo: gol di casa e fuori, Salva; se gia' scritto a mano: «✍️ scritto da te» e annulla
-          const manBox = (kind, id, home, away, sc) => !kind || id == null ? '' : kind === 'ev' && MAN.has(String(id))
+          const manBox = (kind, id, home, away, sc, pk = '') => !kind || id == null ? '' : kind === 'ev' && MAN.has(String(id))
             ? `<small class="muted mman">✍️ scritto da te · domattina il controllo con quello ufficiale · <a class="tlink" href="#" onclick="manClear('${esc(String(id))}', this);return false">annulla</a></small>`
-            : `<a class="tlink mopen" href="#" onclick="const f=this.nextElementSibling;f.style.display=f.style.display==='flex'?'none':'flex';return false">✏️ scrivi risultato</a><div class="mform" style="display:none"><span class="mt">${esc(home)}</span><input type="number" inputmode="numeric" min="0" max="30" aria-label="gol ${esc(home)}"><i>–</i><input type="number" inputmode="numeric" min="0" max="30" aria-label="gol ${esc(away)}"><span class="mt">${esc(away)}</span><button class="chipbtn" onclick="manSave(this, '${kind}', '${esc(String(id))}')">Salva</button></div>`;
+            : `<a class="tlink mopen" href="#" onclick="const f=this.nextElementSibling;f.style.display=f.style.display==='flex'?'none':'flex';return false">✏️ scrivi risultato</a><div class="mform" style="display:none"><span class="mt">${esc(home)}</span><input type="number" inputmode="numeric" min="0" max="30" aria-label="gol ${esc(home)}"><i>–</i><input type="number" inputmode="numeric" min="0" max="30" aria-label="gol ${esc(away)}"><span class="mt">${esc(away)}</span><button class="chipbtn" onclick="manSave(this, '${kind}', '${esc(String(id))}'${kind === 'scal' ? `, '${pk}'` : ''})">Salva</button></div>`;
           const PAR = { ...(d.pareri || {}), ...((P && P.pareri) || {}) };
           const icOf = (x, ph) => x.result === 'won' ? '✅' : x.result === 'lost' ? '❌' : x.result === 'void' ? '↩️' : x.rinvio ? '⏸️' : ph === 'wait' ? '🏁' : ph === 'live' ? '⏳' : '🕒';
           const dayIt = t => new Date(t).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'numeric' });
           const row = x => { const st = Date.parse(x.commence_time), fin = isDone(x), ph = phaseOf(st, fin), odd = Number(x.odd) || 0, stake = Number(x.stake) || 0;
             const go = `<a class="golive sm${ph === 'live' ? ' on' : ''}" href="${liveUrl(x.home, x.away, x.commence_time)}" target="_blank" rel="noopener" onclick="rememberSpot()">${fin || ph === 'wait' ? '🔎 com\'è finita' : ph === 'live' ? '🔴 in diretta' : '🔎 la partita'}</a>`;
-            const ask = ph !== 'pre' && (!fin || (x.mk === 'ev' && MAN.has(String(x.mid)))) ? `<div class="mrow">${manBox(x.mk, x.mid, x.home, x.away, x.score)}</div>` : '';
+            const ask = ph !== 'pre' && (!fin || (x.mk === 'ev' && MAN.has(String(x.mid)))) ? `<div class="mrow">${manBox(x.mk, x.mid, x.home, x.away, x.score, x.pick)}</div>` : '';
             if (x.rinvio) return `<div class="prow2"><span class="pi">⏸️</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b>
               <small class="muted tnum">${x.tag} <b class="pk">${esc(x.pick)}</b> · ${esc(x.book)} ${num(odd, 2)} · ${money(stake)} · rinviata</small>
               <small class="muted mrinv">Se la recuperano entro ${dayIt(x.rinvio)} vale il risultato vero, se no il sito ti restituisce ${money(stake)}. Intanto restano fuori dalla cassa.</small>
@@ -2060,7 +2062,7 @@
             const right = fin ? `<b class="pr ${cls(x.pnlEur)}">${signedMoney(x.pnlEur || 0)}</b>` : `<div class="pr2"><small class="muted">${ph === 'wait' ? 'finita' : ph === 'live' ? '🔴 in corso' : 'alle ' + hm2(st)}</small><b class="pos">→ ${money(odd * stake)}</b></div>`;
             return `<div class="prow2"><span class="pi">${icOf(x, ph)}</span><div class="pm"><b>${esc(x.home)} – ${esc(x.away)}</b>
               <small class="muted tnum">${x.tag} <b class="pk">${esc(x.pick)}</b> · ${esc(x.book)} ${num(odd, 2)} · ${money(stake)}${x.score ? ' · ' + esc(x.score) : ''}</small>
-              ${opinLine(PAR[x.event_id], x.pick, x)}${go}${!fin && ph !== 'pre' && x.signalId ? `<button class="tlink muted rinv" onclick="voidBet('star', ${Number(x.signalId)}, this)">↩️ rinviata?</button>` : ''}${ask}</div>${right}</div>`; };
+              ${opinLine(PAR[x.event_id], x.pick, x)}${go}${!fin && ph !== 'pre' && x.signalId ? `<button class="tlink muted rinv" onclick="voidBet('star', ${Number(x.signalId)}, this)">↩️ rinviata?</button>` : !fin && ph !== 'pre' && x.mk === 'scal' ? `<button class="tlink muted rinv" onclick="voidBet('scal', ${Number(x.mid)}, this)">↩️ rinviata?</button>` : ''}${ask}</div>${right}</div>`; };
           const colpRow = C => { const fin = C.result === 'won' || C.result === 'lost', first = Math.min(...C.legs.map(l => Date.parse(l.commence_time)));
             const ph = fin ? 'done' : first > Date.now() ? 'pre' : 'live', pnl = C.result === 'won' ? (C.odd - 1) * C.played_stake : C.result === 'lost' ? -C.played_stake : null;
             const legs = C.legs.slice().sort((a, b) => Date.parse(a.commence_time) - Date.parse(b.commence_time)).map(l => { const lp = phaseOf(Date.parse(l.commence_time), !!l.result);
@@ -2401,11 +2403,13 @@
       ${done.length ? `<p class="muted mnote" style="margin:6px 0 0">✅ Giocate oggi: ${done.length}. Le segui in <b>🎯 Le tue giocate</b>.</p>` : ''}</details>`;
   }
   // ✏️ 18/12: risultato scritto a mano (gol delle due squadre). kind 'sig' = segnale (⭐ 🎯 🎈), 'ev' = partita (pacchetto, doppie chance, doppietta)
-  async function manSave(b, kind, id) {
+  async function manSave(b, kind, id, pick) {
     const f = b.closest('.mform'), [i1, i2] = f.querySelectorAll('input'), [t1, t2] = [...f.querySelectorAll('.mt')].map(x => x.textContent), ok = v => /^\d{1,2}$/.test(String(v).trim());
     if (!ok(i1.value) || !ok(i2.value)) { alert('Scrivi i gol di tutte e due le squadre, per esempio 2 e 1.'); return; }
-    if (!confirm(`${t1} ${i1.value}-${i2.value} ${t2}\nSalvo questo risultato? I conti cambiano subito; domattina lo controllo con quello ufficiale.`)) return;
+    if (!confirm(`${t1} ${i1.value}-${i2.value} ${t2}\nSalvo questo risultato? I conti cambiano subito${kind === 'scal' ? ' e si aggiorna il gradino della 👑. Scrivilo giusto: questo non lo ricontrollo.' : '; domattina lo controllo con quello ufficiale.'}`)) return;
     const sc = `${Number(i1.value)}-${Number(i2.value)}`, body = { homeGoals: Number(i1.value), awayGoals: Number(i2.value) };
+    if (kind === 'scal') { const out = body.homeGoals > body.awayGoals ? '1' : body.homeGoals < body.awayGoals ? '2' : 'X', result = out === pick ? 'won' : 'lost';   // 👑: il gradino dipende dal risultato, si chiude come con i suoi tasti
+      await enqueue({ kind: 'bet-end', ref: Number(id), url: `/api/tracker/scalata/${encodeURIComponent(id)}/result`, body: { result, score: sc }, patch: { list: 'scalata', result, sc }, label: '👑 risultato' }); return; }
     // ⚡ 18/12: subito sulla pagina (coda di invio)
     await enqueue(kind === 'sig' ? { kind: 'man-sig', ref: Number(id), url: `/api/tracker/italia/${encodeURIComponent(id)}/result`, body, patch: { sc }, label: `Risultato ${t1} – ${t2}` }
       : { kind: 'man-ev', ref: String(id), url: `/api/tracker/partita/${encodeURIComponent(id)}/risultato`, body, patch: { sc }, label: `Risultato ${t1} – ${t2}` });
@@ -3050,7 +3054,7 @@
         if (!old) { A.unshift({ ...row, __pend: pend }); if (ls === 'items') P.count = (P.count || 0) + 1; } else if (ls === 'scalata' && !old.played) Object.assign(old, row, { __pend: pend }); }
       if (P && (o.kind === 'man-sig' || o.kind === 'man-ev') && o.patch.sc) { const ref = o.kind === 'man-sig' ? (P.items || []).find(y => Number(y.signalId) === Number(o.ref)) : [...(P.items || []), ...(P.pacchetto || []), ...(P.doppie || []), ...(P.scalata || []), ...(P.colpaccio || []).flatMap(x => x.legs || [])].find(y => String(y.event_id) === String(o.ref));
         const m = ref ? { event_id: ref.event_id, home: ref.home, away: ref.away, commence_time: ref.commence_time } : null; settleAll(P, m, o.patch.sc, pend); if (m && d) spread(m, o.patch.sc, pend); }
-      if (P && o.kind === 'bet-end') { const x = (P[o.patch.list] || []).find(y => Number(y.id) === Number(o.ref)); if (isOpenBet(x)) { const mv = mvEnd(x, o.patch.result); x.result = o.patch.result; x.pnlEur = mv.dp; x.__pend = pend; }
+      if (P && o.kind === 'bet-end') { const x = (P[o.patch.list] || []).find(y => Number(y.id) === Number(o.ref)); if (isOpenBet(x)) { const mv = mvEnd(x, o.patch.result); x.result = o.patch.result; x.pnlEur = mv.dp; if (o.patch.sc) x.score = o.patch.sc; x.__pend = pend; }
         const y = o.patch.list === 'doppie' ? D && (D.mine || []).find(z => Number(z.id) === Number(o.ref)) : null; if (y && !y.result) { y.result = o.patch.result; y.__pend = pend; } }
       if (o.kind === 'pk-played' || o.kind === 'pk-skip') {
         const x = K && (K.today || []).find(y => Number(y.id) === Number(o.ref)); if (!x || x.played_stake > 0) continue;

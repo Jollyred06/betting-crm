@@ -50,3 +50,8 @@ assert.ok(/num\(Math\.abs\(v\), 2\) \+ '\\u00a0€'/.test(app)); console.log('gi
 // 2/1/2027 (Christian: «ho provato a salvare ma non salva»): 👑 senza finestra del browser, conferma scritta, 888sport mai «(estero)»
 { const f = fn('saveScalOdd'); assert.ok(!/confirm\(/.test(f) && /Sì, salva/.test(f) && /✅ Salvata/.test(f) && /!done/.test(f)); assert.ok(/SCAL_ED = null/.test(f) && /oninput="scalEdit/.test(app) && /onchange="scalEdit/.test(app));
   assert.ok(/'888sport': '888sport' \}/.test(require('fs').readFileSync(require('path').join(__dirname, '../services/scalata.js'), 'utf8'))); assert.ok(/const dkey = [^\n]*summary > span/.test(app)); console.log('👑 salvataggio visibile: ok'); }
+// 2/1/2027 (Christian: «nelle mie giocate non dovrebbe uscire anche l'ultima fatta?»): la 👑 sta in «Le tue giocate» di Oggi e si chiude scrivendo il risultato
+{ assert.ok(/P\.scalata\) \|\| \[\]\)\.filter\(x => x\.played !== false/.test(app)); const calls = [], box = a => ({ closest: () => ({ querySelectorAll: q => (q === 'input' ? a.map(v => ({ value: v })) : [{ textContent: 'A' }, { textContent: 'B' }]) }) });
+  const save = new Function('enqueue', 'confirm', 'alert', 'return async ' + fn('manSave') + '\n  }')(async o => calls.push(o), () => true, () => {});
+  (async () => { await save(box(['0', '2']), 'scal', '14', '2'); await save(box(['1', '1']), 'scal', '14', '2'); await save(box(['1', '1']), 'ev', 'e1');
+    assert.deepStrictEqual(calls.map(c => [c.kind, c.body.result, c.body.score]), [['bet-end', 'won', '0-2'], ['bet-end', 'lost', '1-1'], ['man-ev', undefined, undefined]]); console.log('👑 in Le tue giocate: ok'); })().catch(e => { console.error(e); process.exit(1); }); }

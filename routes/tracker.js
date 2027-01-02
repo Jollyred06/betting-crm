@@ -42,7 +42,7 @@ router.get('/played', async (req, res) => {
   try {
     // 22/12 (Christian: «Fai il punto 2»): le letture partono tutte insieme (prima 6 viaggi in fila verso il database); un errore resta nella sua parte
     const S = require('../services/scalata'), quiet = p => { p.catch(() => {}); return p; };
-    const scP = quiet(Promise.all([pool.query(`SELECT id, day, event_id, league, commence_time, home, away, selection, book, odd, played_odd, played_at, result FROM scalata_picks ORDER BY commence_time, id`), S.getScalataCassa(pool)]));
+    const scP = quiet(Promise.all([pool.query(`SELECT id, day, event_id, league, commence_time, home, away, selection, book, odd, played_odd, played_at, result, result_score FROM scalata_picks ORDER BY commence_time, id`), S.getScalataCassa(pool)]));
     const dcP = quiet(pool.query(`SELECT d.*, ${require('../services/samematch').scoreSql('d')} AS score FROM dc_paper d WHERE d.played_stake > 0 ORDER BY d.commence_time DESC`));
     const coP = quiet(pool.query('SELECT * FROM colpaccio WHERE played_stake > 0 ORDER BY day DESC').then(q => require('../services/colpaccio').withResults(pool, q.rows)));
     const pkP = quiet(require('../services/pacchetto').playedRows(pool));
